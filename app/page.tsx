@@ -2054,9 +2054,6 @@ export default function Page() {
     );
   };
 
-  // =========================================================================
-  // VISTA PROPIETARIO (SUPER ADMIN SAAS)
-  // =========================================================================
   if (isOwner) {
     return (
       <div
@@ -2726,7 +2723,6 @@ export default function Page() {
                   </div>
                 </section>
 
-                {/* Apariencia / Tema dentro de Configuracion */}
                 <section
                   style={{ backgroundColor: theme.surfaceBg }}
                   className={`border ${theme.borderClass} rounded-xl p-5 shadow-2xs space-y-3`}
@@ -2766,9 +2762,6 @@ export default function Page() {
     );
   }
 
-  // =========================================================================
-  // VISTA CLÍNICA (CON + NUEVO / EDITAR EN GOOGLE SHEETS Y DOCUMENTOS CLÍNICOS)
-  // =========================================================================
   const canEditCurrentModule = EDITABLE_MODULES.has(clinicalTab);
   const visibleCols =
     headers.length > 0
@@ -3036,7 +3029,6 @@ export default function Page() {
         </main>
       </div>
 
-      {/* Modal de creación y edición en Google Sheets (POST / PATCH) */}
       {recordModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 overflow-y-auto">
           <form
@@ -3103,7 +3095,6 @@ export default function Page() {
         </div>
       )}
 
-      {/* Modal de Documentos Clínicos y Exportación PDF */}
       <ClinicalDocumentsModal
         open={docsModalOpen}
         onClose={() => setDocsModalOpen(false)}
@@ -3119,6 +3110,3 @@ export default function Page() {
     </div>
   );
 }
-```[cite: 1]
-
-Reemplaza todo el contenido de tu `page.tsx` con este código entero, guarda y vuelve a ejecutar el build. Si ocurre algún otro error durante la compilación, avísame y lo revisamos de inmediato.
