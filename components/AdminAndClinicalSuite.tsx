@@ -226,19 +226,23 @@ export function generarPdfOrdenProfesional(datos: DatosOrdenPdf) {
 }
 
 export function CreadorOrdenPdfProfesional({
+  centroInicial = "Centro Pediátrico Integral",
+  medicoInicial = "Gustavo Brizuela",
   pacienteInicial = "",
   representanteInicial = "",
   diagnosticoInicial = "",
   defaultTipo = "Récipe Médico",
 }: {
+  centroInicial?: string;
+  medicoInicial?: string;
   pacienteInicial?: string;
   representanteInicial?: string;
   diagnosticoInicial?: string;
   defaultTipo?: TipoOrdenClinica;
 }) {
   const [tipoOrden, setTipoOrden] = useState<TipoOrdenClinica>(defaultTipo);
-  const [centroClinico, setCentroClinico] = useState("Centro Pediátrico Integral");
-  const [medicoTratante, setMedicoTratante] = useState("Gustavo Brizuela");
+  const [centroClinico, setCentroClinico] = useState(centroInicial);
+  const [medicoTratante, setMedicoTratante] = useState(medicoInicial);
   const [mppsOrColegio, setMppsOrColegio] = useState("");
   const [paciente, setPaciente] = useState(pacienteInicial);
   const [edadOPeso, setEdadOPeso] = useState("");
@@ -680,11 +684,11 @@ export function GestionClientesYModulosEditables() {
         </div>
 
         <CreadorOrdenPdfProfesional
-          centroClinico={clienteEnVista.nombreEntidad}
-          medicoTratante={clienteEnVista.contacto}
-          paciente=""
-          representante=""
-          diagnostico=""
+          centroInicial={clienteEnVista.nombreEntidad}
+          medicoInicial={clienteEnVista.contacto}
+          pacienteInicial=""
+          representanteInicial=""
+          diagnosticoInicial=""
           defaultTipo="Récipe Médico"
         />
       </div>
