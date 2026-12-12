@@ -2,23 +2,61 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 
-type OwnerSection =
-  | "Métricas y Resumen"
-  | "Clientes SaaS"
-  | "Módulos por Cliente"
-  | "Temas y Apariencia";
+type OwnerMenuKey = "Métricas y Resumen" | "Clientes SaaS" | "Módulos por Cliente";
 
-type ThemeKey = "zafiro" | "esmeralda" | "indigo" | "oscuro";
+type ThemePresetId =
+  | "zafiro_suave"
+  | "menta_clinica"
+  | "lavanda_serena"
+  | "carbon_pro";
 
-interface ThemeConfig {
-  id: ThemeKey;
-  label: string;
+interface ThemePreset {
+  id: ThemePresetId;
+  name: string;
+  sidebarBg: string;
+  sidebarBorder: string;
+  sidebarActiveBg: string;
+  sidebarText: string;
+  sidebarMuted: string;
+  canvasBg: string;
+  surfaceBg: string;
+  surfaceSoftBg: string;
+  borderClass: string;
+  textPrimary: string;
+  textMuted: string;
   accentHex: string;
-  pageClass: string;
-  cardClass: string;
-  mutedClass: string;
-  softClass: string;
   isDark: boolean;
+}
+
+interface SaasModuleSpec {
+  id: string;
+  name: string;
+  priceUsd: number;
+  maxUsers: number;
+  dataAndPermissions: string;
+}
+
+interface RegisteredClientUser {
+  id: string;
+  name: string;
+  username: string;
+  roleLabel: string;
+  active: boolean;
+}
+
+interface SaasClientAccount {
+  id: string;
+  clientName: string;
+  ownerName: string;
+  email: string;
+  spreadsheetId: string;
+  planName: string;
+  monthlyPriceUsd: number;
+  status: "Activo" | "Por vencer" | "Suspendido";
+  dueDate: string;
+  moduleIds: string[];
+  userLimit: number;
+  users: RegisteredClientUser[];
 }
 
 interface ClinicalNavItem {
@@ -33,1036 +71,969 @@ interface SheetsApiResponse {
   error?: string;
 }
 
-interface ClienteSaasRecord {
-  id: string;
-  clinica: string;
-  medicoTitular: string;
-  correo: string;
-  spreadsheetId: string;
-  plan: "Básico" | "Pro" | "Multi-consultorio";
-  precioMensualUsd: number;
-  estado: "Activo" | "Suspendido" | "Pendiente" | "Confirmada";
-  fechaVencimiento: string;
-  limiteUsuarios: number;
-  permiteSubUsuarios: boolean;
-  ultimoAcceso: string;
-  estadoConexion: "Conectado" | "Pendiente" | "Suspendido";
-}
-
-const OWNER_THEMES: Record<ThemeKey, ThemeConfig> = {
-  zafiro: {
-    id: "zafiro",
-    label: "Zafiro Clínico (Claro)",
+const THEME_PRESETS: Record<ThemePresetId, ThemePreset> = {
+  zafiro_suave: {
+    id: "zafiro_suave",
+    name: "Zafiro Clínico (Claro)",
+    sidebarBg: "#0f172a",
+    sidebarBorder: "#1e293b",
+    sidebarActiveBg: "#0284c7",
+    sidebarText: "#f1f5f9",
+    sidebarMuted: "#94a3b8",
+    canvasBg: "#eaf2f8",
+    surfaceBg: "#ffffff",
+    surfaceSoftBg: "#f8fafc",
+    borderClass: "border-slate-200",
+    textPrimary: "text-slate-900",
+    textMuted: "text-slate-500",
     accentHex: "#0284c7",
-    pageClass: "bg-[#f5f8fa] text-slate-900",
-    cardClass: "bg-white border-slate-200 text-slate-900",
-    mutedClass: "text-slate-500",
-    softClass: "bg-slate-50 border-slate-200",
     isDark: false,
   },
-  esmeralda: {
-    id: "esmeralda",
-    label: "Esmeralda Médico (Claro)",
+  menta_clinica: {
+    id: "menta_clinica",
+    name: "Menta Pediátrica (Claro)",
+    sidebarBg: "#064e3b",
+    sidebarBorder: "#065f46",
+    sidebarActiveBg: "#059669",
+    sidebarText: "#ecfdf5",
+    sidebarMuted: "#a7f3d0",
+    canvasBg: "#e6f4ee",
+    surfaceBg: "#ffffff",
+    surfaceSoftBg: "#f3faf7",
+    borderClass: "border-emerald-200/80",
+    textPrimary: "text-slate-900",
+    textMuted: "text-slate-600",
     accentHex: "#059669",
-    pageClass: "bg-[#f5f8fa] text-slate-900",
-    cardClass: "bg-white border-slate-200 text-slate-900",
-    mutedClass: "text-slate-500",
-    softClass: "bg-emerald-50/60 border-emerald-200/80",
     isDark: false,
   },
-  indigo: {
-    id: "indigo",
-    label: "Índigo Corporativo (Claro)",
+  lavanda_serena: {
+    id: "lavanda_serena",
+    name: "Índigo Suave (Claro)",
+    sidebarBg: "#1e1b4b",
+    sidebarBorder: "#312e81",
+    sidebarActiveBg: "#4f46e5",
+    sidebarText: "#eef2ff",
+    sidebarMuted: "#c7d2fe",
+    canvasBg: "#eceefe",
+    surfaceBg: "#ffffff",
+    surfaceSoftBg: "#f6f7ff",
+    borderClass: "border-indigo-200/80",
+    textPrimary: "text-slate-900",
+    textMuted: "text-slate-600",
     accentHex: "#4f46e5",
-    pageClass: "bg-[#f8fafc] text-slate-900",
-    cardClass: "bg-white border-slate-200 text-slate-900",
-    mutedClass: "text-slate-500",
-    softClass: "bg-indigo-50/50 border-indigo-200/80",
     isDark: false,
   },
-  oscuro: {
-    id: "oscuro",
-    label: "Oscuro Ejecutivo",
-    accentHex: "#38bdf8",
-    pageClass: "bg-slate-950 text-slate-100",
-    cardClass: "bg-slate-900 border-slate-800 text-slate-100",
-    mutedClass: "text-slate-400",
-    softClass: "bg-slate-800/70 border-slate-700",
+  carbon_pro: {
+    id: "carbon_pro",
+    name: "Carbón Ejecutivo (Oscuro)",
+    sidebarBg: "#090d16",
+    sidebarBorder: "#1e293b",
+    sidebarActiveBg: "#0ea5e9",
+    sidebarText: "#f8fafc",
+    sidebarMuted: "#94a3b8",
+    canvasBg: "#0f172a",
+    surfaceBg: "#162033",
+    surfaceSoftBg: "#1e293b",
+    borderClass: "border-slate-700/80",
+    textPrimary: "text-slate-100",
+    textMuted: "text-slate-400",
+    accentHex: "#0ea5e9",
     isDark: true,
   },
 };
 
-const OWNER_MENU_ITEMS: { id: OwnerSection; icon: string }[] = [
-  { id: "Métricas y Resumen", icon: "📊" },
-  { id: "Clientes SaaS", icon: "🏥" },
-  { id: "Módulos por Cliente", icon: "🧩" },
-  { id: "Temas y Apariencia", icon: "🎨" },
+// Los 3 módulos del cliente SaaS con precio, cantidad/cupos y tipo de información/permisos
+const SAAS_MODULES: SaasModuleSpec[] = [
+  {
+    id: "MOD-1",
+    name: "Módulo Esencial Clínico",
+    priceUsd: 25,
+    maxUsers: 2,
+    dataAndPermissions:
+      "Información permitida: agenda y ficha base de registro. Permisos: lectura y escritura operativa para hasta 2 usuarios sin administración de equipo.",
+  },
+  {
+    id: "MOD-2",
+    name: "Módulo Pediátrico Integral",
+    priceUsd: 45,
+    maxUsers: 3,
+    dataAndPermissions:
+      "Información permitida: historial clínico, vacunación, órdenes y caja. Permisos: gestión multi-usuario (hasta 3 cuentas) con control por rol.",
+  },
+  {
+    id: "MOD-3",
+    name: "Módulo Multi-Consultorio Pro",
+    priceUsd: 75,
+    maxUsers: 5,
+    dataAndPermissions:
+      "Información permitida: operación completa, inventario, reportes y multi-sede. Permisos: creación y administración de hasta 5 usuarios del cliente.",
+  },
 ];
 
-const CLINICAL_MODULES_CATALOG: {
-  name: string;
-  description: string;
-  keyColumns: string[];
-}[] = [
+const INITIAL_SAAS_CLIENTS: SaasClientAccount[] = [
   {
-    name: "Pacientes",
-    description:
-      "Directorio de pacientes pediátricos, representante, edad/peso, teléfono y antecedentes base.",
-    keyColumns: ["Paciente", "Representante", "Edad", "Peso", "Teléfono"],
+    id: "CTA-001",
+    clientName: "Clínica Pediátrica San José",
+    ownerName: "Dra. Valentina Rojas",
+    email: "admin@sanjosepediatria.com",
+    spreadsheetId: "1J9pMyZ_rF33nqurBxDjCjEhZPb4bfsRouPmyiX7JAu0",
+    planName: "Módulo Pediátrico Integral",
+    monthlyPriceUsd: 45,
+    status: "Activo",
+    dueDate: "15/01/2027",
+    moduleIds: ["MOD-1", "MOD-2", "MOD-3"],
+    userLimit: 5,
+    users: [
+      {
+        id: "USR-101",
+        name: "Dra. Valentina Rojas",
+        username: "vrojas.admin",
+        roleLabel: "Administrador Clínica",
+        active: true,
+      },
+      {
+        id: "USR-102",
+        name: "Lic. Carmen Silva",
+        username: "csilva.recepcion",
+        roleLabel: "Recepción",
+        active: true,
+      },
+      {
+        id: "USR-103",
+        name: "Dr. Andrés Gómez",
+        username: "agomez.medico",
+        roleLabel: "Médico",
+        active: true,
+      },
+    ],
   },
   {
-    name: "Agenda",
-    description:
-      "Programación de citas diarias, horarios, motivo de consulta y estado (Control, Vacunación, Seguimiento).",
-    keyColumns: ["Hora", "Paciente", "Motivo", "Médico", "Estado"],
+    id: "CTA-002",
+    clientName: "Consultorio Infantil Naguanagua",
+    ownerName: "Dr. Carlos Rivas",
+    email: "direccion@infantilnaguanagua.com",
+    spreadsheetId: "1A2b3C4d5E6f7G8h9I0jKlMnOpQrStUvWxYz012345",
+    planName: "Módulo Pediátrico Integral",
+    monthlyPriceUsd: 45,
+    status: "Por vencer",
+    dueDate: "22/12/2026",
+    moduleIds: ["MOD-1", "MOD-2", "MOD-3"],
+    userLimit: 3,
+    users: [
+      {
+        id: "USR-201",
+        name: "Dr. Carlos Rivas",
+        username: "crivas.titular",
+        roleLabel: "Administrador Clínica",
+        active: true,
+      },
+      {
+        id: "USR-202",
+        name: "Enf. Elena Torres",
+        username: "etorres.enfermeria",
+        roleLabel: "Enfermería",
+        active: true,
+      },
+    ],
   },
   {
-    name: "Consultas",
-    description:
-      "Registro clínico de evoluciones, signos vitales, impresión diagnóstica y conductas médicas.",
-    keyColumns: ["Fecha", "Paciente", "Motivo", "Diagnóstico", "Estado"],
-  },
-  {
-    name: "Vacunación",
-    description:
-      "Esquema de inmunizaciones aplicado, dosis, lote y fecha de próximo refuerzo.",
-    keyColumns: ["Paciente", "Vacuna", "Dosis", "Fecha", "Estado"],
-  },
-  {
-    name: "Farmacia y Órdenes",
-    description:
-      "Emisión y control de récipes, órdenes de laboratorio, estudios de imagen y justificativos.",
-    keyColumns: ["Paciente", "Tipo Orden", "Indicaciones", "Fecha", "Estado"],
-  },
-  {
-    name: "Presupuestos y Caja",
-    description:
-      "Cobros de consulta, presupuestos y movimiento diario en USD y bolívares referenciales.",
-    keyColumns: ["Fecha", "Concepto", "Monto USD", "Monto Bs.", "Estado"],
-  },
-  {
-    name: "Inventario Vacunas e Insumos",
-    description:
-      "Existencias de biológicos, insumos médicos, alertas de reposición y vencimiento.",
-    keyColumns: ["Insumo / Vacuna", "Stock", "Mínimo", "Vencimiento", "Estado"],
-  },
-  {
-    name: "Médicos",
-    description:
-      "Equipo médico habilitado por consultorio o clínica, especialidad y registro profesional.",
-    keyColumns: ["Médico", "Especialidad", "Registro", "Turno", "Estado"],
-  },
-  {
-    name: "CIE10",
-    description:
-      "Catálogo de códigos diagnósticos CIE-10 para estandarizar consultas e informes.",
-    keyColumns: ["Código", "Descripción", "Categoría", "Estado"],
-  },
-  {
-    name: "Configuracion",
-    description:
-      "Parámetros de cabecera médica, datos del consultorio, formato de impresión y preferencias.",
-    keyColumns: ["Parámetro", "Valor", "Actualización", "Estado"],
+    id: "CTA-003",
+    clientName: "Centro Médico Infantil del Sur",
+    ownerName: "Dra. Sofía Paredes",
+    email: "soporte@infantilsur.com",
+    spreadsheetId: "1Z9y8X7w6V5u4T3s2R1qPoNmLkJiHgFeDcBa987654",
+    planName: "Módulo Esencial Clínico",
+    monthlyPriceUsd: 25,
+    status: "Suspendido",
+    dueDate: "05/12/2026",
+    moduleIds: ["MOD-1", "MOD-2", "MOD-3"],
+    userLimit: 2,
+    users: [
+      {
+        id: "USR-301",
+        name: "Dra. Sofía Paredes",
+        username: "sparedes.titular",
+        roleLabel: "Administrador Clínica",
+        active: false,
+      },
+    ],
   },
 ];
 
 const CLINICAL_NAV: ClinicalNavItem[] = [
-  {
-    name: "Agenda",
-    icon: "📅",
-    subtitle: "Citas programadas, horarios y estados de atención",
-  },
-  {
-    name: "Pacientes",
-    icon: "👶",
-    subtitle: "Expediente base, representantes y datos pediátricos",
-  },
-  {
-    name: "Consultas",
-    icon: "🩺",
-    subtitle: "Evoluciones clínicas, diagnósticos y seguimiento",
-  },
-  {
-    name: "Vacunación",
-    icon: "💉",
-    subtitle: "Esquema de inmunizaciones, dosis y refuerzos",
-  },
-  {
-    name: "Farmacia y Órdenes",
-    icon: "📋",
-    subtitle: "Récipes, órdenes médicas, laboratorio e imagenología",
-  },
-  {
-    name: "Presupuestos y Caja",
-    icon: "💳",
-    subtitle: "Control de cobros, presupuestos y movimiento diario",
-  },
+  { name: "Agenda", icon: "📅", subtitle: "Citas programadas y horarios" },
+  { name: "Pacientes", icon: "👶", subtitle: "Expedientes y representantes" },
+  { name: "Consultas", icon: "🩺", subtitle: "Evoluciones y diagnósticos" },
+  { name: "Vacunación", icon: "💉", subtitle: "Inmunizaciones y refuerzos" },
+  { name: "Farmacia y Órdenes", icon: "📋", subtitle: "Récipes y órdenes médicas" },
+  { name: "Presupuestos y Caja", icon: "💳", subtitle: "Cobros y movimiento de caja" },
   {
     name: "Inventario Vacunas e Insumos",
     icon: "📦",
-    subtitle: "Existencias de vacunas, insumos y alertas de stock",
+    subtitle: "Existencias e insumos",
   },
-  {
-    name: "Médicos",
-    icon: "👩‍⚕️",
-    subtitle: "Especialistas habilitados y turnos de atención",
-  },
-  {
-    name: "CIE10",
-    icon: "📖",
-    subtitle: "Catálogo de códigos diagnósticos estandarizados",
-  },
+  { name: "Médicos", icon: "👩‍⚕️", subtitle: "Equipo médico habilitado" },
+  { name: "CIE10", icon: "📖", subtitle: "Catálogo de diagnósticos" },
   {
     name: "Configuracion",
     icon: "⚙️",
-    subtitle: "Parámetros del consultorio y preferencias del sistema",
+    subtitle: "Ajustes de apariencia, tema del CRM y preferencias",
   },
 ];
 
-const INITIAL_CLIENTS: ClienteSaasRecord[] = [
-  {
-    id: "CLI-01",
-    clinica: "Centro Pediátrico Valencia",
-    medicoTitular: "Dra. Mariana Mendoza",
-    correo: "direccion@pediatricavalencia.com",
-    spreadsheetId: "1J9pMyZ_rF33nqurBxDjCjEhZPb4bfsRouPmyiX7JAu0",
-    plan: "Multi-consultorio",
-    precioMensualUsd: 59,
-    estado: "Activo",
-    fechaVencimiento: "12/01/2027",
-    limiteUsuarios: 12,
-    permiteSubUsuarios: true,
-    ultimoAcceso: "12/12/2026 14:10",
-    estadoConexion: "Conectado",
-  },
-  {
-    id: "CLI-02",
-    clinica: "Consultorio Infantil Naguanagua",
-    medicoTitular: "Dr. Carlos Rivas",
-    correo: "consultorio@infantilnaguanagua.com",
-    spreadsheetId: "1A2b3C4d5E6f7G8h9I0jKlMnOpQrStUvWxYz012345",
-    plan: "Pro",
-    precioMensualUsd: 35,
-    estado: "Confirmada",
-    fechaVencimiento: "27/12/2026",
-    limiteUsuarios: 5,
-    permiteSubUsuarios: true,
-    ultimoAcceso: "12/12/2026 10:45",
-    estadoConexion: "Conectado",
-  },
-  {
-    id: "CLI-03",
-    clinica: "Unidad Pediátrica del Este",
-    medicoTitular: "Dra. Laura Castellanos",
-    correo: "admin@pediatricadeleste.com",
-    spreadsheetId: "1Z9y8X7w6V5u4T3s2R1qPoNmLkJiHgFeDcBa987654",
-    plan: "Básico",
-    precioMensualUsd: 19,
-    estado: "Suspendido",
-    fechaVencimiento: "04/12/2026",
-    limiteUsuarios: 2,
-    permiteSubUsuarios: false,
-    ultimoAcceso: "04/12/2026 18:20",
-    estadoConexion: "Suspendido",
-  },
-];
+const ROLE_STORAGE_KEY = "crm_role_mode";
+const THEME_STORAGE_KEY = "crm_theme_preset";
 
-const ROLE_STORAGE_KEY = "crm_role";
-const THEME_STORAGE_KEY = "crm_theme";
-
-function normalizeRole(rawRole: string | null | undefined): string {
-  return (rawRole || "").trim().toLowerCase();
+function normalizeRole(raw: string | null | undefined): string {
+  return (raw || "").trim().toLowerCase();
 }
 
-function statusBadgeClass(estado: string): string {
-  const normalized = estado.trim().toLowerCase();
-  if (
-    normalized.includes("activo") ||
-    normalized.includes("confirmada") ||
-    normalized.includes("conectado") ||
-    normalized.includes("control")
-  ) {
+function badgeStyle(status: string): string {
+  const s = status.trim().toLowerCase();
+  if (s.includes("activo") || s.includes("habilitado")) {
     return "bg-emerald-100 text-emerald-800 border-emerald-200";
   }
-  if (
-    normalized.includes("vacun") ||
-    normalized.includes("seguim") ||
-    normalized.includes("pro")
-  ) {
-    return "bg-sky-100 text-sky-800 border-sky-200";
+  if (s.includes("vencer") || s.includes("pendiente")) {
+    return "bg-amber-100 text-amber-800 border-amber-200";
   }
-  if (
-    normalized.includes("suspend") ||
-    normalized.includes("vencid") ||
-    normalized.includes("error")
-  ) {
-    return "bg-rose-100 text-rose-800 border-rose-200";
-  }
-  return "bg-amber-100 text-amber-800 border-amber-200";
+  return "bg-rose-100 text-rose-800 border-rose-200";
 }
 
-export default function HomePage() {
+export default function Page() {
   const [role, setRole] = useState<string>("propietario");
-  const [roleInitialized, setRoleInitialized] = useState<boolean>(false);
-  const [themeKey, setThemeKey] = useState<ThemeKey>("zafiro");
-  const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
+  const [roleReady, setRoleReady] = useState<boolean>(false);
+  const [themeId, setThemeId] = useState<ThemePresetId>("zafiro_suave");
+  const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
 
-  // Estados vista clínica
-  const [activeTab, setActiveTab] = useState<string>("Agenda");
+  // Estado del Propietario SaaS
+  const [ownerMenu, setOwnerMenu] =
+    useState<OwnerMenuKey>("Métricas y Resumen");
+  const [clients, setClients] =
+    useState<SaasClientAccount[]>(INITIAL_SAAS_CLIENTS);
+  const [selectedClientId, setSelectedClientId] = useState<string>(
+    INITIAL_SAAS_CLIENTS[0].id
+  );
+  const [selectedModuleId, setSelectedModuleId] = useState<string>("MOD-2");
+
+  // Formulario de alta / edición de cliente y su módulo
+  const [editingClientId, setEditingClientId] = useState<string | null>(null);
+  const [clientName, setClientName] = useState<string>("");
+  const [ownerName, setOwnerName] = useState<string>("");
+  const [email, setEmail] = useState<string>("");
+  const [spreadsheetId, setSpreadsheetId] = useState<string>("");
+  const [selectedFormModuleId, setSelectedFormModuleId] =
+    useState<string>("MOD-2");
+  const [status, setStatus] =
+    useState<SaasClientAccount["status"]>("Activo");
+  const [dueDate, setDueDate] = useState<string>("15/01/2027");
+  const [userLimit, setUserLimit] = useState<number>(3);
+
+  // Crear usuario para el cliente y cambiar clave
+  const [newUserName, setNewUserName] = useState<string>("");
+  const [newUsername, setNewUsername] = useState<string>("");
+  const [newUserRole, setNewUserRole] = useState<string>("Médico");
+  const [newUserPassword, setNewUserPassword] = useState<string>("");
+
+  const [passwordTargetUserId, setPasswordTargetUserId] = useState<string>(
+    INITIAL_SAAS_CLIENTS[0].users[0]?.id || ""
+  );
+  const [nextPasswordValue, setNextPasswordValue] = useState<string>("");
+  const [actionFeedback, setActionFeedback] = useState<string>("");
+
+  // Estado de la vista clínica del cliente
+  const [clinicalTab, setClinicalTab] = useState<string>("Agenda");
   const [headers, setHeaders] = useState<string[]>([]);
   const [records, setRecords] = useState<Record<string, string>[]>([]);
-  const [loading, setLoading] = useState<boolean>(false);
-  const [error, setError] = useState<string>("");
-  const [searchTerm, setSearchTerm] = useState<string>("");
-  const [filterBadge, setFilterBadge] = useState<string>("Todos");
-
-  // Estados vista propietario (Super Admin SaaS)
-  const [ownerSection, setOwnerSection] =
-    useState<OwnerSection>("Métricas y Resumen");
-  const [ownerSearch, setOwnerSearch] = useState<string>("");
-  const [ownerStatusFilter, setOwnerStatusFilter] = useState<string>("Todos");
-  const [clients, setClients] = useState<ClienteSaasRecord[]>(INITIAL_CLIENTS);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string>("");
-
-  const [clinica, setClinica] = useState("");
-  const [medicoTitular, setMedicoTitular] = useState("");
-  const [correo, setCorreo] = useState("");
-  const [spreadsheetId, setSpreadsheetId] = useState("");
-  const [plan, setPlan] = useState<ClienteSaasRecord["plan"]>("Pro");
-  const [precioMensualUsd, setPrecioMensualUsd] = useState<number>(35);
-  const [estado, setEstado] =
-    useState<ClienteSaasRecord["estado"]>("Activo");
-  const [fechaVencimiento, setFechaVencimiento] = useState("12/01/2027");
-  const [limiteUsuarios, setLimiteUsuarios] = useState<number>(5);
-  const [permiteSubUsuarios, setPermiteSubUsuarios] = useState<boolean>(true);
-
-  const [inspectedClientId, setInspectedClientId] = useState<string>(
-    INITIAL_CLIENTS[0].id
-  );
-  const [selectedModuleName, setSelectedModuleName] =
-    useState<string>("Pacientes");
-  const [moduleSearch, setModuleSearch] = useState("");
-  const [moduleRecords, setModuleRecords] = useState<
-    Record<string, string>[]
-  >([]);
-  const [moduleHeaders, setModuleHeaders] = useState<string[]>([]);
-  const [moduleLoading, setModuleLoading] = useState(false);
-  const [moduleError, setModuleError] = useState("");
+  const [loadingSheet, setLoadingSheet] = useState<boolean>(false);
+  const [sheetError, setSheetError] = useState<string>("");
 
   const isOwner = normalizeRole(role) === "propietario";
-  const theme = OWNER_THEMES[themeKey] || OWNER_THEMES.zafiro;
+  const theme = THEME_PRESETS[themeId] || THEME_PRESETS.zafiro_suave;
 
-  const activeNavMeta = useMemo(
-    () =>
-      CLINICAL_NAV.find((item) => item.name === activeTab) || CLINICAL_NAV[0],
-    [activeTab]
+  const selectedClient = useMemo(
+    () => clients.find((c) => c.id === selectedClientId) || clients[0],
+    [clients, selectedClientId]
   );
 
-  const inspectedClient = useMemo(
-    () => clients.find((c) => c.id === inspectedClientId) || clients[0],
-    [clients, inspectedClientId]
-  );
-
-  const activeModuleMeta = useMemo(
+  const selectedModule = useMemo(
     () =>
-      CLINICAL_MODULES_CATALOG.find((m) => m.name === selectedModuleName) ||
-      CLINICAL_MODULES_CATALOG[0],
-    [selectedModuleName]
+      SAAS_MODULES.find((m) => m.id === selectedModuleId) || SAAS_MODULES[1],
+    [selectedModuleId]
   );
 
   useEffect(() => {
     try {
       const params = new URLSearchParams(window.location.search);
-      const urlRole = params.get("rol") || params.get("role");
+      const qRole = params.get("rol") || params.get("role");
       const savedRole =
-        urlRole ||
+        qRole ||
         window.localStorage.getItem(ROLE_STORAGE_KEY) ||
         window.sessionStorage.getItem(ROLE_STORAGE_KEY);
-
-      if (savedRole && savedRole.trim().length > 0) {
+      if (savedRole && savedRole.trim()) {
         setRole(savedRole.trim());
       }
 
       const savedTheme = window.localStorage.getItem(
         THEME_STORAGE_KEY
-      ) as ThemeKey | null;
-      if (savedTheme && savedTheme in OWNER_THEMES) {
-        setThemeKey(savedTheme);
+      ) as ThemePresetId | null;
+      if (savedTheme && savedTheme in THEME_PRESETS) {
+        setThemeId(savedTheme);
       }
     } catch {
-      // Mantiene valores por defecto si el entorno restringe storage
+      // Sin acceso a storage
     } finally {
-      setRoleInitialized(true);
+      setRoleReady(true);
     }
   }, []);
 
-  useEffect(() => {
-    if (isOwner) {
-      setOwnerSection("Métricas y Resumen");
-    }
-  }, [isOwner]);
-
   const persistRole = useCallback((nextRole: string) => {
-    const clean = nextRole.trim() || "medico";
+    const clean = nextRole.trim() || "cliente";
     setRole(clean);
     try {
       window.localStorage.setItem(ROLE_STORAGE_KEY, clean);
       window.sessionStorage.setItem(ROLE_STORAGE_KEY, clean);
     } catch {
-      // Ignora si no hay acceso a storage
+      // Sin acceso a storage
     }
   }, []);
 
-  const persistTheme = useCallback((nextTheme: ThemeKey) => {
-    setThemeKey(nextTheme);
+  const persistTheme = useCallback((nextTheme: ThemePresetId) => {
+    setThemeId(nextTheme);
     try {
       window.localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
     } catch {
-      // Ignora si no hay acceso a storage
+      // Sin acceso a storage
     }
   }, []);
 
-  const fetchClinicalSheet = useCallback(
-    async (sheetName: string, signal?: AbortSignal) => {
-      setLoading(true);
-      setError("");
+  const loadClinicalSheet = useCallback(
+    async (tabName: string, signal?: AbortSignal) => {
+      if (tabName === "Configuracion") {
+        setLoadingSheet(false);
+        setSheetError("");
+        return;
+      }
+
+      setLoadingSheet(true);
+      setSheetError("");
 
       try {
-        const response = await fetch(
-          `/api/sheets?sheet=${encodeURIComponent(sheetName)}`,
-          {
-            signal,
-            cache: "no-store",
-          }
+        const res = await fetch(
+          `/api/sheets?sheet=${encodeURIComponent(tabName)}`,
+          { signal, cache: "no-store" }
         );
-
-        const data: SheetsApiResponse = await response.json();
-
-        if (!response.ok || data.error) {
+        const data: SheetsApiResponse = await res.json();
+        if (!res.ok || data.error) {
           throw new Error(
-            data.error || `Error al consultar la hoja "${sheetName}".`
+            data.error || `No se pudo cargar la hoja "${tabName}".`
           );
         }
-
         setHeaders(Array.isArray(data.headers) ? data.headers : []);
         setRecords(Array.isArray(data.records) ? data.records : []);
       } catch (err: unknown) {
-        if (err instanceof Error && err.name === "AbortError") {
-          return;
-        }
-        const message =
+        if (err instanceof Error && err.name === "AbortError") return;
+        setSheetError(
           err instanceof Error
             ? err.message
-            : "No se pudo conectar con /api/sheets.";
-        setError(message);
+            : "Error al consultar /api/sheets."
+        );
         setHeaders([]);
         setRecords([]);
       } finally {
-        setLoading(false);
+        setLoadingSheet(false);
       }
     },
     []
   );
 
   useEffect(() => {
-    if (!roleInitialized || isOwner) {
-      setLoading(false);
-      return;
-    }
-
+    if (!roleReady || isOwner) return;
     const controller = new AbortController();
-    void fetchClinicalSheet(activeTab, controller.signal);
-
-    return () => {
-      controller.abort();
-    };
-  }, [roleInitialized, isOwner, activeTab, fetchClinicalSheet]);
-
-  useEffect(() => {
-    if (!isOwner || ownerSection !== "Módulos por Cliente" || !inspectedClient) {
-      return;
-    }
-
-    let cancelled = false;
-    setModuleLoading(true);
-    setModuleError("");
-
-    fetch(
-      `/api/sheets?sheet=${encodeURIComponent(
-        selectedModuleName
-      )}&spreadsheetId=${encodeURIComponent(inspectedClient.spreadsheetId)}`,
-      { cache: "no-store" }
-    )
-      .then((res) => res.json())
-      .then((data: SheetsApiResponse) => {
-        if (cancelled) return;
-        if (data.error) {
-          setModuleError(data.error);
-          setModuleHeaders([]);
-          setModuleRecords([]);
-        } else {
-          setModuleHeaders(Array.isArray(data.headers) ? data.headers : []);
-          setModuleRecords(Array.isArray(data.records) ? data.records : []);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setModuleError(
-            "No se pudieron consultar registros de la hoja para este módulo."
-          );
-          setModuleHeaders([]);
-          setModuleRecords([]);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setModuleLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [isOwner, ownerSection, inspectedClient, selectedModuleName]);
-
-  const filteredRecords = useMemo(() => {
-    const normalizedQuery = searchTerm.trim().toLowerCase();
-    const normalizedFilter = filterBadge.trim().toLowerCase();
-
-    return records.filter((row) => {
-      const combined = Object.values(row)
-        .map((val) => String(val ?? "").toLowerCase())
-        .join(" ");
-
-      const matchesSearch =
-        !normalizedQuery || combined.includes(normalizedQuery);
-      if (!matchesSearch) return false;
-
-      if (normalizedFilter === "todos") return true;
-      return combined.includes(normalizedFilter);
-    });
-  }, [records, searchTerm, filterBadge]);
-
-  const pendingCount = useMemo(() => {
-    return filteredRecords.filter((row) => {
-      const text = Object.values(row)
-        .map((v) => String(v ?? "").toLowerCase())
-        .join(" ");
-      return text.includes("pendiente") || text.includes("seguimiento");
-    }).length;
-  }, [filteredRecords]);
-
-  const activeAccounts = clients.filter(
-    (c) => c.estado === "Activo" || c.estado === "Confirmada"
-  ).length;
-  const suspendedAccounts = clients.filter(
-    (c) => c.estado === "Suspendido"
-  ).length;
-  const mrrEstimado = clients
-    .filter((c) => c.estado !== "Suspendido")
-    .reduce((acc, c) => acc + (Number(c.precioMensualUsd) || 0), 0);
-  const totalModulosActivos = clients.length * CLINICAL_MODULES_CATALOG.length;
-
-  const filteredClients = useMemo(() => {
-    const q = ownerSearch.trim().toLowerCase();
-    return clients.filter((c) => {
-      const matchesStatus =
-        ownerStatusFilter === "Todos" ||
-        c.estado.toLowerCase() === ownerStatusFilter.toLowerCase();
-      const matchesQuery =
-        !q ||
-        c.clinica.toLowerCase().includes(q) ||
-        c.medicoTitular.toLowerCase().includes(q) ||
-        c.correo.toLowerCase().includes(q) ||
-        c.spreadsheetId.toLowerCase().includes(q) ||
-        c.plan.toLowerCase().includes(q);
-      return matchesStatus && matchesQuery;
-    });
-  }, [clients, ownerSearch, ownerStatusFilter]);
-
-  const filteredModuleRecords = useMemo(() => {
-    const q = moduleSearch.trim().toLowerCase();
-    if (!q) return moduleRecords;
-    return moduleRecords.filter((row) =>
-      Object.values(row).some((val) =>
-        String(val || "").toLowerCase().includes(q)
-      )
-    );
-  }, [moduleRecords, moduleSearch]);
+    void loadClinicalSheet(clinicalTab, controller.signal);
+    return () => controller.abort();
+  }, [roleReady, isOwner, clinicalTab, loadClinicalSheet]);
 
   const resetClientForm = () => {
-    setEditingId(null);
-    setClinica("");
-    setMedicoTitular("");
-    setCorreo("");
+    setEditingClientId(null);
+    setClientName("");
+    setOwnerName("");
+    setEmail("");
     setSpreadsheetId("");
-    setPlan("Pro");
-    setPrecioMensualUsd(35);
-    setEstado("Activo");
-    setFechaVencimiento("12/01/2027");
-    setLimiteUsuarios(5);
-    setPermiteSubUsuarios(true);
+    setSelectedFormModuleId("MOD-2");
+    setStatus("Activo");
+    setDueDate("15/01/2027");
+    setUserLimit(3);
   };
 
-  const startEditClient = (client: ClienteSaasRecord) => {
-    setEditingId(client.id);
-    setClinica(client.clinica);
-    setMedicoTitular(client.medicoTitular);
-    setCorreo(client.correo);
-    setSpreadsheetId(client.spreadsheetId);
-    setPlan(client.plan);
-    setPrecioMensualUsd(client.precioMensualUsd);
-    setEstado(client.estado);
-    setFechaVencimiento(client.fechaVencimiento);
-    setLimiteUsuarios(client.limiteUsuarios);
-    setPermiteSubUsuarios(client.permiteSubUsuarios);
-    setOwnerSection("Clientes SaaS");
+  const openEditClient = (acc: SaasClientAccount) => {
+    const firstMod =
+      SAAS_MODULES.find((m) => m.name === acc.planName) || SAAS_MODULES[1];
+    setEditingClientId(acc.id);
+    setClientName(acc.clientName);
+    setOwnerName(acc.ownerName);
+    setEmail(acc.email);
+    setSpreadsheetId(acc.spreadsheetId);
+    setSelectedFormModuleId(firstMod.id);
+    setStatus(acc.status);
+    setDueDate(acc.dueDate);
+    setUserLimit(acc.userLimit);
+    setOwnerMenu("Clientes SaaS");
+    setActionFeedback("");
   };
 
-  const handleSaveClient = (e: React.FormEvent) => {
+  const handleSaveSaasClient = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!clinica.trim() || !spreadsheetId.trim()) return;
+    if (!clientName.trim()) return;
 
-    if (editingId) {
+    const modSpec =
+      SAAS_MODULES.find((m) => m.id === selectedFormModuleId) ||
+      SAAS_MODULES[1];
+    const cleanLimit = Math.max(1, Math.min(5, Number(userLimit) || 1));
+
+    if (editingClientId) {
       setClients((prev) =>
-        prev.map((c) =>
-          c.id === editingId
+        prev.map((acc) =>
+          acc.id === editingClientId
             ? {
-                ...c,
-                clinica: clinica.trim(),
-                medicoTitular: medicoTitular.trim() || "Médico titular",
-                correo: correo.trim() || "acceso@clinica.com",
-                spreadsheetId: spreadsheetId.trim(),
-                plan,
-                precioMensualUsd: Math.max(0, Number(precioMensualUsd) || 0),
-                estado,
-                fechaVencimiento: fechaVencimiento.trim() || "12/01/2027",
-                limiteUsuarios: Math.max(1, Number(limiteUsuarios) || 1),
-                permiteSubUsuarios,
-                estadoConexion:
-                  estado === "Suspendido" ? "Suspendido" : "Conectado",
+                ...acc,
+                clientName: clientName.trim(),
+                ownerName: ownerName.trim() || "Titular de cuenta",
+                email: email.trim() || "acceso@cliente.com",
+                spreadsheetId: spreadsheetId.trim() || acc.spreadsheetId,
+                planName: modSpec.name,
+                monthlyPriceUsd: modSpec.priceUsd,
+                status,
+                dueDate: dueDate.trim() || acc.dueDate,
+                userLimit: cleanLimit,
               }
-            : c
+            : acc
         )
       );
-      setNotice(`Cuenta "${clinica.trim()}" actualizada en Clientes_SaaS.`);
+      setActionFeedback(
+        `Cliente "${clientName.trim()}" y su módulo (${modSpec.name}) actualizados.`
+      );
     } else {
-      const created: ClienteSaasRecord = {
-        id: `CLI-0${clients.length + 1}`,
-        clinica: clinica.trim(),
-        medicoTitular: medicoTitular.trim() || "Médico titular",
-        correo: correo.trim() || "acceso@clinica.com",
-        spreadsheetId: spreadsheetId.trim(),
-        plan,
-        precioMensualUsd: Math.max(0, Number(precioMensualUsd) || 0),
-        estado,
-        fechaVencimiento: fechaVencimiento.trim() || "12/01/2027",
-        limiteUsuarios: Math.max(1, Number(limiteUsuarios) || 1),
-        permiteSubUsuarios,
-        ultimoAcceso: "12/12/2026 · Nuevo",
-        estadoConexion: estado === "Suspendido" ? "Suspendido" : "Conectado",
+      const created: SaasClientAccount = {
+        id: `CTA-00${clients.length + 1}`,
+        clientName: clientName.trim(),
+        ownerName: ownerName.trim() || "Titular de cuenta",
+        email: email.trim() || "acceso@cliente.com",
+        spreadsheetId:
+          spreadsheetId.trim() || "1J9pMyZ_rF33nqurBxDjCjEhZPb4bfsRouPmyiX7JAu0",
+        planName: modSpec.name,
+        monthlyPriceUsd: modSpec.priceUsd,
+        status,
+        dueDate: dueDate.trim() || "15/01/2027",
+        moduleIds: ["MOD-1", "MOD-2", "MOD-3"],
+        userLimit: cleanLimit,
+        users: [
+          {
+            id: `USR-${Date.now()}`,
+            name: ownerName.trim() || clientName.trim(),
+            username: `${clientName
+              .trim()
+              .toLowerCase()
+              .replace(/[^a-z0-9]/g, "")
+              .slice(0, 10)}.admin`,
+            roleLabel: "Administrador Cliente",
+            active: true,
+          },
+        ],
       };
       setClients((prev) => [created, ...prev]);
-      setInspectedClientId(created.id);
-      setNotice(`Nueva cuenta "${created.clinica}" creada en Clientes_SaaS.`);
+      setSelectedClientId(created.id);
+      setPasswordTargetUserId(created.users[0].id);
+      setActionFeedback(
+        `Cliente "${created.clientName}" creado con ${modSpec.name} ($${modSpec.priceUsd}/mes).`
+      );
     }
 
     resetClientForm();
   };
 
-  const handleToggleAccess = (id: string) => {
+  const handleEnterClientModule = (acc: SaasClientAccount) => {
+    const matchedMod =
+      SAAS_MODULES.find((m) => m.name === acc.planName) || SAAS_MODULES[1];
+    setSelectedClientId(acc.id);
+    setSelectedModuleId(matchedMod.id);
+    if (acc.users[0]) {
+      setPasswordTargetUserId(acc.users[0].id);
+    }
+    setOwnerMenu("Módulos por Cliente");
+    setActionFeedback("");
+  };
+
+  const handleCreateUserForClient = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedClient) return;
+
+    if (selectedClient.users.length >= selectedClient.userLimit) {
+      setActionFeedback(
+        `Este cliente ya alcanzó su límite de ${selectedClient.userLimit} usuarios registrados.`
+      );
+      return;
+    }
+
+    if (!newUserName.trim() || !newUsername.trim()) return;
+
+    const newUser: RegisteredClientUser = {
+      id: `USR-${Date.now()}`,
+      name: newUserName.trim(),
+      username: newUsername.trim().toLowerCase(),
+      roleLabel: newUserRole,
+      active: true,
+    };
+
     setClients((prev) =>
-      prev.map((c) => {
-        if (c.id !== id) return c;
-        const nextEstado: ClienteSaasRecord["estado"] =
-          c.estado === "Suspendido" ? "Activo" : "Suspendido";
-        return {
-          ...c,
-          estado: nextEstado,
-          estadoConexion:
-            nextEstado === "Suspendido" ? "Suspendido" : "Conectado",
-        };
-      })
+      prev.map((acc) =>
+        acc.id === selectedClient.id
+          ? { ...acc, users: [...acc.users, newUser] }
+          : acc
+      )
+    );
+    setPasswordTargetUserId(newUser.id);
+    setNewUserName("");
+    setNewUsername("");
+    setNewUserPassword("");
+    setActionFeedback(
+      `Usuario "${newUser.username}" creado para ${selectedClient.clientName}.`
     );
   };
 
-  const handleResetPassword = (client: ClienteSaasRecord) => {
-    setNotice(
-      `Enlace de restablecimiento de clave generado para ${client.clinica} (${client.correo}).`
+  const handleChangeUserPassword = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedClient) return;
+    if (!nextPasswordValue.trim() || nextPasswordValue.trim().length < 4) {
+      setActionFeedback("Ingresa una nueva clave de al menos 4 caracteres.");
+      return;
+    }
+
+    const target = selectedClient.users.find(
+      (u) => u.id === passwordTargetUserId
+    );
+    setNextPasswordValue("");
+    setActionFeedback(
+      `Clave actualizada para el usuario "${
+        target?.username || passwordTargetUserId
+      }" en ${selectedClient.clientName}.`
     );
   };
 
-  const handleEnterClientModules = (clientId: string) => {
-    setInspectedClientId(clientId);
-    setSelectedModuleName("Pacientes");
-    setModuleSearch("");
-    setOwnerSection("Módulos por Cliente");
-  };
+  const activeCount = clients.filter((c) => c.status === "Activo").length;
+  const dueSoonOrSuspendedCount = clients.filter(
+    (c) => c.status !== "Activo"
+  ).length;
+  const totalMrr = clients
+    .filter((c) => c.status !== "Suspendido")
+    .reduce((sum, c) => sum + c.monthlyPriceUsd, 0);
+  const totalRegisteredUsers = clients.reduce(
+    (sum, c) => sum + c.users.length,
+    0
+  );
 
-  const fieldClass = theme.isDark
-    ? "w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-white placeholder-slate-400"
-    : "w-full rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-900 placeholder-slate-400";
+  const inputBaseClass = `w-full rounded-lg border px-3 py-2 text-xs outline-none ${
+    theme.borderClass
+  } ${
+    theme.isDark
+      ? "bg-slate-800 text-slate-100 placeholder-slate-400"
+      : "bg-slate-50 text-slate-900 placeholder-slate-400"
+  }`;
 
-  // VISTA EXCLUSIVA DEL ROL "PROPIETARIO" (SUPER ADMIN SAAS)
-  if (isOwner) {
-    const displayHeaders =
-      moduleHeaders.length > 0
-        ? moduleHeaders.slice(0, 7)
-        : activeModuleMeta.keyColumns;
+  const renderSidebar = (isMobileDrawer: boolean) => {
+    const items = isOwner
+      ? OWNER_MENU_ITEMS_LIST
+      : CLINICAL_NAV.map((n) => ({ key: n.name, label: n.name, icon: n.icon }));
 
     return (
-      <div className={`min-h-screen transition-colors ${theme.pageClass}`}>
-        {drawerOpen && (
+      <aside
+        style={{
+          backgroundColor: theme.sidebarBg,
+          borderColor: theme.sidebarBorder,
+          color: theme.sidebarText,
+        }}
+        className={`${
+          isMobileDrawer
+            ? "relative z-10 w-64 max-w-[85vw] min-h-screen flex flex-col border-r shadow-xl"
+            : "hidden lg:flex w-64 shrink-0 min-h-screen flex-col border-r"
+        }`}
+      >
+        <div
+          style={{ borderColor: theme.sidebarBorder }}
+          className="px-5 py-5 border-b flex items-center justify-between"
+        >
+          <div>
+            <span
+              style={{ color: theme.sidebarMuted }}
+              className="text-[11px] uppercase tracking-widest font-semibold block"
+            >
+              {isOwner ? "Super Admin SaaS" : "CRM Clínico"}
+            </span>
+            <h2 className="text-base font-bold mt-0.5">
+              {isOwner ? "Panel Propietario" : "Operación Cliente"}
+            </h2>
+          </div>
+          {isMobileDrawer && (
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(false)}
+              className="rounded-lg px-2.5 py-1 text-sm opacity-80 hover:opacity-100"
+              aria-label="Cerrar menú"
+            >
+              ✕
+            </button>
+          )}
+        </div>
+
+        <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+          {items.map((item) => {
+            const active = isOwner
+              ? ownerMenu === item.key
+              : clinicalTab === item.key;
+
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => {
+                  if (isOwner) {
+                    setOwnerMenu(item.key as OwnerMenuKey);
+                  } else {
+                    setClinicalTab(item.key);
+                  }
+                  setMobileMenuOpen(false);
+                }}
+                style={
+                  active
+                    ? { backgroundColor: theme.sidebarActiveBg, color: "#ffffff" }
+                    : { color: theme.sidebarText }
+                }
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition ${
+                  active ? "font-semibold shadow-2xs" : "hover:bg-white/10"
+                }`}
+              >
+                <span>{item.icon}</span>
+                <span className="truncate">{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div
+          style={{ borderColor: theme.sidebarBorder }}
+          className="p-3 border-t space-y-2"
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              if (isOwner) {
+                persistRole("cliente");
+              } else {
+                persistRole("propietario");
+              }
+            }}
+            style={{ borderColor: theme.sidebarBorder }}
+            className="w-full rounded-xl border px-3 py-2 text-xs font-semibold hover:bg-white/10 transition"
+          >
+            {isOwner ? "Cambiar a Vista Cliente" : "Cambiar a Propietario"}
+          </button>
+        </div>
+      </aside>
+    );
+  };
+
+  const OWNER_MENU_ITEMS_LIST: {
+    key: OwnerMenuKey;
+    label: string;
+    icon: string;
+  }[] = [
+    { key: "Métricas y Resumen", label: "Métricas y Resumen", icon: "📊" },
+    { key: "Clientes SaaS", label: "Clientes SaaS", icon: "🏢" },
+    { key: "Módulos por Cliente", label: "Módulos por Cliente", icon: "🧩" },
+  ];
+
+  // =========================================================================
+  // VISTA PROPIETARIO (SUPER ADMIN SAAS)
+  // =========================================================================
+  if (isOwner) {
+    return (
+      <div
+        style={{ backgroundColor: theme.canvasBg }}
+        className={`min-h-screen transition-colors ${theme.textPrimary}`}
+      >
+        {mobileMenuOpen && (
           <div className="fixed inset-0 z-50 flex">
             <div
-              onClick={() => setDrawerOpen(false)}
+              onClick={() => setMobileMenuOpen(false)}
               className="fixed inset-0 bg-slate-950/50"
               aria-hidden="true"
             />
-            <aside className="relative z-10 w-64 max-w-[85vw] bg-slate-900 text-slate-100 min-h-screen flex flex-col border-r border-slate-800 shadow-xl">
-              <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
-                <div>
-                  <span className="text-[11px] uppercase tracking-widest text-slate-400 font-semibold">
-                    Super Admin SaaS
-                  </span>
-                  <h2 className="text-base font-bold text-white mt-0.5">
-                    Rol: Propietario
-                  </h2>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setDrawerOpen(false)}
-                  className="rounded-lg px-2.5 py-1 text-sm text-slate-400 hover:bg-slate-800 hover:text-white"
-                >
-                  ✕
-                </button>
-              </div>
-
-              <nav className="flex-1 px-3 py-4 space-y-1">
-                {OWNER_MENU_ITEMS.map((item) => {
-                  const active = ownerSection === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        setOwnerSection(item.id);
-                        setDrawerOpen(false);
-                      }}
-                      style={
-                        active ? { backgroundColor: theme.accentHex } : undefined
-                      }
-                      className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition ${
-                        active
-                          ? "text-white font-semibold"
-                          : "text-slate-300 hover:bg-slate-800 hover:text-white"
-                      }`}
-                    >
-                      <span>{item.icon}</span>
-                      <span>{item.id}</span>
-                    </button>
-                  );
-                })}
-              </nav>
-
-              <div className="p-3 border-t border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDrawerOpen(false);
-                    persistRole("medico");
-                  }}
-                  className="w-full rounded-xl border border-slate-700 px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-800 hover:text-white transition"
-                >
-                  Cambiar a Vista Clínica
-                </button>
-              </div>
-            </aside>
+            {renderSidebar(true)}
           </div>
         )}
 
         <div className="flex min-h-screen">
-          <aside className="hidden lg:flex w-64 shrink-0 flex-col bg-slate-900 text-slate-100 border-r border-slate-800">
-            <div className="px-5 py-5 border-b border-slate-800">
-              <span className="text-[11px] uppercase tracking-widest text-slate-400 font-semibold">
-                Super Admin SaaS
-              </span>
-              <h2 className="text-base font-bold text-white mt-0.5">
-                Panel Propietario
-              </h2>
-            </div>
+          {renderSidebar(false)}
 
-            <nav className="flex-1 px-3 py-4 space-y-1">
-              {OWNER_MENU_ITEMS.map((item) => {
-                const active = ownerSection === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setOwnerSection(item.id)}
-                    style={
-                      active ? { backgroundColor: theme.accentHex } : undefined
-                    }
-                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition ${
-                      active
-                        ? "text-white font-semibold"
-                        : "text-slate-300 hover:bg-slate-800 hover:text-white"
-                    }`}
-                  >
-                    <span>{item.icon}</span>
-                    <span>{item.id}</span>
-                  </button>
-                );
-              })}
-            </nav>
-
-            <div className="p-3 border-t border-slate-800">
-              <button
-                type="button"
-                onClick={() => persistRole("medico")}
-                className="w-full rounded-xl border border-slate-700 px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-800 hover:text-white transition"
-              >
-                Cambiar a Vista Clínica
-              </button>
-            </div>
-          </aside>
-
-          <div className="flex-1 max-w-7xl mx-auto p-4 md:p-6 space-y-5">
+          <main className="flex-1 max-w-6xl mx-auto p-4 md:p-6 space-y-5">
             <header
-              className={`border rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-2xs ${theme.cardClass}`}
+              style={{ backgroundColor: theme.surfaceBg }}
+              className={`border ${theme.borderClass} rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-2xs`}
             >
               <div className="flex items-center gap-3">
                 <button
                   type="button"
-                  onClick={() => setDrawerOpen(true)}
-                  className="lg:hidden h-10 w-10 rounded-xl border border-slate-200 flex items-center justify-center text-base font-bold"
+                  onClick={() => setMobileMenuOpen(true)}
+                  className={`lg:hidden h-10 w-10 rounded-xl border ${theme.borderClass} flex items-center justify-center text-base font-bold`}
                   aria-label="Abrir menú"
                 >
                   ☰
                 </button>
                 <div>
-                  <h1 className="text-lg md:text-xl font-bold">
-                    {ownerSection}
-                  </h1>
-                  <p className={`text-xs ${theme.mutedClass}`}>
-                    Administración SaaS · Aislamiento estricto de datos clínicos
+                  <h1 className="text-lg md:text-xl font-bold">{ownerMenu}</h1>
+                  <p className={`text-xs ${theme.textMuted}`}>
+                    Administración SaaS · Propietario ({theme.name})
                   </p>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  type="text"
-                  placeholder="Buscar cliente, médico o ID..."
-                  value={ownerSearch}
-                  onChange={(e) => setOwnerSearch(e.target.value)}
-                  className={`w-48 sm:w-60 rounded-xl border px-3 py-1.5 text-xs ${
-                    theme.isDark
-                      ? "border-slate-700 bg-slate-800 text-white"
-                      : "border-slate-200 bg-slate-50 text-slate-900"
-                  }`}
-                />
-
-                <select
-                  value={ownerStatusFilter}
-                  onChange={(e) => setOwnerStatusFilter(e.target.value)}
-                  className={`rounded-xl border px-3 py-1.5 text-xs font-medium ${
-                    theme.isDark
-                      ? "border-slate-700 bg-slate-800 text-white"
-                      : "border-slate-200 bg-slate-50 text-slate-800"
-                  }`}
-                >
-                  <option value="Todos">Todos los estados</option>
-                  <option value="Activo">Activo</option>
-                  <option value="Confirmada">Confirmada</option>
-                  <option value="Pendiente">Pendiente</option>
-                  <option value="Suspendido">Suspendido</option>
-                </select>
-
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => {
                     resetClientForm();
-                    setOwnerSection("Clientes SaaS");
+                    setOwnerMenu("Clientes SaaS");
                   }}
                   style={{ backgroundColor: theme.accentHex }}
                   className="rounded-xl px-3.5 py-2 text-xs font-bold text-white hover:opacity-95 transition"
                 >
-                  + Nueva Cuenta
+                  + Nuevo Cliente / Usuario
                 </button>
               </div>
             </header>
 
-            <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            {actionFeedback && (
               <div
-                className={`border rounded-xl p-5 shadow-2xs ${theme.cardClass}`}
+                style={{ backgroundColor: theme.surfaceBg }}
+                className={`border ${theme.borderClass} rounded-xl px-4 py-3 text-xs font-semibold flex items-center justify-between gap-3`}
               >
-                <p className={`text-xs font-semibold ${theme.mutedClass}`}>
-                  MRR Estimado
-                </p>
-                <p className="text-2xl font-extrabold mt-1">
-                  ${mrrEstimado.toFixed(2)}
-                </p>
-                <p className={`text-xs mt-1 ${theme.mutedClass}`}>
-                  Ingresos recurrentes mensuales activos
-                </p>
-              </div>
-
-              <div
-                className={`border rounded-xl p-5 shadow-2xs ${theme.cardClass}`}
-              >
-                <p className={`text-xs font-semibold ${theme.mutedClass}`}>
-                  Cuentas Activas vs. Suspendidas
-                </p>
-                <p className="text-2xl font-extrabold mt-1">
-                  {activeAccounts} / {suspendedAccounts}
-                </p>
-                <p className={`text-xs mt-1 ${theme.mutedClass}`}>
-                  Total cuentas registradas: {clients.length}
-                </p>
-              </div>
-
-              <div
-                className={`border rounded-xl p-5 shadow-2xs ${theme.cardClass}`}
-              >
-                <p className={`text-xs font-semibold ${theme.mutedClass}`}>
-                  Total de Módulos / Clientes
-                </p>
-                <p className="text-2xl font-extrabold mt-1">
-                  {totalModulosActivos} / {clients.length}
-                </p>
-                <p className={`text-xs mt-1 ${theme.mutedClass}`}>
-                  {CLINICAL_MODULES_CATALOG.length} módulos clínicos por cuenta
-                </p>
-              </div>
-            </section>
-
-            {notice && (
-              <div
-                className={`border rounded-xl px-4 py-3 text-xs font-medium flex items-center justify-between ${theme.cardClass}`}
-              >
-                <span>{notice}</span>
+                <span>{actionFeedback}</span>
                 <button
                   type="button"
-                  onClick={() => setNotice("")}
-                  className={theme.mutedClass}
+                  onClick={() => setActionFeedback("")}
+                  className={theme.textMuted}
                 >
                   Cerrar
                 </button>
               </div>
             )}
 
-            {ownerSection === "Métricas y Resumen" && (
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-                <div
-                  className={`lg:col-span-2 border rounded-xl p-5 shadow-2xs space-y-3 ${theme.cardClass}`}
+            {/* 1) MÉTRICAS Y RESUMEN (DASHBOARD PROFESIONAL, SIN COLUMNA DE RESUMEN OPERATIVO SAAS) */}
+            {ownerMenu === "Métricas y Resumen" && (
+              <div className="space-y-5">
+                <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <div
+                    style={{ backgroundColor: theme.surfaceBg }}
+                    className={`border ${theme.borderClass} rounded-xl p-4 shadow-2xs`}
+                  >
+                    <p className={`text-xs font-semibold ${theme.textMuted}`}>
+                      MRR Recurrente Mensual
+                    </p>
+                    <p className="text-2xl font-extrabold mt-1">${totalMrr}</p>
+                    <p className="text-[11px] text-emerald-600 font-semibold mt-1">
+                      Facturación activa de clientes SaaS
+                    </p>
+                  </div>
+
+                  <div
+                    style={{ backgroundColor: theme.surfaceBg }}
+                    className={`border ${theme.borderClass} rounded-xl p-4 shadow-2xs`}
+                  >
+                    <p className={`text-xs font-semibold ${theme.textMuted}`}>
+                      Cuentas Activas
+                    </p>
+                    <p className="text-2xl font-extrabold mt-1">
+                      {activeCount} / {clients.length}
+                    </p>
+                    <p className={`text-[11px] mt-1 ${theme.textMuted}`}>
+                      {dueSoonOrSuspendedCount} por vencer o suspendidas
+                    </p>
+                  </div>
+
+                  <div
+                    style={{ backgroundColor: theme.surfaceBg }}
+                    className={`border ${theme.borderClass} rounded-xl p-4 shadow-2xs`}
+                  >
+                    <p className={`text-xs font-semibold ${theme.textMuted}`}>
+                      Usuarios Creados (Clientes)
+                    </p>
+                    <p className="text-2xl font-extrabold mt-1">
+                      {totalRegisteredUsers}
+                    </p>
+                    <p className={`text-[11px] mt-1 ${theme.textMuted}`}>
+                      Cuentas de acceso gestionadas
+                    </p>
+                  </div>
+
+                  <div
+                    style={{ backgroundColor: theme.surfaceBg }}
+                    className={`border ${theme.borderClass} rounded-xl p-4 shadow-2xs`}
+                  >
+                    <p className={`text-xs font-semibold ${theme.textMuted}`}>
+                      Módulos SaaS Activos
+                    </p>
+                    <p className="text-2xl font-extrabold mt-1">
+                      {SAAS_MODULES.length}
+                    </p>
+                    <p className={`text-[11px] mt-1 ${theme.textMuted}`}>
+                      Esquemas de permisos por cliente
+                    </p>
+                  </div>
+                </section>
+
+                {/* Barras de distribución profesional por módulo/plan */}
+                <section
+                  style={{ backgroundColor: theme.surfaceBg }}
+                  className={`border ${theme.borderClass} rounded-xl p-5 shadow-2xs space-y-4`}
                 >
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-sm font-bold">
-                      Estado de Cuentas y Vencimientos
-                    </h2>
-                    <span className={`text-xs ${theme.mutedClass}`}>
-                      {filteredClients.length} visibles
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-sm font-bold">
+                        Distribución de Ingresos y Cupos por Módulo SaaS
+                      </h2>
+                      <p className={`text-xs ${theme.textMuted}`}>
+                        Comparativa de tarifa mensual y capacidad de usuarios por
+                        módulo
+                      </p>
+                    </div>
+                    <span className={`text-xs font-semibold ${theme.textMuted}`}>
+                      Total Clientes: {clients.length}
                     </span>
                   </div>
 
-                  <div className="divide-y divide-slate-200/70">
-                    {filteredClients.map((client) => (
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    {SAAS_MODULES.map((mod) => {
+                      const assignedClients = clients.filter(
+                        (c) => c.planName === mod.name
+                      );
+                      const ratioPct = Math.min(
+                        100,
+                        Math.round(
+                          (assignedClients.length /
+                            Math.max(clients.length, 1)) *
+                            100
+                        )
+                      );
+
+                      return (
+                        <div
+                          key={mod.id}
+                          style={{ backgroundColor: theme.surfaceSoftBg }}
+                          className={`border ${theme.borderClass} rounded-xl p-4 space-y-2.5`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold">
+                              {mod.name}
+                            </span>
+                            <span className="text-xs font-extrabold">
+                              ${mod.priceUsd}/mes
+                            </span>
+                          </div>
+                          <div className="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
+                            <div
+                              style={{
+                                width: `${ratioPct}%`,
+                                backgroundColor: theme.accentHex,
+                              }}
+                              className="h-full rounded-full transition-all"
+                            />
+                          </div>
+                          <div
+                            className={`flex items-center justify-between text-[11px] ${theme.textMuted}`}
+                          >
+                            <span>
+                              {assignedClients.length} cliente(s) asignado(s)
+                            </span>
+                            <span>Hasta {mod.maxUsers} usuarios</span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                {/* Estado de cuentas y vencimientos (ancho completo, sin columna lateral SaaS) */}
+                <section
+                  style={{ backgroundColor: theme.surfaceBg }}
+                  className={`border ${theme.borderClass} rounded-xl p-5 shadow-2xs space-y-3`}
+                >
+                  <h2 className="text-sm font-bold">
+                    Estado de Cuentas y Vencimientos
+                  </h2>
+
+                  <div
+                    className={`divide-y ${
+                      theme.isDark ? "divide-slate-800" : "divide-slate-200"
+                    }`}
+                  >
+                    {clients.map((acc) => (
                       <div
-                        key={client.id}
+                        key={acc.id}
                         className="py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
                       >
                         <div className="space-y-0.5">
-                          <p className="font-bold text-sm">{client.clinica}</p>
-                          <p className={theme.mutedClass}>
-                            {client.medicoTitular} · {client.plan} ($
-                            {client.precioMensualUsd}/mes) · Vence:{" "}
-                            {client.fechaVencimiento}
+                          <p className="font-bold text-sm">{acc.clientName}</p>
+                          <p className={theme.textMuted}>
+                            {acc.ownerName} · Módulo:{" "}
+                            <strong>{acc.planName}</strong> ($
+                            {acc.monthlyPriceUsd}/mes) · Vence: {acc.dueDate} ·
+                            Usuarios: {acc.users.length}/{acc.userLimit}
                           </p>
                         </div>
 
                         <div className="flex items-center gap-2">
                           <span
-                            className={`px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${statusBadgeClass(
-                              client.estado
+                            className={`px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${badgeStyle(
+                              acc.status
                             )}`}
                           >
-                            {client.estado}
+                            {acc.status}
                           </span>
                           <button
                             type="button"
-                            onClick={() => handleEnterClientModules(client.id)}
+                            onClick={() => handleEnterClientModule(acc)}
                             style={{ backgroundColor: theme.accentHex }}
                             className="rounded-lg px-3 py-1.5 text-[11px] font-bold text-white"
                           >
-                            Entrar / Módulos
+                            Entrar a su módulo
                           </button>
                         </div>
                       </div>
                     ))}
                   </div>
-                </div>
-
-                <aside
-                  className={`border rounded-xl p-5 shadow-2xs space-y-3 ${theme.cardClass}`}
-                >
-                  <h2 className="text-sm font-bold">Resumen Operativo SaaS</h2>
-                  <div
-                    className={`border rounded-xl p-3.5 text-xs space-y-2 ${theme.softClass}`}
-                  >
-                    <p className="font-semibold">
-                      Separación de responsabilidades
-                    </p>
-                    <p className={theme.mutedClass}>
-                      El menú del propietario administra suscripciones, límites y
-                      módulos sin mezclar operación clínica directa.
-                    </p>
-                  </div>
-                  <div className="space-y-2 text-xs">
-                    {clients.slice(0, 4).map((c) => (
-                      <div
-                        key={c.id}
-                        className={`border rounded-lg p-3 flex items-center justify-between ${theme.softClass}`}
-                      >
-                        <div>
-                          <p className="font-semibold">{c.clinica}</p>
-                          <p className={theme.mutedClass}>
-                            Límite: {c.limiteUsuarios} usuarios ·{" "}
-                            {c.permiteSubUsuarios
-                              ? "Sub-usuarios ON"
-                              : "Sub-usuarios OFF"}
-                          </p>
-                        </div>
-                        <span
-                          className={`px-2 py-0.5 rounded-full border text-[11px] font-semibold ${statusBadgeClass(
-                            c.estadoConexion
-                          )}`}
-                        >
-                          {c.estadoConexion}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </aside>
+                </section>
               </div>
             )}
 
-            {ownerSection === "Clientes SaaS" && (
+            {/* 2) CLIENTES SAAS: TIPO DE MÓDULO, ENTRAR, EDITAR, CREAR USUARIOS Y CAMBIAR CLAVE */}
+            {ownerMenu === "Clientes SaaS" && (
               <div className="space-y-5">
                 <form
-                  onSubmit={handleSaveClient}
-                  className={`border rounded-xl p-5 shadow-2xs space-y-4 ${theme.cardClass}`}
+                  onSubmit={handleSaveSaasClient}
+                  style={{ backgroundColor: theme.surfaceBg }}
+                  className={`border ${theme.borderClass} rounded-xl p-5 shadow-2xs space-y-4`}
                 >
                   <div className="flex items-center justify-between">
                     <h2 className="text-sm font-bold">
-                      {editingId
-                        ? `Editar Cuenta en Clientes_SaaS (${editingId})`
-                        : "Registrar Nueva Cuenta en Clientes_SaaS"}
+                      {editingClientId
+                        ? `Editar Cliente y Módulo (${editingClientId})`
+                        : "Registrar Cliente SaaS y Asignar Módulo"}
                     </h2>
-                    {editingId && (
+                    {editingClientId && (
                       <button
                         type="button"
                         onClick={resetClientForm}
-                        className={`text-xs underline ${theme.mutedClass}`}
+                        className={`text-xs underline ${theme.textMuted}`}
                       >
                         Cancelar edición
                       </button>
@@ -1072,874 +1043,718 @@ export default function HomePage() {
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                     <div>
                       <label className="block text-xs font-semibold mb-1">
-                        Clínica / Consultorio
+                        Nombre del Cliente / Clínica
                       </label>
                       <input
                         type="text"
-                        value={clinica}
-                        onChange={(e) => setClinica(e.target.value)}
-                        placeholder="Ej. Clínica Infantil Centro"
-                        className={fieldClass}
+                        value={clientName}
+                        onChange={(e) => setClientName(e.target.value)}
+                        placeholder="Ej. Clínica Infantil del Este"
+                        className={inputBaseClass}
                         required
                       />
                     </div>
                     <div>
                       <label className="block text-xs font-semibold mb-1">
-                        Médico Titular
+                        Responsable / Titular
                       </label>
                       <input
                         type="text"
-                        value={medicoTitular}
-                        onChange={(e) => setMedicoTitular(e.target.value)}
-                        placeholder="Ej. Dr. Alejandro Pérez"
-                        className={fieldClass}
+                        value={ownerName}
+                        onChange={(e) => setOwnerName(e.target.value)}
+                        placeholder="Ej. Dra. Lucía Méndez"
+                        className={inputBaseClass}
                       />
                     </div>
                     <div>
                       <label className="block text-xs font-semibold mb-1">
-                        Correo de Acceso
+                        Correo de Contacto
                       </label>
                       <input
                         type="email"
-                        value={correo}
-                        onChange={(e) => setCorreo(e.target.value)}
-                        placeholder="correo@clinica.com"
-                        className={fieldClass}
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="cliente@correo.com"
+                        className={inputBaseClass}
                       />
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-                    <div className="md:col-span-2">
-                      <label className="block text-xs font-semibold mb-1">
-                        Spreadsheet ID (Google Sheets)
-                      </label>
-                      <input
-                        type="text"
-                        value={spreadsheetId}
-                        onChange={(e) => setSpreadsheetId(e.target.value)}
-                        placeholder="1J9pMyZ_rF33nqurBxDjCjEhZPb4bfsRouPmyiX7JAu0"
-                        className={fieldClass}
-                        required
-                      />
-                    </div>
                     <div>
                       <label className="block text-xs font-semibold mb-1">
-                        Plan
+                        Tipo de Módulo
                       </label>
                       <select
-                        value={plan}
-                        onChange={(e) =>
-                          setPlan(e.target.value as ClienteSaasRecord["plan"])
-                        }
-                        className={fieldClass}
+                        value={selectedFormModuleId}
+                        onChange={(e) => {
+                          const mod = SAAS_MODULES.find(
+                            (m) => m.id === e.target.value
+                          );
+                          setSelectedFormModuleId(e.target.value);
+                          if (mod) setUserLimit(mod.maxUsers);
+                        }}
+                        className={inputBaseClass}
                       >
-                        <option value="Básico">Básico</option>
-                        <option value="Pro">Pro</option>
-                        <option value="Multi-consultorio">
-                          Multi-consultorio
-                        </option>
+                        {SAAS_MODULES.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.name} (${m.priceUsd}/mes · máx {m.maxUsers}{" "}
+                            usuarios)
+                          </option>
+                        ))}
                       </select>
                     </div>
                     <div>
                       <label className="block text-xs font-semibold mb-1">
-                        Precio Mensual (USD)
+                        Cantidad / Cupo de Usuarios (1 a 5)
                       </label>
                       <input
                         type="number"
-                        min={0}
-                        step="0.01"
-                        value={precioMensualUsd}
+                        min={1}
+                        max={5}
+                        value={userLimit}
                         onChange={(e) =>
-                          setPrecioMensualUsd(parseFloat(e.target.value) || 0)
+                          setUserLimit(
+                            Math.max(1, Math.min(5, Number(e.target.value) || 1))
+                          )
                         }
-                        className={fieldClass}
+                        className={inputBaseClass}
                       />
                     </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
                     <div>
                       <label className="block text-xs font-semibold mb-1">
                         Estado
                       </label>
                       <select
-                        value={estado}
+                        value={status}
                         onChange={(e) =>
-                          setEstado(
-                            e.target.value as ClienteSaasRecord["estado"]
+                          setStatus(
+                            e.target.value as SaasClientAccount["status"]
                           )
                         }
-                        className={fieldClass}
+                        className={inputBaseClass}
                       >
                         <option value="Activo">Activo</option>
-                        <option value="Confirmada">Confirmada</option>
-                        <option value="Pendiente">Pendiente</option>
+                        <option value="Por vencer">Por vencer</option>
                         <option value="Suspendido">Suspendido</option>
                       </select>
                     </div>
                     <div>
                       <label className="block text-xs font-semibold mb-1">
-                        Fecha de Vencimiento
+                        Vencimiento
                       </label>
                       <input
                         type="text"
-                        value={fechaVencimiento}
-                        onChange={(e) => setFechaVencimiento(e.target.value)}
+                        value={dueDate}
+                        onChange={(e) => setDueDate(e.target.value)}
                         placeholder="DD/MM/AAAA"
-                        className={fieldClass}
+                        className={inputBaseClass}
                       />
                     </div>
-                    <div>
-                      <label className="block text-xs font-semibold mb-1">
-                        Límite de Usuarios
-                      </label>
-                      <input
-                        type="number"
-                        min={1}
-                        value={limiteUsuarios}
-                        onChange={(e) =>
-                          setLimiteUsuarios(Number(e.target.value) || 1)
-                        }
-                        className={fieldClass}
-                      />
-                    </div>
-                    <label className="flex items-center gap-2 text-xs font-semibold pb-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={permiteSubUsuarios}
-                        onChange={(e) => setPermiteSubUsuarios(e.target.checked)}
-                        className="rounded border-slate-300"
-                      />
-                      <span>Permitir crear sub-usuarios</span>
-                    </label>
                   </div>
 
                   <div className="flex justify-end">
                     <button
                       type="submit"
                       style={{ backgroundColor: theme.accentHex }}
-                      className="rounded-xl px-4 py-2 text-xs font-bold text-white hover:opacity-95 transition"
+                      className="rounded-xl px-4 py-2 text-xs font-bold text-white"
                     >
-                      {editingId ? "Guardar Cambios" : "Crear Cuenta SaaS"}
+                      {editingClientId ? "Guardar Cambios" : "Guardar Cliente"}
                     </button>
                   </div>
                 </form>
 
+                {/* Listado de clientes con módulo, entrar, editar, crear usuarios y cambiar clave */}
                 <div
-                  className={`border rounded-xl p-5 shadow-2xs space-y-3 ${theme.cardClass}`}
+                  style={{ backgroundColor: theme.surfaceBg }}
+                  className={`border ${theme.borderClass} rounded-xl p-5 shadow-2xs space-y-4`}
                 >
                   <h2 className="text-sm font-bold">
-                    Tabla Clientes_SaaS ({filteredClients.length})
+                    Clientes SaaS ({clients.length})
                   </h2>
 
-                  <div className="overflow-x-auto">
-                    <table className="min-w-full text-xs text-left">
-                      <thead
-                        className={`border-b uppercase ${
-                          theme.isDark
-                            ? "border-slate-800 text-slate-400"
-                            : "border-slate-200 text-slate-500"
-                        }`}
+                  <div className="space-y-3">
+                    {clients.map((acc) => (
+                      <div
+                        key={acc.id}
+                        style={{ backgroundColor: theme.surfaceSoftBg }}
+                        className={`border ${theme.borderClass} rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 text-xs`}
                       >
-                        <tr>
-                          <th className="py-2.5 pr-4">Clínica / Titular</th>
-                          <th className="py-2.5 pr-4">Plan / USD</th>
-                          <th className="py-2.5 pr-4">Vencimiento</th>
-                          <th className="py-2.5 pr-4">Usuarios / Sub-usu.</th>
-                          <th className="py-2.5 pr-4">Estado</th>
-                          <th className="py-2.5">Acciones</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-200/70">
-                        {filteredClients.map((client) => (
-                          <tr key={client.id}>
-                            <td className="py-3 pr-4">
-                              <div className="font-bold">{client.clinica}</div>
-                              <div className={theme.mutedClass}>
-                                {client.medicoTitular} · {client.correo}
-                              </div>
-                              <div
-                                className={`font-mono text-[11px] ${theme.mutedClass}`}
-                              >
-                                ID: {client.spreadsheetId}
-                              </div>
-                            </td>
-                            <td className="py-3 pr-4">
-                              <div className="font-semibold">{client.plan}</div>
-                              <div className={theme.mutedClass}>
-                                ${client.precioMensualUsd}/mes
-                              </div>
-                            </td>
-                            <td className="py-3 pr-4">
-                              {client.fechaVencimiento}
-                            </td>
-                            <td className="py-3 pr-4">
-                              <div>Límite: {client.limiteUsuarios}</div>
-                              <div className={theme.mutedClass}>
-                                Sub-usuarios:{" "}
-                                {client.permiteSubUsuarios ? "Sí" : "No"}
-                              </div>
-                            </td>
-                            <td className="py-3 pr-4">
-                              <span
-                                className={`px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${statusBadgeClass(
-                                  client.estado
-                                )}`}
-                              >
-                                {client.estado}
-                              </span>
-                            </td>
-                            <td className="py-3">
-                              <div className="flex flex-wrap gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleEnterClientModules(client.id)
-                                  }
-                                  style={{ backgroundColor: theme.accentHex }}
-                                  className="rounded-lg px-2.5 py-1 text-[11px] font-bold text-white"
-                                >
-                                  Entrar / Módulos
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => startEditClient(client)}
-                                  className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold"
-                                >
-                                  Editar
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleToggleAccess(client.id)}
-                                  className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold"
-                                >
-                                  {client.estado === "Suspendido"
-                                    ? "Activar"
-                                    : "Suspender"}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleResetPassword(client)}
-                                  className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold"
-                                >
-                                  Restablecer clave
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold text-sm">
+                              {acc.clientName}
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full border text-[11px] font-semibold ${badgeStyle(
+                                acc.status
+                              )}`}
+                            >
+                              {acc.status}
+                            </span>
+                          </div>
+                          <p className={theme.textMuted}>
+                            Módulo asignado: <strong>{acc.planName}</strong> ($
+                            {acc.monthlyPriceUsd}/mes) · Usuarios:{" "}
+                            <strong>
+                              {acc.users.length}/{acc.userLimit}
+                            </strong>{" "}
+                            · Vence: {acc.dueDate}
+                          </p>
+                          <p className={theme.textMuted}>
+                            Registrados:{" "}
+                            {acc.users.map((u) => u.username).join(", ") ||
+                              "Ninguno"}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleEnterClientModule(acc)}
+                            style={{ backgroundColor: theme.accentHex }}
+                            className="rounded-lg px-3 py-1.5 text-[11px] font-bold text-white"
+                          >
+                            Entrar a su módulo
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openEditClient(acc)}
+                            className={`rounded-lg border ${theme.borderClass} px-3 py-1.5 text-[11px] font-semibold`}
+                          >
+                            Editar módulo
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedClientId(acc.id);
+                              if (acc.users[0]) {
+                                setPasswordTargetUserId(acc.users[0].id);
+                              }
+                              setOwnerMenu("Módulos por Cliente");
+                            }}
+                            className={`rounded-lg border ${theme.borderClass} px-3 py-1.5 text-[11px] font-semibold`}
+                          >
+                            Crear usuario / Clave
+                          </button>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 </div>
               </div>
             )}
 
-            {ownerSection === "Módulos por Cliente" && inspectedClient && (
+            {/* 3) MÓDULOS POR CLIENTE: LOS 3 MÓDULOS (NOMBRE, PRECIO, CANTIDAD, PERMISOS/INFO) + USUARIOS CREADOS/CLAVE */}
+            {ownerMenu === "Módulos por Cliente" && selectedClient && (
               <div className="space-y-5">
+                {/* Selector del cliente inspeccionado */}
                 <div
-                  className={`border rounded-xl p-5 shadow-2xs flex flex-wrap items-center justify-between gap-4 ${theme.cardClass}`}
+                  style={{ backgroundColor: theme.surfaceBg }}
+                  className={`border ${theme.borderClass} rounded-xl p-5 shadow-2xs flex flex-wrap items-center justify-between gap-4`}
                 >
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        style={{ color: theme.accentHex }}
-                        className="text-xs font-bold uppercase tracking-wider"
-                      >
-                        Inspección de Cliente
-                      </span>
-                      <span
-                        className={`px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${statusBadgeClass(
-                          inspectedClient.estado
-                        )}`}
-                      >
-                        {inspectedClient.estado}
-                      </span>
-                    </div>
-                    <h2 className="text-lg font-bold">
-                      {inspectedClient.clinica} ·{" "}
-                      {inspectedClient.medicoTitular}
-                    </h2>
-                    <p className={`text-xs ${theme.mutedClass}`}>
-                      Plan: <strong>{inspectedClient.plan}</strong> · Límite de
-                      usuarios: <strong>{inspectedClient.limiteUsuarios}</strong>{" "}
-                      · Sub-usuarios:{" "}
-                      <strong>
-                        {inspectedClient.permiteSubUsuarios
-                          ? "Habilitado"
-                          : "No"}
-                      </strong>{" "}
-                      · Vence: <strong>{inspectedClient.fechaVencimiento}</strong>
+                  <div>
+                    <p className={`text-xs font-semibold ${theme.textMuted}`}>
+                      Cliente Seleccionado
                     </p>
-                    <p className={`font-mono text-xs ${theme.mutedClass}`}>
-                      Spreadsheet ID: {inspectedClient.spreadsheetId}
+                    <h2 className="text-base font-bold mt-0.5">
+                      {selectedClient.clientName} ({selectedClient.ownerName})
+                    </h2>
+                    <p className={`text-xs mt-0.5 ${theme.textMuted}`}>
+                      Módulo activo: <strong>{selectedClient.planName}</strong>{" "}
+                      · Cupo usuarios: {selectedClient.users.length}/
+                      {selectedClient.userLimit} · Vence:{" "}
+                      {selectedClient.dueDate}
                     </p>
                   </div>
 
                   <div className="w-full sm:w-72">
                     <label className="block text-xs font-semibold mb-1">
-                      Cambiar cliente inspeccionado
+                      Cambiar cliente
                     </label>
                     <select
-                      value={inspectedClient.id}
+                      value={selectedClient.id}
                       onChange={(e) => {
-                        setInspectedClientId(e.target.value);
-                        setSelectedModuleName("Pacientes");
+                        const nextAcc = clients.find(
+                          (c) => c.id === e.target.value
+                        );
+                        setSelectedClientId(e.target.value);
+                        if (nextAcc?.users[0]) {
+                          setPasswordTargetUserId(nextAcc.users[0].id);
+                        }
                       }}
-                      className={fieldClass}
+                      className={inputBaseClass}
                     >
                       {clients.map((c) => (
                         <option key={c.id} value={c.id}>
-                          {c.clinica} ({c.plan})
+                          {c.clientName}
                         </option>
                       ))}
                     </select>
                   </div>
                 </div>
 
-                <div
-                  className={`border rounded-xl p-5 shadow-2xs space-y-4 ${theme.cardClass}`}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <h3 className="text-sm font-bold">
-                        Módulos del Cliente ({CLINICAL_MODULES_CATALOG.length})
-                      </h3>
-                      <p className={`text-xs ${theme.mutedClass}`}>
-                        Selecciona un módulo para ver su contenido, columnas
-                        clave y registros en la hoja del cliente.
-                      </p>
-                    </div>
+                {/* Los 3 módulos del cliente: Módulo, Precio, Cantidad, Tipo de información / Permisos */}
+                <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {SAAS_MODULES.map((mod) => {
+                    const isSelectedMod = mod.id === selectedModule.id;
+                    return (
+                      <div
+                        key={mod.id}
+                        style={{ backgroundColor: theme.surfaceBg }}
+                        className={`border ${
+                          isSelectedMod ? "ring-2" : ""
+                        } ${theme.borderClass} rounded-xl p-5 shadow-2xs flex flex-col justify-between gap-4`}
+                      >
+                        <div className="space-y-2.5">
+                          <div className="flex items-start justify-between gap-2">
+                            <h3 className="text-sm font-bold">{mod.name}</h3>
+                            {isSelectedMod && (
+                              <span
+                                style={{ backgroundColor: theme.accentHex }}
+                                className="px-2 py-0.5 rounded-full text-[10px] font-bold text-white shrink-0"
+                              >
+                                Seleccionado
+                              </span>
+                            )}
+                          </div>
 
-                    <input
-                      type="text"
-                      placeholder="Filtrar filas del módulo..."
-                      value={moduleSearch}
-                      onChange={(e) => setModuleSearch(e.target.value)}
-                      className={`w-full sm:w-64 rounded-xl border px-3 py-1.5 text-xs ${
-                        theme.isDark
-                          ? "border-slate-700 bg-slate-800 text-white"
-                          : "border-slate-200 bg-slate-50 text-slate-900"
-                      }`}
-                    />
-                  </div>
+                          <div
+                            style={{ backgroundColor: theme.surfaceSoftBg }}
+                            className={`border ${theme.borderClass} rounded-lg p-3 space-y-1 text-xs`}
+                          >
+                            <p>
+                              <strong>Precio:</strong> ${mod.priceUsd} USD / mes
+                            </p>
+                            <p>
+                              <strong>Cantidad:</strong> Hasta {mod.maxUsers}{" "}
+                              usuarios (1, 2, 3 o 5 según plan)
+                            </p>
+                          </div>
 
-                  <div className="flex flex-wrap gap-2">
-                    {CLINICAL_MODULES_CATALOG.map((mod) => {
-                      const selected = mod.name === selectedModuleName;
-                      return (
+                          <p className={`text-xs leading-relaxed ${theme.textMuted}`}>
+                            {mod.dataAndPermissions}
+                          </p>
+                        </div>
+
                         <button
-                          key={mod.name}
                           type="button"
-                          onClick={() => setSelectedModuleName(mod.name)}
-                          style={
-                            selected
-                              ? { backgroundColor: theme.accentHex }
-                              : undefined
-                          }
-                          className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
-                            selected
-                              ? "text-white"
-                              : theme.isDark
-                              ? "bg-slate-800 text-slate-300 hover:bg-slate-700"
-                              : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                          onClick={() => {
+                            setSelectedModuleId(mod.id);
+                            setClients((prev) =>
+                              prev.map((c) =>
+                                c.id === selectedClient.id
+                                  ? {
+                                      ...c,
+                                      planName: mod.name,
+                                      monthlyPriceUsd: mod.priceUsd,
+                                      userLimit: mod.maxUsers,
+                                    }
+                                  : c
+                              )
+                            );
+                            setActionFeedback(
+                              `Módulo "${mod.name}" ($${mod.priceUsd}/mes · ${mod.maxUsers} usuarios) asignado a ${selectedClient.clientName}.`
+                            );
+                          }}
+                          style={{
+                            backgroundColor: isSelectedMod
+                              ? theme.accentHex
+                              : "transparent",
+                          }}
+                          className={`w-full rounded-xl border ${
+                            theme.borderClass
+                          } py-2 text-xs font-bold transition ${
+                            isSelectedMod ? "text-white" : ""
                           }`}
                         >
-                          {mod.name}
+                          {isSelectedMod
+                            ? "Módulo Activo del Cliente"
+                            : "Asignar Este Módulo"}
                         </button>
-                      );
-                    })}
-                  </div>
+                      </div>
+                    );
+                  })}
+                </section>
 
+                {/* Gestión de usuarios creados por el cliente, crear nuevos usuarios y cambiar clave */}
+                <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                  {/* Usuarios registrados / creados por el cliente */}
                   <div
-                    className={`border rounded-xl p-4 text-xs space-y-2 ${theme.softClass}`}
+                    style={{ backgroundColor: theme.surfaceBg }}
+                    className={`border ${theme.borderClass} rounded-xl p-5 shadow-2xs space-y-4`}
                   >
-                    <p className="font-bold text-sm">{activeModuleMeta.name}</p>
-                    <p className={theme.mutedClass}>
-                      {activeModuleMeta.description}
-                    </p>
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {activeModuleMeta.keyColumns.map((col) => (
-                        <span
-                          key={col}
-                          className="px-2.5 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700 text-[11px] font-medium"
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h3 className="text-sm font-bold">
+                          Usuarios Registrados del Cliente
+                        </h3>
+                        <p className={`text-xs ${theme.textMuted}`}>
+                          Cupo utilizado: {selectedClient.users.length} de{" "}
+                          {selectedClient.userLimit} usuarios
+                        </p>
+                      </div>
+                    </div>
+
+                    <div
+                      className={`divide-y ${
+                        theme.isDark ? "divide-slate-800" : "divide-slate-200"
+                      }`}
+                    >
+                      {selectedClient.users.map((usr) => (
+                        <div
+                          key={usr.id}
+                          className="py-3 flex items-center justify-between gap-2 text-xs"
                         >
-                          {col}
-                        </span>
+                          <div>
+                            <p className="font-bold">{usr.name}</p>
+                            <p className={theme.textMuted}>
+                              @{usr.username} · {usr.roleLabel}
+                            </p>
+                          </div>
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${badgeStyle(
+                              usr.active ? "Activo" : "Suspendido"
+                            )}`}
+                          >
+                            {usr.active ? "Registrado" : "Inactivo"}
+                          </span>
+                        </div>
                       ))}
                     </div>
                   </div>
 
-                  {moduleLoading ? (
-                    <div
-                      className={`py-8 text-center text-xs ${theme.mutedClass}`}
+                  {/* Crear nuevo usuario y cambiar clave */}
+                  <div
+                    style={{ backgroundColor: theme.surfaceBg }}
+                    className={`border ${theme.borderClass} rounded-xl p-5 shadow-2xs space-y-5`}
+                  >
+                    <form
+                      onSubmit={handleCreateUserForClient}
+                      className="space-y-3"
                     >
-                      Consultando módulo {selectedModuleName}...
-                    </div>
-                  ) : moduleError ? (
-                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
-                      {moduleError} — Estructura esperada del módulo:{" "}
-                      {activeModuleMeta.keyColumns.join(", ")}.
-                    </div>
-                  ) : (
-                    <div className="overflow-x-auto">
-                      <table className="min-w-full text-xs text-left">
-                        <thead
-                          className={`border-b uppercase ${
-                            theme.isDark
-                              ? "border-slate-800 text-slate-400"
-                              : "border-slate-200 text-slate-500"
+                      <h3 className="text-sm font-bold">
+                        Crear Nuevo Usuario para {selectedClient.clientName}
+                      </h3>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <input
+                          type="text"
+                          placeholder="Nombre completo"
+                          value={newUserName}
+                          onChange={(e) => setNewUserName(e.target.value)}
+                          className={inputBaseClass}
+                          required
+                        />
+                        <input
+                          type="text"
+                          placeholder="Usuario (ej. jperaza)"
+                          value={newUsername}
+                          onChange={(e) => setNewUsername(e.target.value)}
+                          className={inputBaseClass}
+                          required
+                        />
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <select
+                          value={newUserRole}
+                          onChange={(e) => setNewUserRole(e.target.value)}
+                          className={inputBaseClass}
+                        >
+                          <option value="Médico">Médico</option>
+                          <option value="Recepción">Recepción</option>
+                          <option value="Enfermería">Enfermería</option>
+                          <option value="Administrador Clínica">
+                            Administrador Clínica
+                          </option>
+                        </select>
+                        <input
+                          type="password"
+                          placeholder="Clave inicial"
+                          value={newUserPassword}
+                          onChange={(e) => setNewUserPassword(e.target.value)}
+                          className={inputBaseClass}
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        style={{ backgroundColor: theme.accentHex }}
+                        className="rounded-xl px-4 py-2 text-xs font-bold text-white"
+                      >
+                        Crear Usuario
+                      </button>
+                    </form>
+
+                    <form
+                      onSubmit={handleChangeUserPassword}
+                      className={`pt-4 border-t ${theme.borderClass} space-y-3`}
+                    >
+                      <h3 className="text-sm font-bold">
+                        Cambiar Clave de Usuario
+                      </h3>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <select
+                          value={passwordTargetUserId}
+                          onChange={(e) =>
+                            setPasswordTargetUserId(e.target.value)
+                          }
+                          className={inputBaseClass}
+                        >
+                          {selectedClient.users.map((u) => (
+                            <option key={u.id} value={u.id}>
+                              {u.name} (@{u.username})
+                            </option>
+                          ))}
+                        </select>
+                        <input
+                          type="password"
+                          placeholder="Nueva contraseña"
+                          value={nextPasswordValue}
+                          onChange={(e) => setNextPasswordValue(e.target.value)}
+                          className={inputBaseClass}
+                          required
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        className={`rounded-xl border ${theme.borderClass} px-4 py-2 text-xs font-bold`}
+                      >
+                        Actualizar Clave
+                      </button>
+                    </form>
+                  </div>
+                </section>
+
+                {/* Apariencia / Tema del CRM dentro de Configuracion del cliente */}
+                <section
+                  style={{ backgroundColor: theme.surfaceBg }}
+                  className={`border ${theme.borderClass} rounded-xl p-5 shadow-2xs space-y-3`}
+                >
+                  <h3 className="text-sm font-bold">
+                    Configuración de Apariencia del CRM (Fondo Interno y Menú)
+                  </h3>
+                  <p className={`text-xs ${theme.textMuted}`}>
+                    Aplica el tema seleccionado al menú lateral y al fondo
+                    interno del espacio de trabajo.
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    {Object.values(THEME_PRESETS).map((preset) => {
+                      const active = preset.id === themeId;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => persistTheme(preset.id)}
+                          style={{ backgroundColor: preset.canvasBg }}
+                          className={`border ${
+                            theme.borderClass
+                          } rounded-xl p-3.5 text-left transition ${
+                            active ? "ring-2 ring-sky-500" : ""
                           }`}
                         >
-                          <tr>
-                            {displayHeaders.map((col) => (
-                              <th key={col} className="py-2.5 pr-4">
-                                {col}
-                              </th>
-                            ))}
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-200/70">
-                          {filteredModuleRecords.length === 0 ? (
-                            <tr>
-                              <td
-                                colSpan={Math.max(displayHeaders.length, 1)}
-                                className={`py-6 text-center ${theme.mutedClass}`}
-                              >
-                                Sin registros coincidentes en{" "}
-                                {selectedModuleName} para este filtro.
-                              </td>
-                            </tr>
-                          ) : (
-                            filteredModuleRecords.map((row, idx) => (
-                              <tr key={idx}>
-                                {displayHeaders.map((col) => {
-                                  const val = row[col] || "—";
-                                  const isStatusCol =
-                                    col.toLowerCase().includes("estado") ||
-                                    col.toLowerCase().includes("motivo");
-                                  return (
-                                    <td key={col} className="py-2.5 pr-4">
-                                      {isStatusCol && val !== "—" ? (
-                                        <span
-                                          className={`px-2 py-0.5 rounded-full border text-[11px] font-semibold ${statusBadgeClass(
-                                            val
-                                          )}`}
-                                        >
-                                          {val}
-                                        </span>
-                                      ) : (
-                                        val
-                                      )}
-                                    </td>
-                                  );
-                                })}
-                              </tr>
-                            ))
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
+                          <div className="flex items-center justify-between">
+                            <span
+                              className={`text-xs font-bold ${
+                                preset.isDark ? "text-white" : "text-slate-900"
+                              }`}
+                            >
+                              {preset.name}
+                            </span>
+                            <span
+                              style={{ backgroundColor: preset.sidebarBg }}
+                              className="h-4 w-4 rounded-md inline-block border border-white/30"
+                            />
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
               </div>
             )}
-
-            {ownerSection === "Temas y Apariencia" && (
-              <div
-                className={`border rounded-xl p-5 shadow-2xs space-y-4 ${theme.cardClass}`}
-              >
-                <div>
-                  <h2 className="text-sm font-bold">
-                    Selector de Temas Visuales
-                  </h2>
-                  <p className={`text-xs ${theme.mutedClass}`}>
-                    Elige entre paletas claras clínicas o modo oscuro ejecutivo
-                    sin afectar la estructura de datos.
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                  {Object.values(OWNER_THEMES).map((preset) => {
-                    const active = preset.id === themeKey;
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        onClick={() => persistTheme(preset.id)}
-                        className={`border rounded-xl p-4 text-left transition ${
-                          theme.softClass
-                        } ${active ? "ring-2 ring-sky-500" : ""}`}
-                      >
-                        <div className="flex items-center justify-between mb-2">
-                          <span className="text-xs font-bold">
-                            {preset.label}
-                          </span>
-                          <span
-                            style={{ backgroundColor: preset.accentHex }}
-                            className="h-4 w-4 rounded-full inline-block"
-                          />
-                        </div>
-                        <p className={`text-[11px] ${theme.mutedClass}`}>
-                          {preset.isDark
-                            ? "Superficie oscura de alto contraste"
-                            : "Superficie clara con bordes sutiles"}
-                        </p>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
+          </main>
         </div>
       </div>
     );
   }
 
-  // VISTA CLÍNICA NORMAL PARA OTROS ROLES
-  const visibleColumns =
+  // =========================================================================
+  // VISTA CLIENTE / OPERACIÓN CLÍNICA (CON TEMA EN "CONFIGURACION")
+  // =========================================================================
+  const visibleCols =
     headers.length > 0
       ? headers.slice(0, 7)
       : ["Hora", "Paciente", "Motivo", "Estado"];
 
   return (
-    <div className={`min-h-screen transition-colors ${theme.pageClass}`}>
-      {drawerOpen && (
+    <div
+      style={{ backgroundColor: theme.canvasBg }}
+      className={`min-h-screen transition-colors ${theme.textPrimary}`}
+    >
+      {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 flex">
           <div
-            onClick={() => setDrawerOpen(false)}
+            onClick={() => setMobileMenuOpen(false)}
             className="fixed inset-0 bg-slate-950/50"
             aria-hidden="true"
           />
-          <aside className="relative z-10 w-64 max-w-[85vw] bg-slate-900 text-slate-100 min-h-screen flex flex-col border-r border-slate-800 shadow-xl">
-            <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
-              <div>
-                <span className="text-[11px] uppercase tracking-widest text-slate-400 font-semibold">
-                  Pediatría &amp; Puericultura
-                </span>
-                <h2 className="text-sm font-bold text-white mt-0.5">
-                  Módulos Clínicos
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setDrawerOpen(false)}
-                className="rounded-lg px-2.5 py-1 text-sm text-slate-400 hover:bg-slate-800 hover:text-white"
-                aria-label="Cerrar menú"
-              >
-                ✕
-              </button>
-            </div>
-
-            <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-              {CLINICAL_NAV.map((item) => {
-                const isActive = activeTab === item.name;
-                return (
-                  <button
-                    key={item.name}
-                    type="button"
-                    onClick={() => {
-                      setActiveTab(item.name);
-                      setSearchTerm("");
-                      setFilterBadge("Todos");
-                      setDrawerOpen(false);
-                    }}
-                    style={
-                      isActive ? { backgroundColor: theme.accentHex } : undefined
-                    }
-                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition ${
-                      isActive
-                        ? "text-white font-semibold"
-                        : "text-slate-300 hover:bg-slate-800 hover:text-white"
-                    }`}
-                  >
-                    <span>{item.icon}</span>
-                    <span className="truncate">{item.name}</span>
-                  </button>
-                );
-              })}
-            </nav>
-
-            <div className="p-3 border-t border-slate-800">
-              <button
-                type="button"
-                onClick={() => {
-                  setDrawerOpen(false);
-                  persistRole("propietario");
-                }}
-                className="w-full rounded-xl border border-slate-700 px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-800 hover:text-white transition"
-              >
-                Panel Propietario (SaaS)
-              </button>
-            </div>
-          </aside>
+          {renderSidebar(true)}
         </div>
       )}
 
       <div className="flex min-h-screen">
-        <aside className="hidden lg:flex w-64 shrink-0 flex-col bg-slate-900 text-slate-100 border-r border-slate-800">
-          <div className="px-5 py-5 border-b border-slate-800">
-            <span className="text-[11px] uppercase tracking-widest text-slate-400 font-semibold">
-              Pediatría &amp; Puericultura
-            </span>
-            <h2 className="text-base font-bold text-white mt-0.5">
-              Operación Clínica
-            </h2>
-          </div>
+        {renderSidebar(false)}
 
-          <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-            {CLINICAL_NAV.map((item) => {
-              const isActive = activeTab === item.name;
-              return (
-                <button
-                  key={item.name}
-                  type="button"
-                  onClick={() => {
-                    setActiveTab(item.name);
-                    setSearchTerm("");
-                    setFilterBadge("Todos");
-                  }}
-                  style={
-                    isActive ? { backgroundColor: theme.accentHex } : undefined
-                  }
-                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition ${
-                    isActive
-                      ? "text-white font-semibold"
-                      : "text-slate-300 hover:bg-slate-800 hover:text-white"
-                  }`}
-                >
-                  <span>{item.icon}</span>
-                  <span className="truncate">{item.name}</span>
-                </button>
-              );
-            })}
-          </nav>
-
-          <div className="p-3 border-t border-slate-800">
-            <button
-              type="button"
-              onClick={() => persistRole("propietario")}
-              className="w-full rounded-xl border border-slate-700 px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-800 hover:text-white transition"
-            >
-              Panel Propietario (SaaS)
-            </button>
-          </div>
-        </aside>
-
-        <main className="flex-1 max-w-7xl mx-auto p-4 md:p-6 space-y-5">
+        <main className="flex-1 max-w-6xl mx-auto p-4 md:p-6 space-y-5">
           <header
-            className={`border rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-2xs ${theme.cardClass}`}
+            style={{ backgroundColor: theme.surfaceBg }}
+            className={`border ${theme.borderClass} rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-2xs`}
           >
             <div className="flex items-center gap-3">
               <button
                 type="button"
-                onClick={() => setDrawerOpen(true)}
-                className="lg:hidden h-10 w-10 rounded-xl border border-slate-200 flex items-center justify-center text-base font-bold"
+                onClick={() => setMobileMenuOpen(true)}
+                className={`lg:hidden h-10 w-10 rounded-xl border ${theme.borderClass} flex items-center justify-center text-base font-bold`}
                 aria-label="Abrir menú"
               >
                 ☰
               </button>
               <div>
-                <div className="flex items-center gap-2">
-                  <span>{activeNavMeta.icon}</span>
-                  <h1 className="text-lg md:text-xl font-bold">{activeTab}</h1>
-                </div>
-                <p className={`text-xs ${theme.mutedClass}`}>
-                  {activeNavMeta.subtitle} · Rol actual: {role}
+                <h1 className="text-lg md:text-xl font-bold">{clinicalTab}</h1>
+                <p className={`text-xs ${theme.textMuted}`}>
+                  Rol: {role} · Tema activo: {theme.name}
                 </p>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="text"
-                placeholder="Buscar en tiempo real..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className={`w-48 sm:w-60 rounded-xl border px-3 py-1.5 text-xs ${
-                  theme.isDark
-                    ? "border-slate-700 bg-slate-800 text-white placeholder-slate-400"
-                    : "border-slate-200 bg-slate-50 text-slate-900 placeholder-slate-400"
-                }`}
-              />
-
-              <select
-                aria-label="Filtrar por estado o motivo"
-                value={filterBadge}
-                onChange={(e) => setFilterBadge(e.target.value)}
-                className={`rounded-xl border px-3 py-1.5 text-xs font-medium ${
-                  theme.isDark
-                    ? "border-slate-700 bg-slate-800 text-white"
-                    : "border-slate-200 bg-slate-50 text-slate-800"
-                }`}
-              >
-                <option value="Todos">Todos</option>
-                <option value="Control">Control</option>
-                <option value="Vacunación">Vacunación</option>
-                <option value="Seguimiento">Seguimiento</option>
-                <option value="Confirmada">Confirmada</option>
-                <option value="Pendiente">Pendiente</option>
-              </select>
-
-              <select
-                aria-label="Seleccionar tema visual"
-                value={themeKey}
-                onChange={(e) => persistTheme(e.target.value as ThemeKey)}
-                className={`rounded-xl border px-3 py-1.5 text-xs font-medium ${
-                  theme.isDark
-                    ? "border-slate-700 bg-slate-800 text-white"
-                    : "border-slate-200 bg-slate-50 text-slate-800"
-                }`}
-              >
-                {Object.values(OWNER_THEMES).map((preset) => (
-                  <option key={preset.id} value={preset.id}>
-                    {preset.label}
-                  </option>
-                ))}
-              </select>
-
+            {clinicalTab !== "Configuracion" && (
               <button
                 type="button"
-                onClick={() => void fetchClinicalSheet(activeTab)}
+                onClick={() => void loadClinicalSheet(clinicalTab)}
                 style={{ backgroundColor: theme.accentHex }}
-                className="rounded-xl px-3.5 py-2 text-xs font-bold text-white hover:opacity-95 transition"
+                className="rounded-xl px-3.5 py-2 text-xs font-bold text-white"
               >
-                Actualizar Hoja
+                Actualizar
               </button>
-            </div>
+            )}
           </header>
 
-          <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div
-              className={`border rounded-xl p-5 shadow-2xs ${theme.cardClass}`}
+          {clinicalTab === "Configuracion" ? (
+            <section
+              style={{ backgroundColor: theme.surfaceBg }}
+              className={`border ${theme.borderClass} rounded-xl p-5 shadow-2xs space-y-4`}
             >
-              <p className={`text-xs font-semibold ${theme.mutedClass}`}>
-                Citas de Hoy
-              </p>
-              <p className="text-2xl font-extrabold mt-1">
-                {activeTab === "Agenda" ? filteredRecords.length : records.length}
-              </p>
-              <p className={`text-xs mt-1 ${theme.mutedClass}`}>
-                Registros en {activeTab}
-              </p>
-            </div>
-
-            <div
-              className={`border rounded-xl p-5 shadow-2xs ${theme.cardClass}`}
-            >
-              <p className={`text-xs font-semibold ${theme.mutedClass}`}>
-                Pacientes / Registros
-              </p>
-              <p className="text-2xl font-extrabold mt-1">
-                {filteredRecords.length}
-              </p>
-              <p className={`text-xs mt-1 ${theme.mutedClass}`}>
-                Total en hoja: {records.length}
-              </p>
-            </div>
-
-            <div
-              className={`border rounded-xl p-5 shadow-2xs ${theme.cardClass}`}
-            >
-              <p className={`text-xs font-semibold ${theme.mutedClass}`}>
-                Consultas / Pendientes
-              </p>
-              <p className="text-2xl font-extrabold mt-1">{pendingCount}</p>
-              <p className={`text-xs mt-1 ${theme.mutedClass}`}>
-                Pendientes o en seguimiento
-              </p>
-            </div>
-          </section>
-
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-            <div
-              className={`lg:col-span-2 border rounded-xl p-5 shadow-2xs ${theme.cardClass}`}
-            >
-              <div className="flex items-center justify-between gap-2 mb-3">
-                <h2 className="text-sm font-bold">
-                  Listado de {activeTab} ({filteredRecords.length})
-                </h2>
-                <span className={`text-xs ${theme.mutedClass}`}>
-                  Sincronizado con Google Sheets
-                </span>
+              <div>
+                <h2 className="text-base font-bold">Configuracion del CRM</h2>
+                <p className={`text-xs ${theme.textMuted}`}>
+                  Selecciona el tema para cambiar el color interno del área de
+                  trabajo y del menú lateral.
+                </p>
               </div>
 
-              {loading ? (
-                <div
-                  className={`py-10 text-center text-xs ${theme.mutedClass}`}
-                >
-                  Cargando registros de {activeTab}...
-                </div>
-              ) : error ? (
-                <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800 flex flex-wrap items-center justify-between gap-3">
-                  <span>{error}</span>
-                  <button
-                    type="button"
-                    onClick={() => void fetchClinicalSheet(activeTab)}
-                    className="rounded-lg bg-rose-700 px-3 py-1.5 text-white font-semibold"
-                  >
-                    Reintentar
-                  </button>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {Object.values(THEME_PRESETS).map((preset) => {
+                  const isCurrent = preset.id === themeId;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => persistTheme(preset.id)}
+                      style={{ backgroundColor: preset.canvasBg }}
+                      className={`border ${
+                        theme.borderClass
+                      } rounded-xl p-4 text-left transition ${
+                        isCurrent ? "ring-2 ring-sky-500" : ""
+                      }`}
+                    >
+                      <div className="flex items-center justify-between mb-1">
+                        <span
+                          className={`text-xs font-bold ${
+                            preset.isDark ? "text-white" : "text-slate-900"
+                          }`}
+                        >
+                          {preset.name}
+                        </span>
+                        <span
+                          style={{ backgroundColor: preset.sidebarBg }}
+                          className="h-4 w-4 rounded-md inline-block"
+                        />
+                      </div>
+                      <p
+                        className={`text-[11px] ${
+                          preset.isDark ? "text-slate-300" : "text-slate-600"
+                        }`}
+                      >
+                        Menú y fondo interno sincronizados
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          ) : (
+            <section
+              style={{ backgroundColor: theme.surfaceBg }}
+              className={`border ${theme.borderClass} rounded-xl p-5 shadow-2xs`}
+            >
+              {loadingSheet ? (
+                <p className={`py-8 text-center text-xs ${theme.textMuted}`}>
+                  Cargando {clinicalTab}...
+                </p>
+              ) : sheetError ? (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800">
+                  {sheetError}
                 </div>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="min-w-full text-xs text-left">
                     <thead
-                      className={`border-b uppercase ${
-                        theme.isDark
-                          ? "border-slate-800 text-slate-400"
-                          : "border-slate-200 text-slate-500"
-                      }`}
+                      className={`border-b uppercase ${theme.borderClass} ${theme.textMuted}`}
                     >
                       <tr>
-                        {visibleColumns.map((col) => (
+                        {visibleCols.map((col) => (
                           <th key={col} className="py-2.5 pr-4 whitespace-nowrap">
                             {col}
                           </th>
                         ))}
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200/70">
-                      {filteredRecords.length === 0 ? (
+                    <tbody
+                      className={`divide-y ${
+                        theme.isDark ? "divide-slate-800" : "divide-slate-200"
+                      }`}
+                    >
+                      {records.length === 0 ? (
                         <tr>
                           <td
-                            colSpan={Math.max(visibleColumns.length, 1)}
-                            className={`py-8 text-center ${theme.mutedClass}`}
+                            colSpan={Math.max(visibleCols.length, 1)}
+                            className={`py-8 text-center ${theme.textMuted}`}
                           >
-                            No hay registros que coincidan con el filtro actual.
+                            No hay registros en {clinicalTab}.
                           </td>
                         </tr>
                       ) : (
-                        filteredRecords.map((row, rowIndex) => (
-                          <tr key={rowIndex}>
-                            {visibleColumns.map((col) => {
-                              const rawVal = row[col] ?? "";
-                              const displayVal =
-                                String(rawVal).trim() !== ""
-                                  ? String(rawVal)
-                                  : "—";
-                              const lowerCol = col.toLowerCase();
-                              const isBadgeField =
-                                lowerCol.includes("estado") ||
-                                lowerCol.includes("motivo");
-
+                        records.map((row, rIdx) => (
+                          <tr key={rIdx}>
+                            {visibleCols.map((col) => {
+                              const val = row[col] ? String(row[col]) : "—";
+                              const isBadge =
+                                col.toLowerCase().includes("estado") ||
+                                col.toLowerCase().includes("motivo");
                               return (
                                 <td
                                   key={col}
                                   className="py-2.5 pr-4 whitespace-nowrap"
                                 >
-                                  {isBadgeField && displayVal !== "—" ? (
+                                  {isBadge && val !== "—" ? (
                                     <span
-                                      className={`px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${statusBadgeClass(
-                                        displayVal
+                                      className={`px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${badgeStyle(
+                                        val
                                       )}`}
                                     >
-                                      {displayVal}
+                                      {val}
                                     </span>
                                   ) : (
-                                    displayVal
+                                    val
                                   )}
                                 </td>
                               );
@@ -1951,59 +1766,8 @@ export default function HomePage() {
                   </table>
                 </div>
               )}
-            </div>
-
-            <aside
-              className={`border rounded-xl p-5 shadow-2xs space-y-3 ${theme.cardClass}`}
-            >
-              <h2 className="text-sm font-bold">Próximas Citas / Resumen</h2>
-
-              {filteredRecords.length === 0 ? (
-                <p className={`text-xs ${theme.mutedClass}`}>
-                  Sin entradas visibles para mostrar en el resumen lateral.
-                </p>
-              ) : (
-                <div className="space-y-2.5">
-                  {filteredRecords.slice(0, 5).map((item, idx) => {
-                    const patientTitle =
-                      item["Paciente"] ||
-                      item["Nombre del Paciente"] ||
-                      item["Nombre"] ||
-                      `Registro #${idx + 1}`;
-                    const detailText =
-                      item["Hora"] ||
-                      item["Motivo"] ||
-                      item["Diagnóstico"] ||
-                      item["Diagnostico"] ||
-                      "Detalle registrado";
-                    const badgeLabel =
-                      item["Estado"] || item["Motivo"] || "Control";
-
-                    return (
-                      <div
-                        key={idx}
-                        className={`border rounded-xl p-3 text-xs flex items-center justify-between gap-2 ${theme.softClass}`}
-                      >
-                        <div className="min-w-0">
-                          <p className="font-bold truncate">{patientTitle}</p>
-                          <p className={`truncate ${theme.mutedClass}`}>
-                            {detailText}
-                          </p>
-                        </div>
-                        <span
-                          className={`shrink-0 px-2 py-0.5 rounded-full border text-[11px] font-semibold ${statusBadgeClass(
-                            badgeLabel
-                          )}`}
-                        >
-                          {badgeLabel}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </aside>
-          </div>
+            </section>
+          )}
         </main>
       </div>
     </div>
