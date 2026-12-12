@@ -5,6 +5,7 @@ interface SidebarProps {
   onSelectTab: (tab: string) => void;
   isOpen?: boolean;
   onClose?: () => void;
+  accentColor?: string;
 }
 
 const MENU_ITEMS = [
@@ -26,6 +27,7 @@ export default function Sidebar({
   onSelectTab,
   isOpen = false,
   onClose,
+  accentColor = "#2563eb",
 }: SidebarProps) {
   if (!isOpen) {
     return null;
@@ -42,30 +44,32 @@ export default function Sidebar({
     <div className="fixed inset-0 z-50 flex">
       <div
         onClick={onClose}
-        className="fixed inset-0 bg-slate-900/50"
+        className="fixed inset-0 bg-slate-950/60 backdrop-blur-[1px]"
         aria-hidden="true"
       />
 
-      <aside className="relative z-10 w-72 max-w-[85vw] bg-[#2d3e50] text-white min-h-screen flex flex-col shadow-xl">
-        <div className="p-5 border-b border-slate-700 flex items-center justify-between gap-2">
+      <aside className="relative z-10 w-72 max-w-[85vw] bg-slate-900 text-slate-100 min-h-screen flex flex-col border-r border-slate-800 shadow-2xl">
+        <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between gap-3">
           <div>
-            <span className="text-xs uppercase tracking-wider text-orange-400 font-semibold">
-              CRM Clínico · Gustavo Brizuela
-            </span>
-            <h1 className="text-lg font-bold mt-1">Pediatría &amp; Puericultura</h1>
+            <p className="text-[11px] uppercase tracking-widest text-slate-400 font-semibold">
+              Gustavo Brizuela
+            </p>
+            <h1 className="text-base font-bold text-white tracking-tight mt-0.5">
+              Pediatría &amp; Puericultura
+            </h1>
           </div>
 
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md px-2.5 py-1 text-sm text-slate-200 hover:bg-slate-700"
+            className="rounded-md px-2.5 py-1 text-sm text-slate-400 hover:text-white hover:bg-slate-800 transition"
             aria-label="Cerrar menú"
           >
             ✕
           </button>
         </div>
 
-        <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
+        <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
           {MENU_ITEMS.map((item) => {
             const isActive = activeTab === item;
             return (
@@ -73,16 +77,14 @@ export default function Sidebar({
                 key={item}
                 type="button"
                 onClick={() => handleSelect(item)}
-                className={`w-full text-left px-3.5 py-2.5 rounded-md text-sm font-medium transition flex items-center gap-2.5 ${
+                style={isActive ? { backgroundColor: accentColor } : undefined}
+                className={`w-full text-left px-3.5 py-2.5 rounded-lg text-sm font-medium transition ${
                   isActive
-                    ? "bg-[#ff7a59] text-white"
-                    : "text-slate-200 hover:bg-slate-700"
+                    ? "text-white shadow-xs"
+                    : "text-slate-300 hover:bg-slate-800 hover:text-white"
                 }`}
               >
-                <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded bg-white/10 text-[11px] font-bold">
-                  {item.charAt(0).toUpperCase()}
-                </span>
-                <span className="truncate">{item}</span>
+                {item}
               </button>
             );
           })}
