@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from "react";
 import Sidebar from "@/components/Sidebar";
-import { CreadorOrdenPdfProfesional } from "@/components/ClinicEnhancements";
-import { GestionClientesYModulosEditables } from "@/components/AdminAndClinicalSuite";
+import {
+  CreadorOrdenPdfProfesional,
+  GestionClientesYModulosEditables,
+} from "@/components/AdminAndClinicalSuite";
 
 export default function HomePage() {
   const [activeTab, setActiveTab] = useState("Pacientes");
