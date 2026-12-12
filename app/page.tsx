@@ -122,6 +122,8 @@ interface PediatricDrugPreset {
   defaultSchedule: string;
 }
 
+const DEFAULT_SPREADSHEET_ID = "1J9pMyZ_rF33nqurBxDjCjEhZPb4bfsRouPmyiX7JAu0";
+
 const EDITABLE_MODULES = new Set([
   "Pacientes",
   "Agenda",
@@ -273,7 +275,7 @@ const INITIAL_SAAS_CLIENTS: SaasClientAccount[] = [
     clientName: "Clínica Pediátrica San José",
     ownerName: "Dra. Valentina Rojas",
     email: "admin@sanjosepediatria.com",
-    spreadsheetId: "1J9pMyZ_rF33nqurBxDjCjEhZPb4bfsRouPmyiX7JAu0",
+    spreadsheetId: DEFAULT_SPREADSHEET_ID,
     planName: "Módulo Pediátrico Integral",
     monthlyPriceUsd: 45,
     status: "Activo",
@@ -302,7 +304,7 @@ const INITIAL_SAAS_CLIENTS: SaasClientAccount[] = [
     clientName: "Consultorio Infantil Naguanagua",
     ownerName: "Dr. Carlos Rivas",
     email: "direccion@infantilnaguanagua.com",
-    spreadsheetId: "1A2b3C4d5E6f7G8h9I0jKlMnOpQrStUvWxYz012345",
+    spreadsheetId: DEFAULT_SPREADSHEET_ID,
     planName: "Módulo Pediátrico Integral",
     monthlyPriceUsd: 45,
     status: "Por vencer",
@@ -421,6 +423,7 @@ const MODAL_CIE10_OPTIONS = [
 
 const ROLE_STORAGE_KEY = "crm_role_mode";
 const THEME_STORAGE_KEY = "crm_theme_preset";
+const SHEET_ID_STORAGE_KEY = "crm_spreadsheet_id";
 
 function normalizeRole(raw: string | null | undefined): string {
   return (raw || "").trim().toLowerCase();
@@ -470,6 +473,14 @@ function formatClinicalSentence(raw: string): string {
     })
     .filter(Boolean)
     .join(" ");
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 }
 
 interface ClinicalDocumentsModalProps {
@@ -800,130 +811,145 @@ function ClinicalDocumentsModal({
     }
   };
 
-  const handleExportPdf = async () => {
-    const { jsPDF } = await import("jspdf");
+  const handlePrintPdf = () => {
+    const printWin = window.open("", "_blank", "width=850,height=950");
+    if (!printWin) {
+      setStatusMessage(
+        "Permite las ventanas emergentes en tu navegador para generar el PDF."
+      );
+      return;
+    }
+
     const isHalf = pdfPageFormat === "half";
-    const doc = new jsPDF({
-      orientation: "portrait",
-      unit: "mm",
-      format: isHalf ? [140, 216] : "letter",
-    });
+    const pageCssSize = isHalf ? "5.5in 8.5in" : "letter";
 
-    const pageWidth = doc.internal.pageSize.getWidth();
-    const pageHeight = doc.internal.pageSize.getHeight();
-    const margin = 12;
-    const contentWidth = pageWidth - margin * 2;
-    let y = 14;
+    const html = `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtml(docType)} - ${escapeHtml(docCode)}</title>
+  <style>
+    @page { size: ${pageCssSize}; margin: 12mm; }
+    body {
+      font-family: Arial, Helvetica, sans-serif;
+      color: #0f172a;
+      margin: 0;
+      padding: 0;
+      font-size: ${isHalf ? "11px" : "13px"};
+      line-height: 1.5;
+    }
+    .header {
+      background: #0f172a;
+      color: #ffffff;
+      padding: ${isHalf ? "12px 14px" : "16px 18px"};
+      border-radius: 8px;
+    }
+    .header h1 { margin: 0; font-size: ${isHalf ? "15px" : "18px"}; }
+    .header p { margin: 3px 0 0; font-size: ${isHalf ? "10px" : "11px"}; color: #cbd5e1; }
+    .doc-title {
+      margin: 14px 0 8px;
+      font-size: ${isHalf ? "14px" : "16px"};
+      font-weight: bold;
+      text-transform: uppercase;
+      border-bottom: 2px solid #0284c7;
+      padding-bottom: 4px;
+    }
+    .patient-box {
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+    }
+    .allergy-box {
+      background: #fef2f2;
+      border: 1px solid #fca5a5;
+      color: #991b1b;
+      font-weight: bold;
+      border-radius: 8px;
+      padding: 8px 12px;
+      margin-bottom: 14px;
+    }
+    .content-box {
+      min-height: ${isHalf ? "180px" : "300px"};
+      white-space: pre-line;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 12px;
+    }
+    .footer {
+      margin-top: 28px;
+      border-top: 1px solid #94a3b8;
+      padding-top: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      font-size: 11px;
+    }
+    .sign {
+      width: 210px;
+      border-top: 1px solid #0f172a;
+      text-align: center;
+      padding-top: 4px;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>${escapeHtml(clinicHeader.clinicName)}</h1>
+    <p>${escapeHtml(clinicHeader.specialty)} · ${escapeHtml(clinicHeader.mpps)}</p>
+    <p>${escapeHtml(clinicHeader.addressPhone)}</p>
+  </div>
 
-    doc.setFillColor(15, 23, 42);
-    doc.rect(0, 0, pageWidth, isHalf ? 24 : 28, "F");
+  <div class="doc-title">${escapeHtml(docType)}</div>
 
-    doc.setTextColor(255, 255, 255);
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(isHalf ? 11 : 13);
-    doc.text(clinicHeader.clinicName, margin, 9);
+  <div class="patient-box">
+    <div><strong>Paciente:</strong> ${escapeHtml(
+      currentPatient?.name || "Paciente en consulta"
+    )} &nbsp;|&nbsp; <strong>Edad:</strong> ${escapeHtml(
+      currentPatient?.age || "—"
+    )} &nbsp;|&nbsp; <strong>Peso:</strong> ${escapeHtml(weightKg || "—")} kg</div>
+    <div><strong>Representante:</strong> ${escapeHtml(
+      currentPatient?.representative || "—"
+    )}</div>
+    <div><strong>Diagnóstico CIE-10:</strong> ${escapeHtml(
+      cie10Code
+    )} — ${escapeHtml(formatClinicalSentence(diagnosisDetail))}</div>
+  </div>
 
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(isHalf ? 7.5 : 8.5);
-    doc.text(
-      `${clinicHeader.specialty} · ${clinicHeader.mpps}`,
-      margin,
-      15
-    );
-    doc.text(clinicHeader.addressPhone, margin, isHalf ? 20 : 21);
+  <div class="allergy-box">
+    ALERGÍAS: ${escapeHtml(formatClinicalSentence(allergiesText).toUpperCase())}
+  </div>
 
-    y = isHalf ? 30 : 35;
+  <div class="content-box">${escapeHtml(
+    composedContentText || "Sin indicaciones registradas."
+  )}</div>
 
-    doc.setTextColor(15, 23, 42);
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(isHalf ? 11 : 13);
-    doc.text(docType.toUpperCase(), margin, y);
-    y += 6;
+  <div class="footer">
+    <div>
+      <div><strong>Código:</strong> ${escapeHtml(docCode)}</div>
+      <div><strong>Fecha:</strong> ${escapeHtml(
+        new Date().toLocaleDateString("es-VE")
+      )}</div>
+    </div>
+    <div class="sign">
+      ${escapeHtml(doctorName || "Médico Tratante")}<br/>
+      <span style="font-weight:normal;font-size:10px;">Firma y Sello del Médico</span>
+    </div>
+  </div>
 
-    doc.setDrawColor(203, 213, 225);
-    doc.setFillColor(248, 250, 252);
-    doc.roundedRect(margin, y, contentWidth, isHalf ? 24 : 26, 2, 2, "FD");
+  <script>
+    window.onload = function () {
+      window.print();
+    };
+  </script>
+</body>
+</html>`;
 
-    doc.setFontSize(isHalf ? 8 : 9);
-    doc.setFont("helvetica", "bold");
-    doc.text(
-      `Paciente: ${currentPatient?.name || "No especificado"}   |   Edad: ${
-        currentPatient?.age || "—"
-      }   |   Peso: ${weightKg || "—"} kg`,
-      margin + 3,
-      y + 6
-    );
-    doc.setFont("helvetica", "normal");
-    doc.text(
-      `Representante: ${currentPatient?.representative || "—"}`,
-      margin + 3,
-      y + 12
-    );
-    doc.setFont("helvetica", "bold");
-    doc.text(
-      `Diagnóstico CIE-10: ${cie10Code} — ${formatClinicalSentence(
-        diagnosisDetail
-      )}`,
-      margin + 3,
-      y + 18
-    );
-
-    y += isHalf ? 28 : 31;
-
-    doc.setFillColor(254, 242, 242);
-    doc.setDrawColor(252, 165, 165);
-    doc.roundedRect(margin, y, contentWidth, 9, 2, 2, "FD");
-    doc.setTextColor(153, 27, 27);
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(isHalf ? 7.5 : 8.5);
-    doc.text(
-      `ALERGÍAS: ${formatClinicalSentence(allergiesText).toUpperCase()}`,
-      margin + 3,
-      y + 5.8
-    );
-
-    y += 14;
-
-    doc.setTextColor(15, 23, 42);
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(isHalf ? 8.5 : 9.5);
-    doc.text("INDICACIONES / CONTENIDO CLÍNICO", margin, y);
-    y += 5;
-
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(isHalf ? 8 : 9);
-    const wrappedLines = doc.splitTextToSize(
-      composedContentText || "Sin contenido registrado.",
-      contentWidth
-    );
-    doc.text(wrappedLines, margin, y);
-
-    const footerTop = pageHeight - (isHalf ? 30 : 36);
-    doc.setDrawColor(148, 163, 184);
-    doc.line(margin, footerTop, pageWidth - margin, footerTop);
-
-    doc.setFontSize(isHalf ? 7 : 8);
-    doc.setTextColor(71, 85, 105);
-    doc.text(`Código: ${docCode}`, margin, footerTop + 5);
-    doc.text(
-      `Fecha: ${new Date().toLocaleDateString("es-VE")}`,
-      margin,
-      footerTop + 10
-    );
-
-    const signX = pageWidth - margin - 62;
-    doc.line(signX, footerTop + 14, pageWidth - margin, footerTop + 14);
-    doc.setTextColor(15, 23, 42);
-    doc.setFont("helvetica", "bold");
-    doc.text(doctorName || "Médico Tratante", signX, footerTop + 19);
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(isHalf ? 6.5 : 7.5);
-    doc.text("Firma y Sello del Médico", signX, footerTop + 24);
-
-    const safeFileName = `${docType
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")}-${docCode}.pdf`;
-    doc.save(safeFileName);
+    printWin.document.open();
+    printWin.document.write(html);
+    printWin.document.close();
   };
 
   if (!open) return null;
@@ -1053,7 +1079,7 @@ function ClinicalDocumentsModal({
 
             <div>
               <label className="block font-semibold mb-1">
-                Formato de Exportación PDF
+                Formato de Impresión / PDF
               </label>
               <select
                 value={pdfPageFormat}
@@ -1408,10 +1434,10 @@ function ClinicalDocumentsModal({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => void handleExportPdf()}
+              onClick={handlePrintPdf}
               className="rounded-xl border border-slate-900 bg-white px-4 py-2 text-xs font-bold text-slate-900 hover:bg-slate-100"
             >
-              Exportar PDF
+              Exportar PDF / Imprimir
             </button>
             <button
               type="button"
@@ -1433,8 +1459,10 @@ export default function Page() {
   const [roleReady, setRoleReady] = useState<boolean>(false);
   const [themeId, setThemeId] = useState<ThemePresetId>("zafiro_suave");
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
+  const [spreadsheetId, setSpreadsheetId] = useState<string>(
+    DEFAULT_SPREADSHEET_ID
+  );
 
-  // Estados del Propietario SaaS
   const [ownerMenu, setOwnerMenu] =
     useState<OwnerMenuKey>("Métricas y Resumen");
   const [clients, setClients] =
@@ -1464,7 +1492,6 @@ export default function Page() {
   const [nextPasswordValue, setNextPasswordValue] = useState<string>("");
   const [actionFeedback, setActionFeedback] = useState<string>("");
 
-  // Estados de la vista clínica
   const [clinicalTab, setClinicalTab] = useState<string>("Agenda");
   const [headers, setHeaders] = useState<string[]>([]);
   const [records, setRecords] = useState<Record<string, string>[]>([]);
@@ -1485,13 +1512,11 @@ export default function Page() {
   const [loadingSheet, setLoadingSheet] = useState<boolean>(false);
   const [sheetError, setSheetError] = useState<string>("");
 
-  // Modal de creación / edición de registros en Google Sheets (POST / PATCH)
   const [recordModalOpen, setRecordModalOpen] = useState<boolean>(false);
   const [editingRowId, setEditingRowId] = useState<string | null>(null);
   const [formValues, setFormValues] = useState<Record<string, string>>({});
   const [submittingRecord, setSubmittingRecord] = useState<boolean>(false);
 
-  // Modal de Documentos Clínicos
   const [docsModalOpen, setDocsModalOpen] = useState<boolean>(false);
   const [docsInitialPatientId, setDocsInitialPatientId] = useState<
     string | undefined
@@ -1532,6 +1557,11 @@ export default function Page() {
       if (savedTheme && savedTheme in THEME_PRESETS) {
         setThemeId(savedTheme);
       }
+
+      const savedSheetId = window.localStorage.getItem(SHEET_ID_STORAGE_KEY);
+      if (savedSheetId && savedSheetId.trim()) {
+        setSpreadsheetId(savedSheetId.trim());
+      }
     } catch {
       // Sin acceso a storage
     } finally {
@@ -1559,6 +1589,16 @@ export default function Page() {
     }
   }, []);
 
+  const persistSpreadsheetId = useCallback((nextId: string) => {
+    const clean = nextId.trim() || DEFAULT_SPREADSHEET_ID;
+    setSpreadsheetId(clean);
+    try {
+      window.localStorage.setItem(SHEET_ID_STORAGE_KEY, clean);
+    } catch {
+      // Sin acceso a storage
+    }
+  }, []);
+
   const loadClinicalSheet = useCallback(
     async (tabName: string, signal?: AbortSignal) => {
       if (tabName === "Configuracion") {
@@ -1571,8 +1611,15 @@ export default function Page() {
       setSheetError("");
 
       try {
+        const activeSheetId =
+          spreadsheetId.trim() ||
+          selectedClient?.spreadsheetId ||
+          DEFAULT_SPREADSHEET_ID;
+
         const res = await fetch(
-          `/api/sheets?sheet=${encodeURIComponent(tabName)}`,
+          `/api/sheets?sheet=${encodeURIComponent(
+            tabName
+          )}&spreadsheetId=${encodeURIComponent(activeSheetId)}`,
           { signal, cache: "no-store" }
         );
         const data: SheetsApiResponse = await res.json();
@@ -1641,7 +1688,7 @@ export default function Page() {
         setLoadingSheet(false);
       }
     },
-    []
+    [spreadsheetId, selectedClient]
   );
 
   useEffect(() => {
@@ -1700,11 +1747,17 @@ export default function Page() {
         payload[idCol] = editingRowId;
       }
 
+      const activeSheetId =
+        spreadsheetId.trim() ||
+        selectedClient?.spreadsheetId ||
+        DEFAULT_SPREADSHEET_ID;
+
       const res = await fetch("/api/sheets", {
         method: isEditing ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           sheet: clinicalTab,
+          spreadsheetId: activeSheetId,
           id: isEditing ? editingRowId : undefined,
           record: payload,
         }),
@@ -1743,11 +1796,17 @@ export default function Page() {
     ]);
 
     try {
+      const activeSheetId =
+        spreadsheetId.trim() ||
+        selectedClient?.spreadsheetId ||
+        DEFAULT_SPREADSHEET_ID;
+
       await fetch("/api/sheets", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           sheet: "Farmacia y Órdenes",
+          spreadsheetId: activeSheetId,
           record: {
             ID: doc.id,
             Fecha: doc.createdAt,
@@ -1761,7 +1820,7 @@ export default function Page() {
         }),
       });
     } catch {
-      // Si la hoja no tiene esa pestaña o falla red, conserva el documento en sesión
+      // Mantiene el documento guardado en sesión
     }
   };
 
@@ -1827,7 +1886,7 @@ export default function Page() {
         clientName: clientName.trim(),
         ownerName: ownerName.trim() || "Titular de cuenta",
         email: email.trim() || "acceso@cliente.com",
-        spreadsheetId: "1J9pMyZ_rF33nqurBxDjCjEhZPb4bfsRouPmyiX7JAu0",
+        spreadsheetId: DEFAULT_SPREADSHEET_ID,
         planName: modSpec.name,
         monthlyPriceUsd: modSpec.priceUsd,
         status,
@@ -2804,7 +2863,7 @@ export default function Page() {
               <div>
                 <h1 className="text-lg md:text-xl font-bold">{clinicalTab}</h1>
                 <p className={`text-xs ${theme.textMuted}`}>
-                  Rol: {role} · Tema: {theme.name}
+                  Rol: {role} · Tema activo: {theme.name}
                 </p>
               </div>
             </div>
@@ -2864,7 +2923,7 @@ export default function Page() {
           {clinicalTab === "Configuracion" ? (
             <section
               style={{ backgroundColor: theme.surfaceBg }}
-              className={`border ${theme.borderClass} rounded-xl p-5 shadow-2xs space-y-4`}
+              className={`border ${theme.borderClass} rounded-xl p-5 shadow-2xs space-y-5`}
             >
               <div>
                 <h2 className="text-base font-bold">Configuracion del CRM</h2>
@@ -2896,6 +2955,32 @@ export default function Page() {
                   </button>
                 ))}
               </div>
+
+              <div className={`pt-4 border-t ${theme.borderClass} space-y-2`}>
+                <label className="block text-xs font-bold">
+                  ID de Hoja de Google Sheets (Spreadsheet ID)
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    type="text"
+                    value={spreadsheetId}
+                    onChange={(e) => persistSpreadsheetId(e.target.value)}
+                    placeholder="1J9pMyZ_rF33nqurBxDjCjEhZPb4bfsRouPmyiX7JAu0"
+                    className={`${inputBaseClass} max-w-lg`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      persistSpreadsheetId(spreadsheetId);
+                      setActionFeedback("Spreadsheet ID actualizado.");
+                    }}
+                    style={{ backgroundColor: theme.accentHex }}
+                    className="rounded-lg px-4 py-2 text-xs font-bold text-white"
+                  >
+                    Guardar ID
+                  </button>
+                </div>
+              </div>
             </section>
           ) : (
             <section
@@ -2907,8 +2992,16 @@ export default function Page() {
                   Cargando {clinicalTab}...
                 </p>
               ) : sheetError ? (
-                <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800">
-                  {sheetError}
+                <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800 space-y-1">
+                  <p className="font-bold">{sheetError}</p>
+                  {sheetError.includes("GOOGLE_SHEETS_SPREADSHEET_ID") && (
+                    <p>
+                      Agrega la variable{" "}
+                      <code>GOOGLE_SHEETS_SPREADSHEET_ID</code> en Vercel
+                      (Settings → Environment Variables) con el ID{" "}
+                      <code>{DEFAULT_SPREADSHEET_ID}</code> y vuelve a desplegar.
+                    </p>
+                  )}
                 </div>
               ) : (
                 <div className="overflow-x-auto">
