@@ -478,7 +478,7 @@ export function CreadorOrdenPdfProfesional({
           </label>
           <textarea
             rows={4}
-            placeholder="Escribe de forma explícita los medicamentos, exámenes solicitados, hallazgos del informe o justificativo..."
+            placeholder="Escribe aquí de forma explícita los medicamentos, exámenes solicitados, hallazgos del informe o justificativo..."
             value={detallePrincipal}
             onChange={(e) => setDetallePrincipal(e.target.value)}
             className={inputClass}
@@ -676,7 +676,6 @@ export function GestionClientesYModulosEditables({
   const [pagos, setPagos] = useState<PagoSuscripcion[]>(PAGOS_INICIALES);
   const [busqueda, setBusqueda] = useState("");
 
-  // Formulario nuevo tenant
   const [nombreEntidad, setNombreEntidad] = useState("");
   const [tipoEntidad, setTipoEntidad] = useState<"Consultorio" | "Pediatra" | "Clínica">(
     "Consultorio"
@@ -690,7 +689,6 @@ export function GestionClientesYModulosEditables({
   );
   const [resumenDemo, setResumenDemo] = useState("");
 
-  // Configuración global del propietario
   const [tasaBcv, setTasaBcv] = useState<number>(48.5);
   const [fechaBcv, setFechaBcv] = useState<string>("12/12/2026");
   const [plantillaMaestraId, setPlantillaMaestraId] = useState<string>(
@@ -704,7 +702,6 @@ export function GestionClientesYModulosEditables({
   );
   const [mensajeSoporte, setMensajeSoporte] = useState<string>("");
 
-  // Demo de módulo del cliente
   const [tenantDemo, setTenantDemo] = useState<TenantCliente | null>(null);
   const [moduloDemoActivo, setModuloDemoActivo] = useState<string>("Vista General");
 
@@ -820,7 +817,6 @@ export function GestionClientesYModulosEditables({
     );
   });
 
-  // Métricas SaaS calculadas
   const activosCount = tenants.filter((t) => t.estadoCuenta === "Activo").length;
   const suspendidosCount = tenants.filter((t) => t.estadoCuenta === "Suspendido").length;
   const mrrUsd = tenants
@@ -849,7 +845,7 @@ export function GestionClientesYModulosEditables({
               style={{ color: tema.accentHex }}
               className="text-xs font-bold uppercase tracking-wider"
             >
-              Demostración de Cuenta Cliente · {tenantDemo.id}
+              Entorno del Cliente · {tenantDemo.id}
             </span>
             <h3 className={`text-lg font-bold mt-0.5 ${tema.textPrimaryClass}`}>
               {tenantDemo.nombreEntidad} ({tenantDemo.tipoEntidad})
@@ -945,7 +941,6 @@ export function GestionClientesYModulosEditables({
 
   return (
     <div className="space-y-5">
-      {/* Barra superior exclusiva de controles del Propietario SaaS */}
       <div className={`border rounded-xl p-4 shadow-xs ${tema.cardClass}`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -994,10 +989,8 @@ export function GestionClientesYModulosEditables({
         )}
       </div>
 
-      {/* 1. GESTIÓN DE CLIENTES Y SUSCRIPCIONES (TENANTS) + PRECIOS EDITABLES */}
       {seccionOwner === "tenants" && (
         <div className="space-y-5">
-          {/* Precios editables por plan */}
           <div className={`border rounded-xl p-5 shadow-xs ${tema.cardClass}`}>
             <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
               <div>
@@ -1060,7 +1053,6 @@ export function GestionClientesYModulosEditables({
             </div>
           </div>
 
-          {/* Alta de cliente / tenant */}
           <form
             onSubmit={handleAltaTenant}
             className={`border rounded-xl p-5 shadow-xs space-y-3 ${tema.cardClass}`}
@@ -1168,7 +1160,6 @@ export function GestionClientesYModulosEditables({
             </div>
           </form>
 
-          {/* Directorio y control de estado de tenants */}
           <div className={`border rounded-xl p-5 shadow-xs space-y-3 ${tema.cardClass}`}>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h4 className={`text-sm font-bold ${tema.textPrimaryClass}`}>
@@ -1278,7 +1269,6 @@ export function GestionClientesYModulosEditables({
         </div>
       )}
 
-      {/* 2. FACTURACIÓN Y MÉTRICAS SAAS */}
       {seccionOwner === "facturacion" && (
         <div className="space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1365,7 +1355,6 @@ export function GestionClientesYModulosEditables({
         </div>
       )}
 
-      {/* 3. SEGURIDAD, ACCESOS Y SOPORTE */}
       {seccionOwner === "seguridad" && (
         <div className={`border rounded-xl p-5 shadow-xs space-y-3 ${tema.cardClass}`}>
           <h4 className={`text-sm font-bold ${tema.textPrimaryClass}`}>
@@ -1423,7 +1412,6 @@ export function GestionClientesYModulosEditables({
         </div>
       )}
 
-      {/* 4. CONFIGURACIÓN GLOBAL Y APARIENCIA */}
       {seccionOwner === "configuracion" && (
         <div className={`border rounded-xl p-5 shadow-xs space-y-4 ${tema.cardClass}`}>
           <h4 className={`text-sm font-bold ${tema.textPrimaryClass}`}>
@@ -1504,7 +1492,9 @@ export function GestionClientesYModulosEditables({
                     onClick={() => onSelectTema(itemTema.id)}
                     style={{ backgroundColor: itemTema.accentHex }}
                     className={`rounded-lg px-3.5 py-1.5 text-xs font-bold text-white transition ${
-                      tema.id === itemTema.id ? "ring-2 ring-offset-2 ring-slate-400" : "opacity-85 hover:opacity-100"
+                      tema.id === itemTema.id
+                        ? "ring-2 ring-offset-2 ring-slate-400"
+                        : "opacity-85 hover:opacity-100"
                     }`}
                   >
                     {itemTema.nombre}
