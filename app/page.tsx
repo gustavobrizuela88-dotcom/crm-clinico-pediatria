@@ -2,20 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Sidebar from "@/components/Sidebar";
-import {
-  OwnerHeaderBadge,
-  ConfiguracionCatalogCards,
-  BcvQuickConverter,
-  WhatsAppReminderButton,
-  MedicalPdfPrintButton,
-  StatusPill,
-} from "@/components/ClinicEnhancements";
-import {
-  AdminClientesYModulosPanel,
-  PacienteConsultaCompletaPanel,
-  FarmaciaRecipesPdfPanel,
-  RegistroConsultaPaciente,
-} from "@/components/AdminAndClinicalSuite";
+import { CreadorOrdenPdfProfesional } from "@/components/ClinicEnhancements";
+import { GestionClientesYModulosEditables } from "@/components/AdminAndClinicalSuite";
 
 export default function HomePage() {
   const [activeTab, setActiveTab] = useState("Pacientes");
@@ -23,10 +11,24 @@ export default function HomePage() {
   const [records, setRecords] = useState<Record<string, string>[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [pacienteSeleccionadoPdf, setPacienteSeleccionadoPdf] = useState<{
+    paciente: string;
+    representante: string;
+    diagnostico: string;
+  }>({
+    paciente: "",
+    representante: "",
+    diagnostico: "",
+  });
 
   useEffect(() => {
+    if (activeTab === "Clientes y Módulos") {
+      setLoading(false);
+      setError("");
+      return;
+    }
+
     setLoading(true);
     setError("");
     fetch(`/api/sheets?sheet=${encodeURIComponent(activeTab)}`)
@@ -45,64 +47,31 @@ export default function HomePage() {
       .finally(() => setLoading(false));
   }, [activeTab]);
 
-  const isAdminView = activeTab === "Admin y Planes";
+  const mostrarGeneradorPdf =
+    activeTab === "Pacientes" ||
+    activeTab === "Consultas" ||
+    activeTab === "Farmacia y Órdenes";
 
-  const registrosMapeados: RegistroConsultaPaciente[] | undefined =
-    records.length > 0
-      ? records.map((row, index) => ({
-          id: row["ID"] || row["Id"] || `REG-${index + 1}`,
-          paciente:
-            row["Paciente"] ||
-            row["Nombre del Paciente"] ||
-            row["Nombre"] ||
-            `Paciente ${index + 1}`,
-          representante:
-            row["Representante"] ||
-            row["Madre / Padre / Representante"] ||
-            row["Responsable"] ||
-            "—",
-          telefono: row["Teléfono"] || row["Telefono"] || row["WhatsApp"] || "",
-          fecha: row["Fecha"] || "12/12/2026",
-          motivo: row["Motivo"] || row["Motivo de consulta"] || "Consulta pediátrica",
-          diagnostico: row["Diagnóstico"] || row["Diagnostico"] || row["CIE10"] || "—",
-          recipe:
-            row["Récipe"] ||
-            row["Recipe"] ||
-            row["Indicaciones"] ||
-            row["Tratamiento"] ||
-            "Indicaciones según evaluación pediátrica.",
-          informe:
-            row["Informe"] ||
-            row["Informe Médico"] ||
-            row["Observaciones"] ||
-            "Seguimiento clínico registrado en el sistema.",
-        }))
-      : undefined;
+  const tipoPorDefecto =
+    activeTab === "Consultas" ? "Informe Médico" : "Récipe Médico";
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-slate-50">
       <Sidebar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
-        collapsed={sidebarCollapsed}
-        mobileOpen={mobileMenuOpen}
-        onCloseMobile={() => setMobileMenuOpen(false)}
+        isOpen={menuOpen}
+        onClose={() => setMenuOpen(false)}
       />
 
-      <main className="flex-1 p-4 md:p-6 overflow-x-auto">
-        <header className="bg-white border border-slate-200 rounded-lg p-4 md:p-5 mb-6 flex flex-wrap items-center justify-between gap-4 shadow-2xs">
+      <main className="p-4 md:p-6 max-w-7xl mx-auto">
+        <header className="bg-white border border-slate-200 rounded-lg p-4 md:p-5 mb-6 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <button
               type="button"
-              onClick={() => {
-                if (typeof window !== "undefined" && window.innerWidth < 768) {
-                  setMobileMenuOpen((prev) => !prev);
-                } else {
-                  setSidebarCollapsed((prev) => !prev);
-                }
-              }}
-              aria-label="Alternar menú lateral"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 transition text-lg font-bold"
+              onClick={() => setMenuOpen((prev) => !prev)}
+              aria-label="Abrir menú"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 text-lg font-bold"
             >
               ☰
             </button>
@@ -110,27 +79,16 @@ export default function HomePage() {
             <div>
               <h2 className="text-xl font-bold text-[#33475b]">{activeTab}</h2>
               <p className="text-sm text-slate-500">
-                {records.length} registros sincronizados desde Google Sheets
+                {activeTab === "Clientes y Módulos"
+                  ? "Panel de propietario: precios editables, clientes y vista de demostración"
+                  : `${records.length} registros sincronizados desde Google Sheets`}
               </p>
             </div>
           </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setActiveTab("Admin y Planes")}
-              className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs font-semibold text-sky-800 hover:bg-sky-100 transition"
-            >
-              Admin y Planes ($19 / $35 / $59)
-            </button>
-            <OwnerHeaderBadge
-              syncStatus={error ? "Revisar conexión" : "Conectado a Google Sheets"}
-            />
-          </div>
         </header>
 
-        {isAdminView ? (
-          <AdminClientesYModulosPanel />
+        {activeTab === "Clientes y Módulos" ? (
+          <GestionClientesYModulosEditables />
         ) : (
           <>
             {loading && (
@@ -155,11 +113,8 @@ export default function HomePage() {
                           {header}
                         </th>
                       ))}
-                      {(activeTab === "Agenda" ||
-                        activeTab === "Pacientes" ||
-                        activeTab === "Consultas" ||
-                        activeTab === "Farmacia y Órdenes") && (
-                        <th className="px-4 py-3 font-semibold">Acciones</th>
+                      {mostrarGeneradorPdf && (
+                        <th className="px-4 py-3 font-semibold">Orden / PDF</th>
                       )}
                     </tr>
                   </thead>
@@ -179,57 +134,40 @@ export default function HomePage() {
                           row["Paciente"] ||
                           row["Nombre del Paciente"] ||
                           row["Nombre"] ||
-                          "Paciente";
-                        const telefonoRow =
-                          row["Teléfono"] || row["Telefono"] || row["WhatsApp"] || "";
-                        const estadoRow =
-                          row["Estado"] || row["Estatus"] || row["Estado de Cita"] || "";
+                          "";
+                        const representanteRow =
+                          row["Representante"] ||
+                          row["Madre / Padre / Representante"] ||
+                          row["Responsable"] ||
+                          "";
+                        const diagnosticoRow =
+                          row["Diagnóstico"] ||
+                          row["Diagnostico"] ||
+                          row["Motivo"] ||
+                          "";
 
                         return (
                           <tr key={idx} className="hover:bg-slate-50">
-                            {headers.slice(0, 8).map((header) => {
-                              const valor = row[header] || "—";
-                              const esEstado =
-                                header.toLowerCase().includes("estado") ||
-                                header.toLowerCase().includes("estatus");
-
-                              return (
-                                <td key={header} className="px-4 py-3 whitespace-nowrap">
-                                  {esEstado && row[header] ? (
-                                    <StatusPill status={row[header]} />
-                                  ) : (
-                                    valor
-                                  )}
-                                </td>
-                              );
-                            })}
-
-                            {(activeTab === "Agenda" ||
-                              activeTab === "Pacientes" ||
-                              activeTab === "Consultas" ||
-                              activeTab === "Farmacia y Órdenes") && (
+                            {headers.slice(0, 8).map((header) => (
+                              <td key={header} className="px-4 py-3 whitespace-nowrap">
+                                {row[header] || "—"}
+                              </td>
+                            ))}
+                            {mostrarGeneradorPdf && (
                               <td className="px-4 py-3 whitespace-nowrap">
-                                <div className="flex items-center gap-2">
-                                  {(activeTab === "Agenda" ||
-                                    activeTab === "Pacientes") && (
-                                    <WhatsAppReminderButton
-                                      phone={telefonoRow}
-                                      patientName={nombrePaciente}
-                                      detail={
-                                        estadoRow ? `Estado: ${estadoRow}` : activeTab
-                                      }
-                                    />
-                                  )}
-                                  {(activeTab === "Consultas" ||
-                                    activeTab === "Farmacia y Órdenes") && (
-                                    <MedicalPdfPrintButton
-                                      title={`${activeTab} - ${nombrePaciente}`}
-                                      summary={Object.entries(row)
-                                        .map(([k, v]) => `${k}: ${v}`)
-                                        .join("\n")}
-                                    />
-                                  )}
-                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setPacienteSeleccionadoPdf({
+                                      paciente: nombrePaciente,
+                                      representante: representanteRow,
+                                      diagnostico: diagnosticoRow,
+                                    })
+                                  }
+                                  className="rounded-md bg-[#2d3e50] px-2.5 py-1.5 text-xs font-semibold text-white hover:opacity-95"
+                                >
+                                  Cargar en PDF
+                                </button>
                               </td>
                             )}
                           </tr>
@@ -241,21 +179,15 @@ export default function HomePage() {
               </div>
             )}
 
-            {activeTab === "Consultas" && (
-              <PacienteConsultaCompletaPanel registros={registrosMapeados} />
+            {mostrarGeneradorPdf && (
+              <CreadorOrdenPdfProfesional
+                key={`${activeTab}-${pacienteSeleccionadoPdf.paciente}-${pacienteSeleccionadoPdf.diagnostico}`}
+                pacienteInicial={pacienteSeleccionadoPdf.paciente}
+                representanteInicial={pacienteSeleccionadoPdf.representante}
+                diagnosticoInicial={pacienteSeleccionadoPdf.diagnostico}
+                defaultTipo={tipoPorDefecto}
+              />
             )}
-
-            {activeTab === "Farmacia y Órdenes" && (
-              <FarmaciaRecipesPdfPanel registros={registrosMapeados} />
-            )}
-
-            {activeTab === "Presupuestos y Caja" && (
-              <div className="mt-4">
-                <BcvQuickConverter defaultUsd={25} />
-              </div>
-            )}
-
-            {activeTab === "Configuracion" && <ConfiguracionCatalogCards />}
           </>
         )}
       </main>
