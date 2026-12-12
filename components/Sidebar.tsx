@@ -6,9 +6,10 @@ interface SidebarProps {
   isOpen?: boolean;
   onClose?: () => void;
   accentColor?: string;
+  isOwnerMode?: boolean;
 }
 
-const MENU_ITEMS = [
+const CLINIC_MENU_ITEMS = [
   "Pacientes",
   "Agenda",
   "Consultas",
@@ -22,12 +23,18 @@ const MENU_ITEMS = [
   "Clientes y Módulos",
 ];
 
+const OWNER_ONLY_MENU_ITEMS = [
+  "Clientes y Módulos",
+  "Pacientes",
+];
+
 export default function Sidebar({
   activeTab,
   onSelectTab,
   isOpen = false,
   onClose,
-  accentColor = "#2563eb",
+  accentColor = "#0284c7",
+  isOwnerMode = false,
 }: SidebarProps) {
   if (!isOpen) {
     return null;
@@ -39,6 +46,8 @@ export default function Sidebar({
       onClose();
     }
   };
+
+  const itemsToRender = isOwnerMode ? OWNER_ONLY_MENU_ITEMS : CLINIC_MENU_ITEMS;
 
   return (
     <div className="fixed inset-0 z-50 flex">
@@ -55,7 +64,7 @@ export default function Sidebar({
               Gustavo Brizuela
             </p>
             <h1 className="text-base font-bold text-white tracking-tight mt-0.5">
-              Pediatría &amp; Puericultura
+              {isOwnerMode ? "Panel Propietario SaaS" : "Pediatría & Puericultura"}
             </h1>
           </div>
 
@@ -70,8 +79,13 @@ export default function Sidebar({
         </div>
 
         <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-          {MENU_ITEMS.map((item) => {
+          {itemsToRender.map((item) => {
+            const label =
+              isOwnerMode && item === "Pacientes"
+                ? "Salir a Operación Clínica"
+                : item;
             const isActive = activeTab === item;
+
             return (
               <button
                 key={item}
@@ -84,7 +98,7 @@ export default function Sidebar({
                     : "text-slate-300 hover:bg-slate-800 hover:text-white"
                 }`}
               >
-                {item}
+                {label}
               </button>
             );
           })}
