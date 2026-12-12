@@ -2,6 +2,67 @@
 
 import React, { useState } from "react";
 
+export type TemaClave = "zafiro" | "esmeralda" | "indigo" | "oscuro";
+
+export interface TemaVisual {
+  id: TemaClave;
+  nombre: string;
+  accentHex: string;
+  pageBgClass: string;
+  cardClass: string;
+  textPrimaryClass: string;
+  textMutedClass: string;
+  subtleBoxClass: string;
+  isDark: boolean;
+}
+
+export const TEMAS_DISPONIBLES: Record<TemaClave, TemaVisual> = {
+  zafiro: {
+    id: "zafiro",
+    nombre: "Zafiro Clínico",
+    accentHex: "#0284c7",
+    pageBgClass: "bg-slate-100 text-slate-900",
+    cardClass: "bg-white border-slate-200 text-slate-900",
+    textPrimaryClass: "text-slate-900",
+    textMutedClass: "text-slate-500",
+    subtleBoxClass: "bg-slate-50 border-slate-200",
+    isDark: false,
+  },
+  esmeralda: {
+    id: "esmeralda",
+    nombre: "Esmeralda Médico",
+    accentHex: "#059669",
+    pageBgClass: "bg-emerald-50/50 text-slate-900",
+    cardClass: "bg-white border-emerald-200/70 text-slate-900",
+    textPrimaryClass: "text-slate-900",
+    textMutedClass: "text-slate-600",
+    subtleBoxClass: "bg-emerald-50/60 border-emerald-200/70",
+    isDark: false,
+  },
+  indigo: {
+    id: "indigo",
+    nombre: "Índigo Corporativo",
+    accentHex: "#4f46e5",
+    pageBgClass: "bg-indigo-50/40 text-slate-900",
+    cardClass: "bg-white border-indigo-200/70 text-slate-900",
+    textPrimaryClass: "text-slate-900",
+    textMutedClass: "text-slate-600",
+    subtleBoxClass: "bg-indigo-50/50 border-indigo-200/70",
+    isDark: false,
+  },
+  oscuro: {
+    id: "oscuro",
+    nombre: "Oscuro Ejecutivo",
+    accentHex: "#38bdf8",
+    pageBgClass: "bg-slate-950 text-slate-100",
+    cardClass: "bg-slate-900 border-slate-800 text-slate-100",
+    textPrimaryClass: "text-white",
+    textMutedClass: "text-slate-400",
+    subtleBoxClass: "bg-slate-800/70 border-slate-700",
+    isDark: true,
+  },
+};
+
 export type TipoOrdenClinica =
   | "Récipe Médico"
   | "Informe Médico"
@@ -74,7 +135,7 @@ export function generarPdfOrdenProfesional(datos: DatosOrdenPdf) {
             display: flex;
             justify-content: space-between;
             align-items: flex-start;
-            border-bottom: 2px solid #2d3e50;
+            border-bottom: 2px solid #0f172a;
             padding-bottom: 14px;
             margin-bottom: 16px;
             gap: 16px;
@@ -82,14 +143,14 @@ export function generarPdfOrdenProfesional(datos: DatosOrdenPdf) {
           .clinic-title {
             font-size: 19px;
             font-weight: 800;
-            color: #2d3e50;
+            color: #0f172a;
             margin: 0 0 4px 0;
           }
           .doc-badge {
-            background: #ff7a59;
+            background: #0f172a;
             color: #ffffff;
             font-weight: 700;
-            font-size: 13px;
+            font-size: 12px;
             padding: 6px 12px;
             border-radius: 6px;
             text-transform: uppercase;
@@ -112,7 +173,7 @@ export function generarPdfOrdenProfesional(datos: DatosOrdenPdf) {
             margin-bottom: 16px;
           }
           .dx-box {
-            border-left: 4px solid #2d3e50;
+            border-left: 4px solid #0284c7;
             background: #f1f5f9;
             padding: 10px 14px;
             font-size: 13px;
@@ -125,7 +186,7 @@ export function generarPdfOrdenProfesional(datos: DatosOrdenPdf) {
             font-size: 11.5px;
             font-weight: 700;
             letter-spacing: 0.04em;
-            color: #2d3e50;
+            color: #0f172a;
             margin-bottom: 6px;
             text-transform: uppercase;
           }
@@ -232,6 +293,7 @@ export function CreadorOrdenPdfProfesional({
   representanteInicial = "",
   diagnosticoInicial = "",
   defaultTipo = "Récipe Médico",
+  tema = TEMAS_DISPONIBLES.zafiro,
 }: {
   centroInicial?: string;
   medicoInicial?: string;
@@ -239,6 +301,7 @@ export function CreadorOrdenPdfProfesional({
   representanteInicial?: string;
   diagnosticoInicial?: string;
   defaultTipo?: TipoOrdenClinica;
+  tema?: TemaVisual;
 }) {
   const [tipoOrden, setTipoOrden] = useState<TipoOrdenClinica>(defaultTipo);
   const [centroClinico, setCentroClinico] = useState(centroInicial);
@@ -253,6 +316,10 @@ export function CreadorOrdenPdfProfesional({
   const [detallePrincipal, setDetallePrincipal] = useState("");
   const [posologiaOIndicaciones, setPosologiaOIndicaciones] = useState("");
   const [observacionesAdicionales, setObservacionesAdicionales] = useState("");
+
+  const inputClass = tema.isDark
+    ? "w-full rounded-md border border-slate-700 bg-slate-800 px-3 py-2 text-white placeholder-slate-400"
+    : "w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-900 placeholder-slate-400";
 
   const handleGenerar = (e: React.FormEvent) => {
     e.preventDefault();
@@ -276,22 +343,26 @@ export function CreadorOrdenPdfProfesional({
   return (
     <form
       onSubmit={handleGenerar}
-      className="mt-4 bg-white border border-slate-200 rounded-lg p-5 shadow-sm space-y-4"
+      className={`mt-5 border rounded-xl p-5 shadow-xs space-y-4 ${tema.cardClass}`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/70 pb-3">
         <div>
-          <h3 className="text-base font-bold text-[#33475b]">
+          <h3 className={`text-base font-bold ${tema.textPrimaryClass}`}>
             Generador de Órdenes y Documentos Médicos en PDF
           </h3>
-          <p className="text-xs text-slate-500">
-            Completa los campos de forma explícita y genera un PDF profesional listo para imprimir o guardar.
+          <p className={`text-xs ${tema.textMutedClass}`}>
+            Récipe, informe, laboratorio, Rx o justificativo con formato profesional listo para PDF.
           </p>
         </div>
 
         <select
           value={tipoOrden}
           onChange={(e) => setTipoOrden(e.target.value as TipoOrdenClinica)}
-          className="rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800"
+          className={`rounded-md border px-3 py-2 text-xs font-semibold ${
+            tema.isDark
+              ? "border-slate-700 bg-slate-800 text-white"
+              : "border-slate-300 bg-slate-50 text-slate-800"
+          }`}
         >
           <option value="Récipe Médico">Récipe Médico</option>
           <option value="Informe Médico">Informe Médico</option>
@@ -303,167 +374,148 @@ export function CreadorOrdenPdfProfesional({
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
         <div>
-          <label className="block font-semibold text-slate-700 mb-1">
-            Centro / Consultorio
-          </label>
+          <label className="block font-semibold mb-1">Centro / Consultorio</label>
           <input
             type="text"
             value={centroClinico}
             onChange={(e) => setCentroClinico(e.target.value)}
-            className="w-full rounded-md border border-slate-300 px-3 py-2"
+            className={inputClass}
             required
           />
         </div>
         <div>
-          <label className="block font-semibold text-slate-700 mb-1">
-            Médico / Responsable
-          </label>
+          <label className="block font-semibold mb-1">Médico / Responsable</label>
           <input
             type="text"
             value={medicoTratante}
             onChange={(e) => setMedicoTratante(e.target.value)}
-            className="w-full rounded-md border border-slate-300 px-3 py-2"
+            className={inputClass}
             required
           />
         </div>
         <div>
-          <label className="block font-semibold text-slate-700 mb-1">
-            MPPS / Colegio / Identificación
-          </label>
+          <label className="block font-semibold mb-1">MPPS / Colegio / Identificación</label>
           <input
             type="text"
             value={mppsOrColegio}
             onChange={(e) => setMppsOrColegio(e.target.value)}
-            className="w-full rounded-md border border-slate-300 px-3 py-2"
+            className={inputClass}
           />
         </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
         <div>
-          <label className="block font-semibold text-slate-700 mb-1">
-            Nombre del paciente
-          </label>
+          <label className="block font-semibold mb-1">Nombre del paciente</label>
           <input
             type="text"
             placeholder="Ej. Sofía Valentina Rojas"
             value={paciente}
             onChange={(e) => setPaciente(e.target.value)}
-            className="w-full rounded-md border border-slate-300 px-3 py-2"
+            className={inputClass}
             required
           />
         </div>
         <div>
-          <label className="block font-semibold text-slate-700 mb-1">
-            Edad / Peso
-          </label>
+          <label className="block font-semibold mb-1">Edad / Peso</label>
           <input
             type="text"
             placeholder="Ej. 3 años · 14.5 kg"
             value={edadOPeso}
             onChange={(e) => setEdadOPeso(e.target.value)}
-            className="w-full rounded-md border border-slate-300 px-3 py-2"
+            className={inputClass}
           />
         </div>
         <div>
-          <label className="block font-semibold text-slate-700 mb-1">
-            Representante
-          </label>
+          <label className="block font-semibold mb-1">Representante</label>
           <input
             type="text"
             placeholder="Madre / Padre / Tutor"
             value={representante}
             onChange={(e) => setRepresentante(e.target.value)}
-            className="w-full rounded-md border border-slate-300 px-3 py-2"
+            className={inputClass}
           />
         </div>
         <div>
-          <label className="block font-semibold text-slate-700 mb-1">
-            Fecha
-          </label>
+          <label className="block font-semibold mb-1">Fecha</label>
           <input
             type="text"
             value={fecha}
             onChange={(e) => setFecha(e.target.value)}
-            className="w-full rounded-md border border-slate-300 px-3 py-2"
+            className={inputClass}
           />
         </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
         <div>
-          <label className="block font-semibold text-slate-700 mb-1">
-            Diagnóstico / Motivo clínico
-          </label>
+          <label className="block font-semibold mb-1">Diagnóstico / Motivo clínico</label>
           <input
             type="text"
             placeholder="Ej. J06.9 Rinofaringitis aguda / Control pediátrico"
             value={diagnostico}
             onChange={(e) => setDiagnostico(e.target.value)}
-            className="w-full rounded-md border border-slate-300 px-3 py-2"
+            className={inputClass}
             required
           />
         </div>
         <div>
-          <label className="block font-semibold text-slate-700 mb-1">
-            C.I. del representante
-          </label>
+          <label className="block font-semibold mb-1">C.I. del representante</label>
           <input
             type="text"
             placeholder="Ej. V-19.876.543"
             value={cedulaRepresentante}
             onChange={(e) => setCedulaRepresentante(e.target.value)}
-            className="w-full rounded-md border border-slate-300 px-3 py-2"
+            className={inputClass}
           />
         </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
         <div>
-          <label className="block font-semibold text-slate-700 mb-1">
+          <label className="block font-semibold mb-1">
             Contenido principal ({tipoOrden}: fármacos, informe, lab, Rx o justificativo)
           </label>
           <textarea
             rows={4}
-            placeholder="Escribe aquí de forma explícita los medicamentos, exámenes solicitados, hallazgos del informe o justificativo..."
+            placeholder="Escribe de forma explícita los medicamentos, exámenes solicitados, hallazgos del informe o justificativo..."
             value={detallePrincipal}
             onChange={(e) => setDetallePrincipal(e.target.value)}
-            className="w-full rounded-md border border-slate-300 px-3 py-2"
+            className={inputClass}
             required
           />
         </div>
         <div>
-          <label className="block font-semibold text-slate-700 mb-1">
+          <label className="block font-semibold mb-1">
             Posología / Dosis / Indicaciones y control
           </label>
           <textarea
             rows={4}
-            placeholder="Especifica dosis por kg o presentación, frecuencia, duración en días y signos de alarma o próxima cita..."
+            placeholder="Especifica dosis, frecuencia, duración en días y signos de alarma o próxima cita..."
             value={posologiaOIndicaciones}
             onChange={(e) => setPosologiaOIndicaciones(e.target.value)}
-            className="w-full rounded-md border border-slate-300 px-3 py-2"
+            className={inputClass}
             required
           />
         </div>
       </div>
 
       <div className="text-xs">
-        <label className="block font-semibold text-slate-700 mb-1">
-          Observaciones adicionales (opcional)
-        </label>
+        <label className="block font-semibold mb-1">Observaciones adicionales (opcional)</label>
         <input
           type="text"
-          placeholder="Ej. Ayuno de 8 horas para laboratorio, llevar placa previa, reposo escolar..."
+          placeholder="Ej. Ayuno de 8 horas para laboratorio, llevar estudio previo, reposo..."
           value={observacionesAdicionales}
           onChange={(e) => setObservacionesAdicionales(e.target.value)}
-          className="w-full rounded-md border border-slate-300 px-3 py-2"
+          className={inputClass}
         />
       </div>
 
       <div className="flex justify-end">
         <button
           type="submit"
-          className="rounded-md bg-[#ff7a59] px-4 py-2 text-xs font-bold text-white hover:opacity-95 transition"
+          style={{ backgroundColor: tema.accentHex }}
+          className="rounded-lg px-4 py-2 text-xs font-bold text-white hover:opacity-95 transition"
         >
           Generar PDF Profesional ({tipoOrden})
         </button>
@@ -472,46 +524,57 @@ export function CreadorOrdenPdfProfesional({
   );
 }
 
-export interface ModuloVenta {
-  id: "esencial" | "clinico" | "policlinica";
+export interface PlanSaaS {
+  id: "basico" | "pro" | "multiconsultorio";
   nombre: string;
   precioUsd: number;
+  limiteUsuarios: number;
   descripcion: string;
-  modulosIncluidos: string[];
+  modulosHabilitados: string[];
 }
 
-export interface ClienteComprador {
+export interface TenantCliente {
   id: string;
-  contacto: string;
-  tipoCliente: "Consultorio" | "Pediatra" | "Clínica";
   nombreEntidad: string;
-  moduloId: "esencial" | "clinico" | "policlinica";
-  explicacionVenta: string;
+  tipoEntidad: "Consultorio" | "Pediatra" | "Clínica";
+  responsable: string;
+  correoAcceso: string;
+  spreadsheetId: string;
+  planId: "basico" | "pro" | "multiconsultorio";
+  estadoCuenta: "Activo" | "Prueba" | "Suspendido";
+  vencimiento: string;
+  permiteSubUsuarios: boolean;
+  ultimoAcceso: string;
+  saludConexion: "Saludable" | "Revisar";
+  ultimoError: string;
+  resumenDemo: string;
 }
 
-const CREADOR_CRM = "Gustavo Brizuela (Propietario y Creador del CRM)";
-const TASA_BCV = 48.5;
-const FECHA_BCV = "12/12/2026";
+export interface PagoSuscripcion {
+  id: string;
+  clienteNombre: string;
+  fechaPago: string;
+  montoUsd: number;
+  metodo: string;
+  estado: "Pagado" | "Pendiente";
+}
 
-const MODULOS_INICIALES: ModuloVenta[] = [
+const PLANES_INICIALES: PlanSaaS[] = [
   {
-    id: "esencial",
-    nombre: "Módulo Consultorio / Pediatra",
+    id: "basico",
+    nombre: "Básico",
     precioUsd: 19,
-    descripcion: "Para pediatra o consultorio que quiere digitalizar pacientes, agenda y consultas.",
-    modulosIncluidos: [
-      "Pacientes",
-      "Agenda",
-      "Consultas",
-      "Farmacia y Órdenes",
-    ],
+    limiteUsuarios: 2,
+    descripcion: "Consultorio o pediatra individual con expediente, agenda y órdenes PDF.",
+    modulosHabilitados: ["Pacientes", "Agenda", "Consultas", "Farmacia y Órdenes"],
   },
   {
-    id: "clinico",
-    nombre: "Módulo Clínico + Vacunación y Caja",
+    id: "pro",
+    nombre: "Pro",
     precioUsd: 35,
-    descripcion: "Para centros con esquema de vacunación, presupuestos y control de caja.",
-    modulosIncluidos: [
+    limiteUsuarios: 6,
+    descripcion: "Control de vacunación, presupuestos y caja con conversión BCV.",
+    modulosHabilitados: [
       "Pacientes",
       "Agenda",
       "Consultas",
@@ -521,11 +584,12 @@ const MODULOS_INICIALES: ModuloVenta[] = [
     ],
   },
   {
-    id: "policlinica",
-    nombre: "Módulo Clínica Completa",
+    id: "multiconsultorio",
+    nombre: "Multi-consultorio",
     precioUsd: 59,
-    descripcion: "Solución completa con inventario, médicos, CIE10 y configuración.",
-    modulosIncluidos: [
+    limiteUsuarios: 20,
+    descripcion: "Clínicas y centros con inventario, médicos, CIE10 y configuración completa.",
+    modulosHabilitados: [
       "Pacientes",
       "Agenda",
       "Consultas",
@@ -540,329 +604,917 @@ const MODULOS_INICIALES: ModuloVenta[] = [
   },
 ];
 
-const CLIENTES_INICIALES: ClienteComprador[] = [
+const TENANTS_INICIALES: TenantCliente[] = [
   {
-    id: "CLI-1",
-    contacto: "Cliente Demo",
-    tipoCliente: "Consultorio",
-    nombreEntidad: "Consultorio Pediátrico Modelo",
-    moduloId: "clinico",
-    explicacionVenta:
-      "Muestra cómo lleva pacientes, agenda, vacunas, caja y emisión de órdenes en PDF.",
+    id: "TNT-01",
+    nombreEntidad: "Clínica Pediátrica Central",
+    tipoEntidad: "Clínica",
+    responsable: "Dirección Médica",
+    correoAcceso: "admin@clinicapediatrica.com",
+    spreadsheetId: "1J9pMyZ_rF33nqurBxDjCjEhZPb4bfsRouPmyiX7JAu0",
+    planId: "multiconsultorio",
+    estadoCuenta: "Activo",
+    vencimiento: "12/01/2027",
+    permiteSubUsuarios: true,
+    ultimoAcceso: "12/12/2026 13:40",
+    saludConexion: "Saludable",
+    ultimoError: "Sin incidencias registradas",
+    resumenDemo:
+      "Operación multi-médico con inventario de vacunas, caja, CIE10 y generación de PDFs.",
+  },
+  {
+    id: "TNT-02",
+    nombreEntidad: "Consultorio Pediátrico Norte",
+    tipoEntidad: "Consultorio",
+    responsable: "Coordinación Consultorio",
+    correoAcceso: "consultorio.norte@correo.com",
+    spreadsheetId: "HOJA_DEMO_CONSULTORIO_NORTE",
+    planId: "pro",
+    estadoCuenta: "Prueba",
+    vencimiento: "22/12/2026",
+    permiteSubUsuarios: false,
+    ultimoAcceso: "11/12/2026 17:15",
+    saludConexion: "Saludable",
+    ultimoError: "Sin incidencias registradas",
+    resumenDemo:
+      "Demostración enfocada en pacientes, agenda, vacunación, caja y emisión de récipes.",
   },
 ];
 
-export function GestionClientesYModulosEditables() {
-  const [modulos, setModulos] = useState<ModuloVenta[]>(MODULOS_INICIALES);
-  const [clientes, setClientes] = useState<ClienteComprador[]>(CLIENTES_INICIALES);
+const PAGOS_INICIALES: PagoSuscripcion[] = [
+  {
+    id: "PAY-101",
+    clienteNombre: "Clínica Pediátrica Central",
+    fechaPago: "12/12/2026",
+    montoUsd: 59,
+    metodo: "Transferencia / Zelle",
+    estado: "Pagado",
+  },
+  {
+    id: "PAY-102",
+    clienteNombre: "Consultorio Pediátrico Norte",
+    fechaPago: "22/12/2026",
+    montoUsd: 35,
+    metodo: "Pago Móvil / Bs.",
+    estado: "Pendiente",
+  },
+];
 
-  const [contacto, setContacto] = useState("");
-  const [tipoCliente, setTipoCliente] = useState<"Consultorio" | "Pediatra" | "Clínica">(
+export function GestionClientesYModulosEditables({
+  tema = TEMAS_DISPONIBLES.zafiro,
+  onSelectTema,
+}: {
+  tema?: TemaVisual;
+  onSelectTema?: (id: TemaClave) => void;
+}) {
+  const [seccionOwner, setSeccionOwner] = useState<
+    "tenants" | "facturacion" | "seguridad" | "configuracion"
+  >("tenants");
+
+  const [planes, setPlanes] = useState<PlanSaaS[]>(PLANES_INICIALES);
+  const [tenants, setTenants] = useState<TenantCliente[]>(TENANTS_INICIALES);
+  const [pagos, setPagos] = useState<PagoSuscripcion[]>(PAGOS_INICIALES);
+  const [busqueda, setBusqueda] = useState("");
+
+  // Formulario nuevo tenant
+  const [nombreEntidad, setNombreEntidad] = useState("");
+  const [tipoEntidad, setTipoEntidad] = useState<"Consultorio" | "Pediatra" | "Clínica">(
     "Consultorio"
   );
-  const [nombreEntidad, setNombreEntidad] = useState("");
-  const [moduloId, setModuloId] = useState<"esencial" | "clinico" | "policlinica">(
-    "clinico"
+  const [responsable, setResponsable] = useState("");
+  const [correoAcceso, setCorreoAcceso] = useState("");
+  const [spreadsheetId, setSpreadsheetId] = useState("");
+  const [planId, setPlanId] = useState<"basico" | "pro" | "multiconsultorio">("pro");
+  const [estadoCuenta, setEstadoCuenta] = useState<"Activo" | "Prueba" | "Suspendido">(
+    "Activo"
   );
-  const [explicacionVenta, setExplicacionVenta] = useState("");
+  const [resumenDemo, setResumenDemo] = useState("");
 
-  const [clienteEnVista, setClienteEnVista] = useState<ClienteComprador | null>(null);
-  const [moduloActualCliente, setModuloActualCliente] = useState<string>("Vista General");
+  // Configuración global del propietario
+  const [tasaBcv, setTasaBcv] = useState<number>(48.5);
+  const [fechaBcv, setFechaBcv] = useState<string>("12/12/2026");
+  const [plantillaMaestraId, setPlantillaMaestraId] = useState<string>(
+    "1J9pMyZ_rF33nqurBxDjCjEhZPb4bfsRouPmyiX7JAu0"
+  );
+  const [avisoMantenimiento, setAvisoMantenimiento] = useState<string>(
+    "Operación normal del CRM. Sin mantenimientos programados."
+  );
+  const [marcaProveedor, setMarcaProveedor] = useState<string>(
+    "Gustavo Brizuela · Plataforma CRM Clínico"
+  );
+  const [mensajeSoporte, setMensajeSoporte] = useState<string>("");
 
-  const cambiarPrecio = (
-    id: "esencial" | "clinico" | "policlinica",
+  // Demo de módulo del cliente
+  const [tenantDemo, setTenantDemo] = useState<TenantCliente | null>(null);
+  const [moduloDemoActivo, setModuloDemoActivo] = useState<string>("Vista General");
+
+  const inputClass = tema.isDark
+    ? "w-full rounded-md border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-white placeholder-slate-400"
+    : "w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder-slate-400";
+
+  const actualizarPrecioPlan = (
+    id: "basico" | "pro" | "multiconsultorio",
     valor: string
   ) => {
     const num = parseFloat(valor);
-    setModulos((prev) =>
-      prev.map((m) =>
-        m.id === id ? { ...m, precioUsd: Number.isFinite(num) && num >= 0 ? num : 0 } : m
+    setPlanes((prev) =>
+      prev.map((p) =>
+        p.id === id ? { ...p, precioUsd: Number.isFinite(num) && num >= 0 ? num : 0 } : p
       )
     );
   };
 
-  const handleCrearCliente = (e: React.FormEvent) => {
+  const handleAltaTenant = (e: React.FormEvent) => {
     e.preventDefault();
     if (!nombreEntidad.trim()) return;
 
-    const nuevo: ClienteComprador = {
-      id: `CLI-${clientes.length + 1}`,
-      contacto: contacto.trim() || "Cliente por definir",
-      tipoCliente,
+    const nuevo: TenantCliente = {
+      id: `TNT-0${tenants.length + 1}`,
       nombreEntidad: nombreEntidad.trim(),
-      moduloId,
-      explicacionVenta:
-        explicacionVenta.trim() ||
-        "Demostración en vivo del flujo clínico y administrativo del CRM.",
+      tipoEntidad,
+      responsable: responsable.trim() || "Responsable asignado",
+      correoAcceso: correoAcceso.trim() || "acceso@cliente.com",
+      spreadsheetId: spreadsheetId.trim() || plantillaMaestraId,
+      planId,
+      estadoCuenta,
+      vencimiento: "12/01/2027",
+      permiteSubUsuarios: planId === "multiconsultorio",
+      ultimoAcceso: `${fechaBcv} · Creado`,
+      saludConexion: "Saludable",
+      ultimoError: "Sin incidencias registradas",
+      resumenDemo:
+        resumenDemo.trim() ||
+        "Flujo clínico, control de registros y emisión de órdenes en PDF.",
     };
 
-    setClientes((prev) => [nuevo, ...prev]);
-    setContacto("");
+    setTenants((prev) => [nuevo, ...prev]);
+    const planSel = planes.find((p) => p.id === planId) || planes[0];
+    setPagos((prev) => [
+      {
+        id: `PAY-${100 + prev.length + 1}`,
+        clienteNombre: nuevo.nombreEntidad,
+        fechaPago: fechaBcv,
+        montoUsd: planSel.precioUsd,
+        metodo: "Por confirmar",
+        estado: estadoCuenta === "Activo" ? "Pagado" : "Pendiente",
+      },
+      ...prev,
+    ]);
+
     setNombreEntidad("");
-    setExplicacionVenta("");
+    setResponsable("");
+    setCorreoAcceso("");
+    setSpreadsheetId("");
+    setResumenDemo("");
   };
 
-  if (clienteEnVista) {
-    const moduloAsignado =
-      modulos.find((m) => m.id === clienteEnVista.moduloId) || modulos[0];
+  const cambiarEstadoTenant = (
+    id: string,
+    nuevoEstado: "Activo" | "Prueba" | "Suspendido"
+  ) => {
+    setTenants((prev) =>
+      prev.map((t) => (t.id === id ? { ...t, estadoCuenta: nuevoEstado } : t))
+    );
+  };
+
+  const cambiarPlanTenant = (
+    id: string,
+    nuevoPlan: "basico" | "pro" | "multiconsultorio"
+  ) => {
+    setTenants((prev) =>
+      prev.map((t) => (t.id === id ? { ...t, planId: nuevoPlan } : t))
+    );
+  };
+
+  const toggleSubUsuarios = (id: string) => {
+    setTenants((prev) =>
+      prev.map((t) =>
+        t.id === id ? { ...t, permiteSubUsuarios: !t.permiteSubUsuarios } : t
+      )
+    );
+  };
+
+  const extenderVencimiento30Dias = (id: string) => {
+    setTenants((prev) =>
+      prev.map((t) =>
+        t.id === id
+          ? {
+              ...t,
+              estadoCuenta: "Activo",
+              vencimiento: "11/02/2027 (+30d)",
+            }
+          : t
+      )
+    );
+    setMensajeSoporte("Vencimiento extendido (+30 días) y cuenta marcada como Activa.");
+  };
+
+  const tenantsFiltrados = tenants.filter((t) => {
+    const q = busqueda.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      t.nombreEntidad.toLowerCase().includes(q) ||
+      t.responsable.toLowerCase().includes(q) ||
+      t.correoAcceso.toLowerCase().includes(q) ||
+      t.spreadsheetId.toLowerCase().includes(q)
+    );
+  });
+
+  // Métricas SaaS calculadas
+  const activosCount = tenants.filter((t) => t.estadoCuenta === "Activo").length;
+  const suspendidosCount = tenants.filter((t) => t.estadoCuenta === "Suspendido").length;
+  const mrrUsd = tenants
+    .filter((t) => t.estadoCuenta !== "Suspendido")
+    .reduce((acc, t) => {
+      const p = planes.find((pl) => pl.id === t.planId) || planes[0];
+      return acc + p.precioUsd;
+    }, 0);
+  const pagosPendientesUsd = pagos
+    .filter((pg) => pg.estado === "Pendiente")
+    .reduce((acc, pg) => acc + pg.montoUsd, 0);
+  const tasaRenovacion =
+    tenants.length > 0
+      ? Math.round(((tenants.length - suspendidosCount) / tenants.length) * 100)
+      : 100;
+
+  if (tenantDemo) {
+    const planAsignado =
+      planes.find((p) => p.id === tenantDemo.planId) || planes[0];
 
     return (
       <div className="space-y-5">
-        <div className="bg-white border border-slate-200 rounded-lg p-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
+        <div className={`border rounded-xl p-5 shadow-xs flex flex-wrap items-center justify-between gap-4 ${tema.cardClass}`}>
           <div>
-            <span className="text-xs font-bold uppercase text-[#ff7a59]">
-              Módulo del Cliente · Modo Presentación de Venta
+            <span
+              style={{ color: tema.accentHex }}
+              className="text-xs font-bold uppercase tracking-wider"
+            >
+              Demostración de Cuenta Cliente · {tenantDemo.id}
             </span>
-            <h3 className="text-lg font-bold text-[#33475b] mt-0.5">
-              {clienteEnVista.nombreEntidad} ({clienteEnVista.tipoCliente})
+            <h3 className={`text-lg font-bold mt-0.5 ${tema.textPrimaryClass}`}>
+              {tenantDemo.nombreEntidad} ({tenantDemo.tipoEntidad})
             </h3>
-            <p className="text-xs text-slate-600 mt-1">
-              Propietario del CRM: <strong>{CREADOR_CRM}</strong> · Plan:{" "}
-              <strong>{moduloAsignado.nombre}</strong> (${moduloAsignado.precioUsd}/mes · Bs.{" "}
-              {(moduloAsignado.precioUsd * TASA_BCV).toLocaleString("es-VE", {
+            <p className={`text-xs mt-1 ${tema.textMutedClass}`}>
+              Responsable: <strong>{tenantDemo.responsable}</strong> · Plan:{" "}
+              <strong>{planAsignado.nombre}</strong> (${planAsignado.precioUsd}/mes · Bs.{" "}
+              {(planAsignado.precioUsd * tasaBcv).toLocaleString("es-VE", {
                 minimumFractionDigits: 2,
                 maximumFractionDigits: 2,
               })}{" "}
-              a tasa BCV {TASA_BCV} del {FECHA_BCV})
+              · BCV {tasaBcv.toFixed(2)} al {fechaBcv}) · Límite usuarios:{" "}
+              {planAsignado.limiteUsuarios}
             </p>
           </div>
 
           <button
             type="button"
-            onClick={() => setClienteEnVista(null)}
-            className="rounded-md bg-[#2d3e50] px-4 py-2 text-xs font-semibold text-white hover:opacity-95"
+            onClick={() => setTenantDemo(null)}
+            className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 transition"
           >
-            ← Salir del módulo del cliente
+            ← Volver al Panel del Propietario
           </button>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-lg p-4 shadow-sm">
-          <p className="text-xs font-semibold text-slate-600 mb-3">
-            Selecciona un módulo incluido para explicarle al cliente cómo funciona:
+        <div className={`border rounded-xl p-5 shadow-xs space-y-4 ${tema.cardClass}`}>
+          <p className={`text-xs font-semibold ${tema.textMutedClass}`}>
+            Módulos habilitados en este plan para explicar su funcionamiento al cliente:
           </p>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => setModuloActualCliente("Vista General")}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold ${
-                moduloActualCliente === "Vista General"
-                  ? "bg-[#ff7a59] text-white"
+              onClick={() => setModuloDemoActivo("Vista General")}
+              style={
+                moduloDemoActivo === "Vista General"
+                  ? { backgroundColor: tema.accentHex }
+                  : undefined
+              }
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                moduloDemoActivo === "Vista General"
+                  ? "text-white"
+                  : tema.isDark
+                  ? "bg-slate-800 text-slate-300 hover:bg-slate-700"
                   : "bg-slate-100 text-slate-700 hover:bg-slate-200"
               }`}
             >
               Vista General
             </button>
 
-            {moduloAsignado.modulosIncluidos.map((item) => (
+            {planAsignado.modulosHabilitados.map((mod) => (
               <button
-                key={item}
+                key={mod}
                 type="button"
-                onClick={() => setModuloActualCliente(item)}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold ${
-                  moduloActualCliente === item
-                    ? "bg-[#ff7a59] text-white"
+                onClick={() => setModuloDemoActivo(mod)}
+                style={
+                  moduloDemoActivo === mod ? { backgroundColor: tema.accentHex } : undefined
+                }
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                  moduloDemoActivo === mod
+                    ? "text-white"
+                    : tema.isDark
+                    ? "bg-slate-800 text-slate-300 hover:bg-slate-700"
                     : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                 }`}
               >
-                {item}
+                {mod}
               </button>
             ))}
           </div>
 
-          <div className="mt-4 rounded-md border border-slate-200 bg-slate-50 p-4 text-xs text-slate-700 space-y-1.5">
-            <p className="font-bold text-sm text-[#33475b]">
-              Módulo en demostración: {moduloActualCliente}
+          <div className={`border rounded-lg p-4 text-xs space-y-1.5 ${tema.subtleBoxClass}`}>
+            <p className={`font-bold text-sm ${tema.textPrimaryClass}`}>
+              Módulo en demo: {moduloDemoActivo}
             </p>
             <p>
-              <strong>Cliente:</strong> {clienteEnVista.nombreEntidad} —{" "}
-              {clienteEnVista.contacto}
+              <strong>Spreadsheet vinculada:</strong> {tenantDemo.spreadsheetId}
             </p>
             <p>
-              <strong>Guía para explicar al cliente:</strong> {clienteEnVista.explicacionVenta}
+              <strong>Enfoque comercial:</strong> {tenantDemo.resumenDemo}
             </p>
           </div>
         </div>
 
         <CreadorOrdenPdfProfesional
-          centroInicial={clienteEnVista.nombreEntidad}
-          medicoInicial={clienteEnVista.contacto}
-          pacienteInicial=""
-          representanteInicial=""
-          diagnosticoInicial=""
+          centroInicial={tenantDemo.nombreEntidad}
+          medicoInicial={tenantDemo.responsable}
           defaultTipo="Récipe Médico"
+          tema={tema}
         />
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
-      <div className="bg-white border border-slate-200 rounded-lg p-5 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+    <div className="space-y-5">
+      {/* Barra superior exclusiva de controles del Propietario SaaS */}
+      <div className={`border rounded-xl p-4 shadow-xs ${tema.cardClass}`}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-base font-bold text-[#33475b]">
-              Módulos de Venta (Precios Editables)
-            </h3>
-            <p className="text-xs text-slate-500">
-              {CREADOR_CRM} · Edita los precios en USD cuando quieras ofrecer el sistema.
+            <p className={`text-xs font-bold uppercase tracking-wider ${tema.textMutedClass}`}>
+              {marcaProveedor}
             </p>
+            <h3 className={`text-base font-bold ${tema.textPrimaryClass}`}>
+              Control del Propietario del CRM
+            </h3>
           </div>
-          <span className="text-xs text-slate-500">
-            BCV ({FECHA_BCV}): Bs. {TASA_BCV.toFixed(2)}
-          </span>
-        </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {modulos.map((mod) => {
-            const totalBs = mod.precioUsd * TASA_BCV;
-            return (
-              <div
-                key={mod.id}
-                className="border border-slate-200 rounded-lg p-4 bg-slate-50/50 space-y-2.5"
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                { id: "tenants", label: "1. Clientes y Suscripciones" },
+                { id: "facturacion", label: "2. Facturación y Métricas SaaS" },
+                { id: "seguridad", label: "3. Seguridad, Accesos y Soporte" },
+                { id: "configuracion", label: "4. Configuración Global y Apariencia" },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setSeccionOwner(tab.id)}
+                style={
+                  seccionOwner === tab.id ? { backgroundColor: tema.accentHex } : undefined
+                }
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                  seccionOwner === tab.id
+                    ? "text-white"
+                    : tema.isDark
+                    ? "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                }`}
               >
-                <h4 className="font-bold text-sm text-[#33475b]">{mod.nombre}</h4>
-                <p className="text-xs text-slate-600">{mod.descripcion}</p>
-
-                <div className="flex items-center gap-2">
-                  <label className="text-xs font-semibold text-slate-700">
-                    Precio USD/mes:
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={mod.precioUsd}
-                    onChange={(e) => cambiarPrecio(mod.id, e.target.value)}
-                    className="w-24 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-900"
-                  />
-                </div>
-
-                <p className="text-xs font-semibold text-slate-600">
-                  Equivalente: Bs.{" "}
-                  {totalBs.toLocaleString("es-VE", {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                  })}
-                </p>
-
-                <ul className="list-disc pl-4 text-xs text-slate-700 space-y-1">
-                  {mod.modulosIncluidos.map((inc) => (
-                    <li key={inc}>{inc}</li>
-                  ))}
-                </ul>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      <form
-        onSubmit={handleCrearCliente}
-        className="bg-white border border-slate-200 rounded-lg p-5 shadow-sm space-y-3"
-      >
-        <h3 className="text-base font-bold text-[#33475b]">
-          Crear Cliente (Clínica / Consultorio / Pediatra)
-        </h3>
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-3 text-xs">
-          <select
-            value={tipoCliente}
-            onChange={(e) =>
-              setTipoCliente(e.target.value as "Consultorio" | "Pediatra" | "Clínica")
-            }
-            className="rounded-md border border-slate-300 px-3 py-2 bg-white"
-          >
-            <option value="Consultorio">Consultorio</option>
-            <option value="Pediatra">Pediatra</option>
-            <option value="Clínica">Clínica</option>
-          </select>
-
-          <input
-            type="text"
-            placeholder="Nombre de la clínica o consultorio"
-            value={nombreEntidad}
-            onChange={(e) => setNombreEntidad(e.target.value)}
-            className="rounded-md border border-slate-300 px-3 py-2"
-            required
-          />
-
-          <input
-            type="text"
-            placeholder="Médico o contacto"
-            value={contacto}
-            onChange={(e) => setContacto(e.target.value)}
-            className="rounded-md border border-slate-300 px-3 py-2"
-          />
-
-          <select
-            value={moduloId}
-            onChange={(e) =>
-              setModuloId(e.target.value as "esencial" | "clinico" | "policlinica")
-            }
-            className="rounded-md border border-slate-300 px-3 py-2 bg-white"
-          >
-            {modulos.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.nombre} (${m.precioUsd}/mes)
-              </option>
+                {tab.label}
+              </button>
             ))}
-          </select>
-
-          <input
-            type="text"
-            placeholder="Qué destacar al ofrecerle el CRM"
-            value={explicacionVenta}
-            onChange={(e) => setExplicacionVenta(e.target.value)}
-            className="rounded-md border border-slate-300 px-3 py-2"
-          />
+          </div>
         </div>
 
-        <div className="flex justify-end">
-          <button
-            type="submit"
-            className="rounded-md bg-[#2d3e50] px-4 py-2 text-xs font-bold text-white hover:opacity-95"
-          >
-            Crear Cliente
-          </button>
-        </div>
-      </form>
+        {mensajeSoporte && (
+          <div className="mt-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 px-3 py-2 text-xs font-medium">
+            {mensajeSoporte}
+          </div>
+        )}
+      </div>
 
-      <div className="bg-white border border-slate-200 rounded-lg p-5 shadow-sm space-y-3">
-        <h3 className="text-base font-bold text-[#33475b]">
-          Clientes Creados ({clientes.length})
-        </h3>
-        <div className="space-y-2.5">
-          {clientes.map((cli) => {
-            const mod = modulos.find((m) => m.id === cli.moduloId) || modulos[0];
-            return (
-              <div
-                key={cli.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-xs"
-              >
-                <div>
-                  <p className="font-bold text-sm text-[#33475b]">
-                    {cli.nombreEntidad} · {cli.tipoCliente} ({cli.contacto})
+      {/* 1. GESTIÓN DE CLIENTES Y SUSCRIPCIONES (TENANTS) + PRECIOS EDITABLES */}
+      {seccionOwner === "tenants" && (
+        <div className="space-y-5">
+          {/* Precios editables por plan */}
+          <div className={`border rounded-xl p-5 shadow-xs ${tema.cardClass}`}>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <div>
+                <h4 className={`text-sm font-bold ${tema.textPrimaryClass}`}>
+                  Planes, Límites y Precios Editables
+                </h4>
+                <p className={`text-xs ${tema.textMutedClass}`}>
+                  Edita el precio en USD de cada plan y asigna límites de usuarios y módulos.
+                </p>
+              </div>
+              <span className={`text-xs font-medium ${tema.textMutedClass}`}>
+                BCV ({fechaBcv}): Bs. {tasaBcv.toFixed(2)}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {planes.map((plan) => (
+                <div
+                  key={plan.id}
+                  className={`border rounded-xl p-4 space-y-2.5 ${tema.subtleBoxClass}`}
+                >
+                  <div className="flex items-center justify-between">
+                    <h5 className={`font-bold text-sm ${tema.textPrimaryClass}`}>
+                      Plan {plan.nombre}
+                    </h5>
+                    <span className={`text-xs ${tema.textMutedClass}`}>
+                      Hasta {plan.limiteUsuarios} usuarios
+                    </span>
+                  </div>
+                  <p className={`text-xs ${tema.textMutedClass}`}>{plan.descripcion}</p>
+
+                  <div className="flex items-center gap-2 pt-1">
+                    <label className="text-xs font-semibold">USD/mes:</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={plan.precioUsd}
+                      onChange={(e) => actualizarPrecioPlan(plan.id, e.target.value)}
+                      className={`w-24 rounded-md border px-2.5 py-1 text-xs font-bold ${
+                        tema.isDark
+                          ? "border-slate-600 bg-slate-900 text-white"
+                          : "border-slate-300 bg-white text-slate-900"
+                      }`}
+                    />
+                    <span className={`text-xs font-semibold ${tema.textMutedClass}`}>
+                      · Bs.{" "}
+                      {(plan.precioUsd * tasaBcv).toLocaleString("es-VE", {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2,
+                      })}
+                    </span>
+                  </div>
+
+                  <p className={`text-[11px] pt-1 ${tema.textMutedClass}`}>
+                    <strong>Módulos:</strong> {plan.modulosHabilitados.join(" · ")}
                   </p>
-                  <p className="text-slate-600 mt-0.5">
-                    Módulo: <strong>{mod.nombre}</strong> (${mod.precioUsd}/mes) ·{" "}
-                    {cli.explicacionVenta}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Alta de cliente / tenant */}
+          <form
+            onSubmit={handleAltaTenant}
+            className={`border rounded-xl p-5 shadow-xs space-y-3 ${tema.cardClass}`}
+          >
+            <h4 className={`text-sm font-bold ${tema.textPrimaryClass}`}>
+              Alta de Cuenta / Clínica (Tenant)
+            </h4>
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
+              <select
+                value={tipoEntidad}
+                onChange={(e) =>
+                  setTipoEntidad(
+                    e.target.value as "Consultorio" | "Pediatra" | "Clínica"
+                  )
+                }
+                className={inputClass}
+              >
+                <option value="Consultorio">Consultorio</option>
+                <option value="Pediatra">Pediatra</option>
+                <option value="Clínica">Clínica</option>
+              </select>
+
+              <input
+                type="text"
+                placeholder="Nombre de clínica o consultorio"
+                value={nombreEntidad}
+                onChange={(e) => setNombreEntidad(e.target.value)}
+                className={inputClass}
+                required
+              />
+
+              <input
+                type="text"
+                placeholder="Responsable"
+                value={responsable}
+                onChange={(e) => setResponsable(e.target.value)}
+                className={inputClass}
+              />
+
+              <input
+                type="email"
+                placeholder="Correo de acceso"
+                value={correoAcceso}
+                onChange={(e) => setCorreoAcceso(e.target.value)}
+                className={inputClass}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
+              <input
+                type="text"
+                placeholder="Spreadsheet ID vinculado"
+                value={spreadsheetId}
+                onChange={(e) => setSpreadsheetId(e.target.value)}
+                className={inputClass}
+              />
+
+              <select
+                value={planId}
+                onChange={(e) =>
+                  setPlanId(
+                    e.target.value as "basico" | "pro" | "multiconsultorio"
+                  )
+                }
+                className={inputClass}
+              >
+                {planes.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    Plan {p.nombre} (${p.precioUsd}/mes)
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={estadoCuenta}
+                onChange={(e) =>
+                  setEstadoCuenta(
+                    e.target.value as "Activo" | "Prueba" | "Suspendido"
+                  )
+                }
+                className={inputClass}
+              >
+                <option value="Activo">Activo</option>
+                <option value="Prueba">Período de prueba</option>
+                <option value="Suspendido">Suspendido (falta de pago)</option>
+              </select>
+
+              <input
+                type="text"
+                placeholder="Nota para demostración al cliente"
+                value={resumenDemo}
+                onChange={(e) => setResumenDemo(e.target.value)}
+                className={inputClass}
+              />
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                style={{ backgroundColor: tema.accentHex }}
+                className="rounded-lg px-4 py-2 text-xs font-bold text-white hover:opacity-95 transition"
+              >
+                Registrar Cliente
+              </button>
+            </div>
+          </form>
+
+          {/* Directorio y control de estado de tenants */}
+          <div className={`border rounded-xl p-5 shadow-xs space-y-3 ${tema.cardClass}`}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h4 className={`text-sm font-bold ${tema.textPrimaryClass}`}>
+                Directorio de Cuentas / Clínicas ({tenantsFiltrados.length})
+              </h4>
+              <input
+                type="text"
+                placeholder="Buscar por clínica, responsable, correo o Spreadsheet ID..."
+                value={busqueda}
+                onChange={(e) => setBusqueda(e.target.value)}
+                className={`w-full md:w-80 rounded-md border px-3 py-1.5 text-xs ${
+                  tema.isDark
+                    ? "border-slate-700 bg-slate-800 text-white"
+                    : "border-slate-300 bg-white text-slate-900"
+                }`}
+              />
+            </div>
+
+            <div className="space-y-3">
+              {tenantsFiltrados.map((t) => {
+                const planActual =
+                  planes.find((p) => p.id === t.planId) || planes[0];
+                return (
+                  <div
+                    key={t.id}
+                    className={`border rounded-xl p-4 text-xs flex flex-wrap items-center justify-between gap-4 ${tema.subtleBoxClass}`}
+                  >
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={`font-bold text-sm ${tema.textPrimaryClass}`}>
+                          {t.nombreEntidad}
+                        </span>
+                        <span className="rounded-full px-2 py-0.5 text-[11px] font-semibold bg-slate-200/80 text-slate-800">
+                          {t.tipoEntidad} · {t.estadoCuenta}
+                        </span>
+                        <span className={`text-[11px] ${tema.textMutedClass}`}>
+                          Vence: {t.vencimiento}
+                        </span>
+                      </div>
+                      <p className={tema.textMutedClass}>
+                        Responsable: <strong>{t.responsable}</strong> · Correo:{" "}
+                        {t.correoAcceso} · Límite: {planActual.limiteUsuarios} usuarios
+                      </p>
+                      <p className={`font-mono text-[11px] ${tema.textMutedClass}`}>
+                        Spreadsheet ID: {t.spreadsheetId}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        value={t.planId}
+                        onChange={(e) =>
+                          cambiarPlanTenant(
+                            t.id,
+                            e.target.value as "basico" | "pro" | "multiconsultorio"
+                          )
+                        }
+                        className={`rounded-md border px-2.5 py-1.5 text-xs font-medium ${
+                          tema.isDark
+                            ? "border-slate-700 bg-slate-900 text-white"
+                            : "border-slate-300 bg-white text-slate-900"
+                        }`}
+                      >
+                        {planes.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.nombre} (${p.precioUsd})
+                          </option>
+                        ))}
+                      </select>
+
+                      <select
+                        value={t.estadoCuenta}
+                        onChange={(e) =>
+                          cambiarEstadoTenant(
+                            t.id,
+                            e.target.value as "Activo" | "Prueba" | "Suspendido"
+                          )
+                        }
+                        className={`rounded-md border px-2.5 py-1.5 text-xs font-medium ${
+                          tema.isDark
+                            ? "border-slate-700 bg-slate-900 text-white"
+                            : "border-slate-300 bg-white text-slate-900"
+                        }`}
+                      >
+                        <option value="Activo">Activo</option>
+                        <option value="Prueba">Prueba</option>
+                        <option value="Suspendido">Suspendido</option>
+                      </select>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTenantDemo(t);
+                          setModuloDemoActivo("Vista General");
+                        }}
+                        style={{ backgroundColor: tema.accentHex }}
+                        className="rounded-lg px-3 py-1.5 text-xs font-bold text-white hover:opacity-95 transition"
+                      >
+                        Entrar al módulo del cliente
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 2. FACTURACIÓN Y MÉTRICAS SAAS */}
+      {seccionOwner === "facturacion" && (
+        <div className="space-y-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className={`border rounded-xl p-4 shadow-xs ${tema.cardClass}`}>
+              <p className={`text-xs font-semibold ${tema.textMutedClass}`}>MRR Estimado</p>
+              <p className={`text-2xl font-extrabold mt-1 ${tema.textPrimaryClass}`}>
+                ${mrrUsd.toFixed(2)}
+              </p>
+              <p className={`text-xs mt-1 ${tema.textMutedClass}`}>
+                Bs.{" "}
+                {(mrrUsd * tasaBcv).toLocaleString("es-VE", {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+                })}
+              </p>
+            </div>
+
+            <div className={`border rounded-xl p-4 shadow-xs ${tema.cardClass}`}>
+              <p className={`text-xs font-semibold ${tema.textMutedClass}`}>
+                Activos vs. Suspendidos
+              </p>
+              <p className={`text-2xl font-extrabold mt-1 ${tema.textPrimaryClass}`}>
+                {activosCount} / {suspendidosCount}
+              </p>
+              <p className={`text-xs mt-1 ${tema.textMutedClass}`}>
+                Total cuentas: {tenants.length}
+              </p>
+            </div>
+
+            <div className={`border rounded-xl p-4 shadow-xs ${tema.cardClass}`}>
+              <p className={`text-xs font-semibold ${tema.textMutedClass}`}>
+                Tasa de Renovación
+              </p>
+              <p className={`text-2xl font-extrabold mt-1 ${tema.textPrimaryClass}`}>
+                {tasaRenovacion}%
+              </p>
+              <p className={`text-xs mt-1 ${tema.textMutedClass}`}>Retención de clientes</p>
+            </div>
+
+            <div className={`border rounded-xl p-4 shadow-xs ${tema.cardClass}`}>
+              <p className={`text-xs font-semibold ${tema.textMutedClass}`}>
+                Pagos Pendientes del Mes
+              </p>
+              <p className={`text-2xl font-extrabold mt-1 ${tema.textPrimaryClass}`}>
+                ${pagosPendientesUsd.toFixed(2)}
+              </p>
+              <p className={`text-xs mt-1 ${tema.textMutedClass}`}>Por cobrar / renovar</p>
+            </div>
+          </div>
+
+          <div className={`border rounded-xl p-5 shadow-xs space-y-3 ${tema.cardClass}`}>
+            <h4 className={`text-sm font-bold ${tema.textPrimaryClass}`}>
+              Historial de Pagos y Renovaciones
+            </h4>
+            <div className="space-y-2.5">
+              {tenants.map((t) => {
+                const p = planes.find((pl) => pl.id === t.planId) || planes[0];
+                return (
+                  <div
+                    key={t.id}
+                    className={`border rounded-lg p-3.5 text-xs flex flex-wrap items-center justify-between gap-3 ${tema.subtleBoxClass}`}
+                  >
+                    <div>
+                      <p className={`font-bold ${tema.textPrimaryClass}`}>
+                        {t.nombreEntidad} · Plan {p.nombre} (${p.precioUsd}/mes)
+                      </p>
+                      <p className={tema.textMutedClass}>
+                        Estado: {t.estadoCuenta} · Próximo vencimiento: {t.vencimiento}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => extenderVencimiento30Dias(t.id)}
+                      style={{ backgroundColor: tema.accentHex }}
+                      className="rounded-lg px-3 py-1.5 text-xs font-bold text-white hover:opacity-95"
+                    >
+                      Extender +30 días
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 3. SEGURIDAD, ACCESOS Y SOPORTE */}
+      {seccionOwner === "seguridad" && (
+        <div className={`border rounded-xl p-5 shadow-xs space-y-3 ${tema.cardClass}`}>
+          <h4 className={`text-sm font-bold ${tema.textPrimaryClass}`}>
+            Seguridad, Permisos de Sub-usuarios y Estado Técnico (Health Check)
+          </h4>
+          <p className={`text-xs ${tema.textMutedClass}`}>
+            Supervisa accesos, permisos para crear sub-usuarios y estado de conexión sin abrir datos clínicos privados.
+          </p>
+
+          <div className="space-y-2.5 pt-1">
+            {tenants.map((t) => (
+              <div
+                key={t.id}
+                className={`border rounded-lg p-4 text-xs flex flex-wrap items-center justify-between gap-3 ${tema.subtleBoxClass}`}
+              >
+                <div className="space-y-1">
+                  <p className={`font-bold ${tema.textPrimaryClass}`}>
+                    {t.nombreEntidad} ({t.correoAcceso})
+                  </p>
+                  <p className={tema.textMutedClass}>
+                    Último acceso: {t.ultimoAcceso} · Conexión hojas:{" "}
+                    <strong>{t.saludConexion}</strong> · Log: {t.ultimoError}
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setClienteEnVista(cli);
-                    setModuloActualCliente("Vista General");
-                  }}
-                  className="rounded-md bg-[#ff7a59] px-3.5 py-2 text-xs font-bold text-white hover:opacity-95"
-                >
-                  Entrar al módulo del cliente
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => toggleSubUsuarios(t.id)}
+                    className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${
+                      tema.isDark
+                        ? "border-slate-700 bg-slate-900 text-slate-200"
+                        : "border-slate-300 bg-white text-slate-800"
+                    }`}
+                  >
+                    Sub-usuarios: {t.permiteSubUsuarios ? "Habilitados" : "Bloqueados"}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setMensajeSoporte(
+                        `Enlace de recuperación / restablecimiento enviado a ${t.correoAcceso}.`
+                      )
+                    }
+                    style={{ backgroundColor: tema.accentHex }}
+                    className="rounded-lg px-3 py-1.5 text-xs font-bold text-white hover:opacity-95"
+                  >
+                    Restablecer acceso
+                  </button>
+                </div>
               </div>
-            );
-          })}
+            ))}
+          </div>
         </div>
-      </div>
+      )}
+
+      {/* 4. CONFIGURACIÓN GLOBAL Y APARIENCIA */}
+      {seccionOwner === "configuracion" && (
+        <div className={`border rounded-xl p-5 shadow-xs space-y-4 ${tema.cardClass}`}>
+          <h4 className={`text-sm font-bold ${tema.textPrimaryClass}`}>
+            Configuración Global, Plantilla Base y Apariencia
+          </h4>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+            <div>
+              <label className="block font-semibold mb-1">
+                Spreadsheet ID de Plantilla Maestra
+              </label>
+              <input
+                type="text"
+                value={plantillaMaestraId}
+                onChange={(e) => setPlantillaMaestraId(e.target.value)}
+                className={inputClass}
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold mb-1">
+                Tasa BCV Referencial (Bs.)
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                value={tasaBcv}
+                onChange={(e) => setTasaBcv(parseFloat(e.target.value) || 0)}
+                className={inputClass}
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold mb-1">Fecha Tasa BCV</label>
+              <input
+                type="text"
+                value={fechaBcv}
+                onChange={(e) => setFechaBcv(e.target.value)}
+                className={inputClass}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+            <div>
+              <label className="block font-semibold mb-1">
+                Nombre / Marca del Proveedor del CRM
+              </label>
+              <input
+                type="text"
+                value={marcaProveedor}
+                onChange={(e) => setMarcaProveedor(e.target.value)}
+                className={inputClass}
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold mb-1">
+                Aviso Global / Mantenimiento
+              </label>
+              <input
+                type="text"
+                value={avisoMantenimiento}
+                onChange={(e) => setAvisoMantenimiento(e.target.value)}
+                className={inputClass}
+              />
+            </div>
+          </div>
+
+          {onSelectTema && (
+            <div className="pt-2">
+              <p className="text-xs font-semibold mb-2">Tema visual de la plataforma:</p>
+              <div className="flex flex-wrap gap-2">
+                {Object.values(TEMAS_DISPONIBLES).map((itemTema) => (
+                  <button
+                    key={itemTema.id}
+                    type="button"
+                    onClick={() => onSelectTema(itemTema.id)}
+                    style={{ backgroundColor: itemTema.accentHex }}
+                    className={`rounded-lg px-3.5 py-1.5 text-xs font-bold text-white transition ${
+                      tema.id === itemTema.id ? "ring-2 ring-offset-2 ring-slate-400" : "opacity-85 hover:opacity-100"
+                    }`}
+                  >
+                    {itemTema.nombre}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
