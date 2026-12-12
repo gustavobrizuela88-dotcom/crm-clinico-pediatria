@@ -1,7 +1,472 @@
 "use client";
 
 import React, { useState } from "react";
-import { CreadorOrdenPdfProfesional } from "./ClinicEnhancements";
+
+export type TipoOrdenClinica =
+  | "Récipe Médico"
+  | "Informe Médico"
+  | "Orden de Laboratorio"
+  | "Orden de Rx / Imagenología"
+  | "Justificativo Médico";
+
+export interface DatosOrdenPdf {
+  tipoOrden: TipoOrdenClinica;
+  centroClinico: string;
+  medicoTratante: string;
+  mppsOrColegio: string;
+  paciente: string;
+  edadOPeso: string;
+  representante: string;
+  cedulaRepresentante: string;
+  fecha: string;
+  diagnostico: string;
+  detallePrincipal: string;
+  posologiaOIndicaciones: string;
+  observacionesAdicionales: string;
+}
+
+export function generarPdfOrdenProfesional(datos: DatosOrdenPdf) {
+  const win = window.open("", "_blank", "width=850,height=720");
+  if (!win) {
+    window.print();
+    return;
+  }
+
+  const etiquetaCuerpo =
+    datos.tipoOrden === "Récipe Médico"
+      ? "MEDICAMENTOS / INDICACIONES TERAPÉUTICAS"
+      : datos.tipoOrden === "Informe Médico"
+      ? "RESUMEN CLÍNICO E INFORME MÉDICO"
+      : datos.tipoOrden === "Orden de Laboratorio"
+      ? "EXÁMENES DE LABORATORIO SOLICITADOS"
+      : datos.tipoOrden === "Orden de Rx / Imagenología"
+      ? "ESTUDIOS DE IMAGENOLOGÍA / RX SOLICITADOS"
+      : "JUSTIFICATIVO MÉDICO Y REPOSO / CONDICIÓN";
+
+  const etiquetaDetalle =
+    datos.tipoOrden === "Récipe Médico"
+      ? "POSOLOGÍA, DOSIS, FRECUENCIA Y DURACIÓN"
+      : "INDICACIONES, CONTROLES Y RECOMENDACIONES";
+
+  win.document.write(`
+    <!DOCTYPE html>
+    <html lang="es">
+      <head>
+        <meta charset="UTF-8" />
+        <title>${datos.tipoOrden} - ${datos.paciente}</title>
+        <style>
+          * { box-sizing: border-box; }
+          body {
+            font-family: "Segoe UI", Arial, sans-serif;
+            margin: 0;
+            padding: 28px;
+            color: #0f172a;
+            background: #ffffff;
+          }
+          .sheet {
+            max-width: 780px;
+            margin: 0 auto;
+            border: 1.5px solid #cbd5e1;
+            border-radius: 10px;
+            padding: 24px 28px;
+          }
+          .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            border-bottom: 2px solid #2d3e50;
+            padding-bottom: 14px;
+            margin-bottom: 16px;
+            gap: 16px;
+          }
+          .clinic-title {
+            font-size: 19px;
+            font-weight: 800;
+            color: #2d3e50;
+            margin: 0 0 4px 0;
+          }
+          .doc-badge {
+            background: #ff7a59;
+            color: #ffffff;
+            font-weight: 700;
+            font-size: 13px;
+            padding: 6px 12px;
+            border-radius: 6px;
+            text-transform: uppercase;
+            white-space: nowrap;
+          }
+          .meta-small {
+            font-size: 12px;
+            color: #475569;
+            line-height: 1.45;
+          }
+          .patient-box {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px 18px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 12px 14px;
+            font-size: 12.5px;
+            margin-bottom: 16px;
+          }
+          .dx-box {
+            border-left: 4px solid #2d3e50;
+            background: #f1f5f9;
+            padding: 10px 14px;
+            font-size: 13px;
+            margin-bottom: 16px;
+          }
+          .section {
+            margin-bottom: 16px;
+          }
+          .section-title {
+            font-size: 11.5px;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            color: #2d3e50;
+            margin-bottom: 6px;
+            text-transform: uppercase;
+          }
+          .section-content {
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            padding: 12px 14px;
+            min-height: 95px;
+            font-size: 13px;
+            line-height: 1.55;
+            white-space: pre-wrap;
+          }
+          .footer {
+            margin-top: 32px;
+            padding-top: 16px;
+            border-top: 1px dashed #cbd5e1;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            font-size: 12px;
+            color: #334155;
+          }
+          .sign-line {
+            width: 260px;
+            border-top: 1px solid #0f172a;
+            padding-top: 6px;
+            text-align: center;
+          }
+          @media print {
+            body { padding: 0; }
+            .sheet { border: none; padding: 12px; }
+          }
+        </style>
+      </head>
+      <body>
+        <div class="sheet">
+          <div class="header">
+            <div>
+              <h1 class="clinic-title">${datos.centroClinico || "Centro Clínico Pediátrico"}</h1>
+              <div class="meta-small">
+                <strong>Médico:</strong> ${datos.medicoTratante || "Pediatra tratante"}<br/>
+                <strong>Registro / Identificación:</strong> ${datos.mppsOrColegio || "—"}<br/>
+                <strong>Fecha de emisión:</strong> ${datos.fecha || "12/12/2026"}
+              </div>
+            </div>
+            <div class="doc-badge">${datos.tipoOrden}</div>
+          </div>
+
+          <div class="patient-box">
+            <div><strong>Paciente:</strong> ${datos.paciente || "—"}</div>
+            <div><strong>Edad / Peso:</strong> ${datos.edadOPeso || "—"}</div>
+            <div><strong>Representante:</strong> ${datos.representante || "—"}</div>
+            <div><strong>C.I. Representante:</strong> ${datos.cedulaRepresentante || "—"}</div>
+          </div>
+
+          <div class="dx-box">
+            <strong>Diagnóstico / Impresión Diagnóstica:</strong> ${datos.diagnostico || "—"}
+          </div>
+
+          <div class="section">
+            <div class="section-title">${etiquetaCuerpo}</div>
+            <div class="section-content">${datos.detallePrincipal || "—"}</div>
+          </div>
+
+          <div class="section">
+            <div class="section-title">${etiquetaDetalle}</div>
+            <div class="section-content">${datos.posologiaOIndicaciones || "—"}</div>
+          </div>
+
+          ${
+            datos.observacionesAdicionales
+              ? `<div class="section">
+                  <div class="section-title">OBSERVACIONES ADICIONALES</div>
+                  <div class="section-content" style="min-height: 55px;">${datos.observacionesAdicionales}</div>
+                </div>`
+              : ""
+          }
+
+          <div class="footer">
+            <div class="meta-small">
+              Documento generado en CRM Clínico Pediatría &amp; Puericultura.<br/>
+              Use "Guardar como PDF" o "Imprimir" en el diálogo del navegador.
+            </div>
+            <div class="sign-line">
+              ${datos.medicoTratante || "Firma y Sello Médico"}
+            </div>
+          </div>
+        </div>
+        <script>
+          window.onload = function () {
+            window.print();
+          };
+        </script>
+      </body>
+    </html>
+  `);
+  win.document.close();
+}
+
+export function CreadorOrdenPdfProfesional({
+  pacienteInicial = "",
+  representanteInicial = "",
+  diagnosticoInicial = "",
+  defaultTipo = "Récipe Médico",
+}: {
+  pacienteInicial?: string;
+  representanteInicial?: string;
+  diagnosticoInicial?: string;
+  defaultTipo?: TipoOrdenClinica;
+}) {
+  const [tipoOrden, setTipoOrden] = useState<TipoOrdenClinica>(defaultTipo);
+  const [centroClinico, setCentroClinico] = useState("Centro Pediátrico Integral");
+  const [medicoTratante, setMedicoTratante] = useState("Gustavo Brizuela");
+  const [mppsOrColegio, setMppsOrColegio] = useState("");
+  const [paciente, setPaciente] = useState(pacienteInicial);
+  const [edadOPeso, setEdadOPeso] = useState("");
+  const [representante, setRepresentante] = useState(representanteInicial);
+  const [cedulaRepresentante, setCedulaRepresentante] = useState("");
+  const [fecha, setFecha] = useState("12/12/2026");
+  const [diagnostico, setDiagnostico] = useState(diagnosticoInicial);
+  const [detallePrincipal, setDetallePrincipal] = useState("");
+  const [posologiaOIndicaciones, setPosologiaOIndicaciones] = useState("");
+  const [observacionesAdicionales, setObservacionesAdicionales] = useState("");
+
+  const handleGenerar = (e: React.FormEvent) => {
+    e.preventDefault();
+    generarPdfOrdenProfesional({
+      tipoOrden,
+      centroClinico,
+      medicoTratante,
+      mppsOrColegio,
+      paciente,
+      edadOPeso,
+      representante,
+      cedulaRepresentante,
+      fecha,
+      diagnostico,
+      detallePrincipal,
+      posologiaOIndicaciones,
+      observacionesAdicionales,
+    });
+  };
+
+  return (
+    <form
+      onSubmit={handleGenerar}
+      className="mt-4 bg-white border border-slate-200 rounded-lg p-5 shadow-sm space-y-4"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+        <div>
+          <h3 className="text-base font-bold text-[#33475b]">
+            Generador de Órdenes y Documentos Médicos en PDF
+          </h3>
+          <p className="text-xs text-slate-500">
+            Completa los campos de forma explícita y genera un PDF profesional listo para imprimir o guardar.
+          </p>
+        </div>
+
+        <select
+          value={tipoOrden}
+          onChange={(e) => setTipoOrden(e.target.value as TipoOrdenClinica)}
+          className="rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800"
+        >
+          <option value="Récipe Médico">Récipe Médico</option>
+          <option value="Informe Médico">Informe Médico</option>
+          <option value="Orden de Laboratorio">Orden de Laboratorio</option>
+          <option value="Orden de Rx / Imagenología">Orden de Rx / Imagenología</option>
+          <option value="Justificativo Médico">Justificativo Médico</option>
+        </select>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+        <div>
+          <label className="block font-semibold text-slate-700 mb-1">
+            Centro / Consultorio
+          </label>
+          <input
+            type="text"
+            value={centroClinico}
+            onChange={(e) => setCentroClinico(e.target.value)}
+            className="w-full rounded-md border border-slate-300 px-3 py-2"
+            required
+          />
+        </div>
+        <div>
+          <label className="block font-semibold text-slate-700 mb-1">
+            Médico / Responsable
+          </label>
+          <input
+            type="text"
+            value={medicoTratante}
+            onChange={(e) => setMedicoTratante(e.target.value)}
+            className="w-full rounded-md border border-slate-300 px-3 py-2"
+            required
+          />
+        </div>
+        <div>
+          <label className="block font-semibold text-slate-700 mb-1">
+            MPPS / Colegio / Identificación
+          </label>
+          <input
+            type="text"
+            value={mppsOrColegio}
+            onChange={(e) => setMppsOrColegio(e.target.value)}
+            className="w-full rounded-md border border-slate-300 px-3 py-2"
+          />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
+        <div>
+          <label className="block font-semibold text-slate-700 mb-1">
+            Nombre del paciente
+          </label>
+          <input
+            type="text"
+            placeholder="Ej. Sofía Valentina Rojas"
+            value={paciente}
+            onChange={(e) => setPaciente(e.target.value)}
+            className="w-full rounded-md border border-slate-300 px-3 py-2"
+            required
+          />
+        </div>
+        <div>
+          <label className="block font-semibold text-slate-700 mb-1">
+            Edad / Peso
+          </label>
+          <input
+            type="text"
+            placeholder="Ej. 3 años · 14.5 kg"
+            value={edadOPeso}
+            onChange={(e) => setEdadOPeso(e.target.value)}
+            className="w-full rounded-md border border-slate-300 px-3 py-2"
+          />
+        </div>
+        <div>
+          <label className="block font-semibold text-slate-700 mb-1">
+            Representante
+          </label>
+          <input
+            type="text"
+            placeholder="Madre / Padre / Tutor"
+            value={representante}
+            onChange={(e) => setRepresentante(e.target.value)}
+            className="w-full rounded-md border border-slate-300 px-3 py-2"
+          />
+        </div>
+        <div>
+          <label className="block font-semibold text-slate-700 mb-1">
+            Fecha
+          </label>
+          <input
+            type="text"
+            value={fecha}
+            onChange={(e) => setFecha(e.target.value)}
+            className="w-full rounded-md border border-slate-300 px-3 py-2"
+          />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+        <div>
+          <label className="block font-semibold text-slate-700 mb-1">
+            Diagnóstico / Motivo clínico
+          </label>
+          <input
+            type="text"
+            placeholder="Ej. J06.9 Rinofaringitis aguda / Control pediátrico"
+            value={diagnostico}
+            onChange={(e) => setDiagnostico(e.target.value)}
+            className="w-full rounded-md border border-slate-300 px-3 py-2"
+            required
+          />
+        </div>
+        <div>
+          <label className="block font-semibold text-slate-700 mb-1">
+            C.I. del representante
+          </label>
+          <input
+            type="text"
+            placeholder="Ej. V-19.876.543"
+            value={cedulaRepresentante}
+            onChange={(e) => setCedulaRepresentante(e.target.value)}
+            className="w-full rounded-md border border-slate-300 px-3 py-2"
+          />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+        <div>
+          <label className="block font-semibold text-slate-700 mb-1">
+            Contenido principal ({tipoOrden}: fármacos, informe, lab, Rx o justificativo)
+          </label>
+          <textarea
+            rows={4}
+            placeholder="Escribe aquí de forma explícita los medicamentos, exámenes solicitados, hallazgos del informe o justificativo..."
+            value={detallePrincipal}
+            onChange={(e) => setDetallePrincipal(e.target.value)}
+            className="w-full rounded-md border border-slate-300 px-3 py-2"
+            required
+          />
+        </div>
+        <div>
+          <label className="block font-semibold text-slate-700 mb-1">
+            Posología / Dosis / Indicaciones y control
+          </label>
+          <textarea
+            rows={4}
+            placeholder="Especifica dosis por kg o presentación, frecuencia, duración en días y signos de alarma o próxima cita..."
+            value={posologiaOIndicaciones}
+            onChange={(e) => setPosologiaOIndicaciones(e.target.value)}
+            className="w-full rounded-md border border-slate-300 px-3 py-2"
+            required
+          />
+        </div>
+      </div>
+
+      <div className="text-xs">
+        <label className="block font-semibold text-slate-700 mb-1">
+          Observaciones adicionales (opcional)
+        </label>
+        <input
+          type="text"
+          placeholder="Ej. Ayuno de 8 horas para laboratorio, llevar placa previa, reposo escolar..."
+          value={observacionesAdicionales}
+          onChange={(e) => setObservacionesAdicionales(e.target.value)}
+          className="w-full rounded-md border border-slate-300 px-3 py-2"
+        />
+      </div>
+
+      <div className="flex justify-end">
+        <button
+          type="submit"
+          className="rounded-md bg-[#ff7a59] px-4 py-2 text-xs font-bold text-white hover:opacity-95 transition"
+        >
+          Generar PDF Profesional ({tipoOrden})
+        </button>
+      </div>
+    </form>
+  );
+}
 
 export interface ModuloVenta {
   id: "esencial" | "clinico" | "policlinica";
@@ -74,7 +539,7 @@ const MODULOS_INICIALES: ModuloVenta[] = [
 const CLIENTES_INICIALES: ClienteComprador[] = [
   {
     id: "CLI-1",
-    contacto: "Dr. / Dra. Cliente Demo",
+    contacto: "Cliente Demo",
     tipoCliente: "Consultorio",
     nombreEntidad: "Consultorio Pediátrico Modelo",
     moduloId: "clinico",
