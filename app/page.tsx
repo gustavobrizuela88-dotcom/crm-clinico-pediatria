@@ -103,6 +103,13 @@ interface ConsultationOption {
   cie10?: string;
   diagnosis?: string;
   weightKg?: string;
+  heightCm?: string;
+  headCircCm?: string;
+  vitals?: string;
+  anamnesis?: string;
+  physicalExam?: string;
+  plan?: string;
+  nextControl?: string;
   doctor?: string;
 }
 
@@ -148,12 +155,21 @@ interface BillingRecord {
   patientId: string;
   patientName: string;
   representative: string;
+  category: "Consulta" | "Otro Servicio";
   concept: string;
   amountUsd: number;
   method: "Pago Móvil" | "Zelle" | "Efectivo USD" | "Pendiente";
   reference: string;
   status: "Pagado" | "Presupuesto";
   followUpNote: string;
+}
+
+interface ServiceCostItem {
+  id: string;
+  serviceName: string;
+  category: "Consulta" | "Otro Servicio";
+  priceUsd: number;
+  notes: string;
 }
 
 interface InventoryItemRecord {
@@ -182,6 +198,13 @@ const EDITABLE_MODULES = new Set([
   "Presupuestos y Caja",
   "Inventario Vacunas e Insumos",
   "Médicos",
+]);
+
+const DELETABLE_MODULES = new Set([
+  "Pacientes",
+  "Consultas",
+  "Vacunación",
+  "Farmacia y Órdenes",
 ]);
 
 const DEFAULT_MODULE_FIELDS: Record<string, string[]> = {
@@ -282,15 +305,8 @@ const DEFAULT_MODULE_FIELDS: Record<string, string[]> = {
     "Categoría",
     "Lote",
     "Fecha Vencimiento",
-    "Stock Inicial",
-    "Entradas",
-    "Salidas",
     "Stock Actual",
-    "Stock Mínimo",
-    "Estado Stock",
     "Costo Unitario USD",
-    "Precio Venta USD",
-    "Valor Total Stock USD",
   ],
   Médicos: [
     "ID Médico",
@@ -318,7 +334,8 @@ const INITIAL_PATIENTS: PatientSummaryOption[] = [
     weightKg: "7.4",
     heightCm: "66.5",
     headCircCm: "42.5",
-    lastDiagnosis: "Z00.1 - Control de salud de rutina del niño (Puericultura / Niño Sano)",
+    lastDiagnosis:
+      "Z00.1 - Control de salud de rutina del niño (Puericultura / Niño Sano)",
   },
   {
     id: "PAC-002",
@@ -361,6 +378,15 @@ const INITIAL_CONSULTATIONS: ConsultationOption[] = [
     cie10: "Z00.1",
     diagnosis: "Control de salud de rutina del niño (Puericultura / Niño Sano)",
     weightKg: "7.4",
+    heightCm: "66.5",
+    headCircCm: "42.5",
+    vitals: "T° 36.6°C · FC 118 lpm · FR 28 rpm · SatO2 99%",
+    anamnesis:
+      "Lactante de 6 meses acude a control de niño sano y puericultura. Lactancia materna complementada con alimentación sólida iniciada sin incidencias.",
+    physicalExam:
+      "Activa, reactiva, hidratada, mucosas húmedas, cardiopulmonar sin agregados, abdomen blando no doloroso, desarrollo psicomotor acorde a la edad.",
+    plan: "Continuar lactancia materna, mantener esquema de vacunación al día y promover estimulación temprana.",
+    nextControl: "12/01/2027",
     doctor: "Dr. Gustavo Brizuela (Pediatra Puericultor)",
   },
   {
@@ -371,6 +397,15 @@ const INITIAL_CONSULTATIONS: ConsultationOption[] = [
     cie10: "J02.9",
     diagnosis: "Consulta Patológica Urgencia / Faringitis aguda",
     weightKg: "13.8",
+    heightCm: "91.0",
+    headCircCm: "49.0",
+    vitals: "T° 37.8°C · FC 112 lpm · FR 24 rpm · SatO2 98%",
+    anamnesis:
+      "Preescolar de 2 años con odinofagia y febrícula de 24 horas de evolución, tolerando líquidos.",
+    physicalExam:
+      "Orofaringe hiperémica sin exudado purulento, adenopatías cervicales pequeñas móviles, auscultación pulmonar limpia.",
+    plan: "Hidratación oral abundante, antitérmico/analgésico según peso y reevaluación en 48 horas o ante signos de alarma.",
+    nextControl: "14/12/2026",
     doctor: "Dr. Gustavo Brizuela (Pediatra Puericultor)",
   },
   {
@@ -381,6 +416,15 @@ const INITIAL_CONSULTATIONS: ConsultationOption[] = [
     cie10: "Z00.1",
     diagnosis: "Control de Recién Nacido (1 mes)",
     weightKg: "4.3",
+    heightCm: "54.0",
+    headCircCm: "36.5",
+    vitals: "T° 36.7°C · FC 132 lpm · FR 36 rpm · SatO2 99%",
+    anamnesis:
+      "Control de recién nacido a los 30 días de vida. Alimentación con lactancia materna exclusiva a libre demanda.",
+    physicalExam:
+      "Buen tono muscular, reflejos primitivos presentes, cordón umbilical cicatrizado, fontanela anterior normotensa.",
+    plan: "Mantener lactancia materna exclusiva a libre demanda, higiene diaria y control mensual.",
+    nextControl: "12/01/2027",
     doctor: "Dr. Gustavo Brizuela (Pediatra Puericultor)",
   },
 ];
@@ -444,6 +488,37 @@ const VACCINE_CATALOG: VaccineCatalogItem[] = [
   },
 ];
 
+const INITIAL_SERVICE_COSTS: ServiceCostItem[] = [
+  {
+    id: "SRV-01",
+    serviceName: "Consulta Control Niño Sano / Puericultura",
+    category: "Consulta",
+    priceUsd: 50,
+    notes: "Evaluación antropométrica, desarrollo psicomotor y plan.",
+  },
+  {
+    id: "SRV-02",
+    serviceName: "Consulta Patológica / Urgencia Pediátrica",
+    category: "Consulta",
+    priceUsd: 60,
+    notes: "Evaluación clínica aguda, signos vitales y conducta.",
+  },
+  {
+    id: "SRV-03",
+    serviceName: "Aplicación de Vacuna / Inmunización",
+    category: "Otro Servicio",
+    priceUsd: 45,
+    notes: "Incluye biológicos según esquema y registro en ficha.",
+  },
+  {
+    id: "SRV-04",
+    serviceName: "Constancia / Informe Médico / Justificativo",
+    category: "Otro Servicio",
+    priceUsd: 20,
+    notes: "Emisión formal con sello y firma médica.",
+  },
+];
+
 const INITIAL_BILLING_RECORDS: BillingRecord[] = [
   {
     id: "COB-001",
@@ -451,6 +526,7 @@ const INITIAL_BILLING_RECORDS: BillingRecord[] = [
     patientId: "PAC-001",
     patientName: "Camila Sofía Mendoza Ramos",
     representative: "María Elena Ramos",
+    category: "Consulta",
     concept: "Consulta Control Niño Sano + Inmunización",
     amountUsd: 50,
     method: "Pago Móvil",
@@ -464,6 +540,7 @@ const INITIAL_BILLING_RECORDS: BillingRecord[] = [
     patientId: "PAC-002",
     patientName: "Santiago Andrés Colmenares Ruiz",
     representative: "Carlos Colmenares",
+    category: "Consulta",
     concept: "Consulta Patológica Urgencia",
     amountUsd: 60,
     method: "Zelle",
@@ -477,6 +554,7 @@ const INITIAL_BILLING_RECORDS: BillingRecord[] = [
     patientId: "PAC-003",
     patientName: "Valentina Victoria Brizuela Gómez",
     representative: "Patricia Gómez",
+    category: "Consulta",
     concept: "Control de Recién Nacido (1 mes)",
     amountUsd: 50,
     method: "Efectivo USD",
@@ -490,6 +568,7 @@ const INITIAL_BILLING_RECORDS: BillingRecord[] = [
     patientId: "PAC-001",
     patientName: "Camila Sofía Mendoza Ramos",
     representative: "María Elena Ramos",
+    category: "Otro Servicio",
     concept: "Presupuesto Vacuna Antineumocócica y Meningocócica",
     amountUsd: 120,
     method: "Pendiente",
@@ -567,7 +646,7 @@ const INITIAL_INVENTORY_ITEMS: InventoryItemRecord[] = [
   },
   {
     id: "INS-006",
-    name: "Jeringas Descartables 1ml (Aguja 25G x 5/8\") Caja x100",
+    name: 'Jeringas Descartables 1ml (Aguja 25G x 5/8") Caja x100',
     category: "Descartables",
     lot: "J-1009",
     expiryDate: "01/04/2028",
@@ -842,7 +921,10 @@ const MODAL_IMAGING_ITEMS = [
 ];
 
 const MODAL_CIE10_OPTIONS = [
-  { code: "Z00.1", label: "Control de salud de rutina del niño (Puericultura / Niño Sano)" },
+  {
+    code: "Z00.1",
+    label: "Control de salud de rutina del niño (Puericultura / Niño Sano)",
+  },
   { code: "J00", label: "Rinofaringitis aguda (resfriado común)" },
   { code: "J02.9", label: "Faringitis aguda, no especificada" },
   { code: "J20.9", label: "Bronquitis aguda, no especificada" },
@@ -861,7 +943,13 @@ function NavVectorIcon({ name }: { name: string }) {
     case "Métricas y Resumen":
     case "Presupuestos y Caja":
       return (
-        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <svg
+          className={cls}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+        >
           <path d="M3 3v18h18" />
           <path d="M7 15l4-4 4 3 5-6" />
         </svg>
@@ -869,7 +957,13 @@ function NavVectorIcon({ name }: { name: string }) {
     case "Clientes SaaS":
     case "Médicos":
       return (
-        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <svg
+          className={cls}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+        >
           <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
           <circle cx="9" cy="7" r="4" />
           <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
@@ -879,7 +973,13 @@ function NavVectorIcon({ name }: { name: string }) {
     case "Módulos por Cliente":
     case "Inventario Vacunas e Insumos":
       return (
-        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <svg
+          className={cls}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+        >
           <rect x="3" y="3" width="7" height="7" rx="1" />
           <rect x="14" y="3" width="7" height="7" rx="1" />
           <rect x="14" y="14" width="7" height="7" rx="1" />
@@ -888,27 +988,51 @@ function NavVectorIcon({ name }: { name: string }) {
       );
     case "Agenda":
       return (
-        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <svg
+          className={cls}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+        >
           <rect x="3" y="4" width="18" height="18" rx="2" />
           <path d="M16 2v4M8 2v4M3 10h18" />
         </svg>
       );
     case "Pacientes":
       return (
-        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <svg
+          className={cls}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+        >
           <circle cx="12" cy="8" r="4" />
           <path d="M4 20c1.5-4 5-6 8-6s6.5 2 8 6" />
         </svg>
       );
     case "Consultas":
       return (
-        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <svg
+          className={cls}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+        >
           <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
         </svg>
       );
     case "Vacunación":
       return (
-        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <svg
+          className={cls}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+        >
           <path d="m18 2 4 4M17 7l3-3M19 9 8.7 19.3c-1 1-2.5 1-3.4 0l-.6-.6c-1-1-1-2.5 0-3.4L15 5" />
           <path d="m9 11 4 4M5 19l-3 3" />
         </svg>
@@ -916,14 +1040,26 @@ function NavVectorIcon({ name }: { name: string }) {
     case "Farmacia y Órdenes":
     case "CIE10":
       return (
-        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <svg
+          className={cls}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+        >
           <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
           <path d="M14 2v6h6M8 13h8M8 17h5" />
         </svg>
       );
     default:
       return (
-        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <svg
+          className={cls}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+        >
           <circle cx="12" cy="12" r="3" />
           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
         </svg>
@@ -1051,6 +1187,73 @@ function computeNextDoseDate(
   return addDaysToDateStr(appDateStr, 60);
 }
 
+function buildContentForDocumentType(
+  targetType: ClinicalDocumentType,
+  patient: PatientSummaryOption | null,
+  consultation: ConsultationOption | null,
+  weight: string,
+  prescriptionLines: string[],
+  freePrescriptionText: string,
+  selectedChecks: string[],
+  extraStudyText: string,
+  indicationsPrepText: string,
+  certificationText: string,
+  aptitudeText: string,
+  observationsText: string
+): string {
+  if (targetType === "Récipe Médico") {
+    if (freePrescriptionText.trim()) return freePrescriptionText.trim();
+    if (prescriptionLines.length > 0) return prescriptionLines.join("\n");
+    if (consultation?.plan) return consultation.plan;
+    return `Indicación médica para ${
+      patient?.name || "paciente"
+    } (${weight || patient?.weightKg || "—"} kg).`;
+  }
+
+  if (
+    targetType === "Orden de Laboratorio" ||
+    targetType === "Estudios / Eco / Rx"
+  ) {
+    const chunks: string[] = [];
+    if (selectedChecks.length > 0) {
+      chunks.push(selectedChecks.map((item) => `• ${item}`).join("\n"));
+    } else if (targetType === "Orden de Laboratorio") {
+      chunks.push("• Hematología Completa + Plaquetas\n• Examen General de Orina");
+    } else {
+      chunks.push("• Evaluación imagenológica pediátrica según criterio clínico");
+    }
+    if (extraStudyText.trim()) {
+      chunks.push(
+        `Estudio adicional: ${formatClinicalSentence(extraStudyText)}`
+      );
+    }
+    if (indicationsPrepText.trim()) {
+      chunks.push(
+        `Indicaciones / Preparación: ${formatClinicalSentence(
+          indicationsPrepText
+        )}`
+      );
+    }
+    return chunks.join("\n\n");
+  }
+
+  return [
+    certificationText.trim()
+      ? formatClinicalSentence(certificationText)
+      : "",
+    aptitudeText.trim()
+      ? `Indicaciones / Conducta: ${formatClinicalSentence(aptitudeText)}`
+      : "",
+    observationsText.trim()
+      ? `Observaciones / Reposo / Signos de alarma: ${formatClinicalSentence(
+          observationsText
+        )}`
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
 interface ClinicalDocumentsModalProps {
   open: boolean;
   onClose: () => void;
@@ -1064,7 +1267,6 @@ interface ClinicalDocumentsModalProps {
     mpps: string;
     addressPhone: string;
   };
-  existingDocuments?: SavedClinicalDocument[];
   onSaveDocument?: (doc: SavedClinicalDocument) => Promise<void> | void;
   initialDocType?: ClinicalDocumentType;
   initialPatientId?: string;
@@ -1087,7 +1289,6 @@ function ClinicalDocumentsModal({
     mpps: "MPPS: 98.412 · CM: 14.205",
     addressPhone: "Valencia, Edo. Carabobo · Tel: (0412) 000-0000",
   },
-  existingDocuments = [],
   onSaveDocument,
   initialDocType = "Récipe Médico",
   initialPatientId,
@@ -1097,11 +1298,12 @@ function ClinicalDocumentsModal({
   initialContentText,
 }: ClinicalDocumentsModalProps) {
   const [docType, setDocType] = useState<ClinicalDocumentType>(initialDocType);
+  const [selectedBatchTypes, setSelectedBatchTypes] = useState<
+    ClinicalDocumentType[]
+  >([initialDocType]);
   const [selectedPatientId, setSelectedPatientId] = useState<string>("");
-  const [selectedConsultationId, setSelectedConsultationId] = useState<string>(
-    "__NO_CONSULTATION__"
-  );
-  const [docMode, setDocMode] = useState<string>("__NEW_DOC__");
+  const [selectedConsultationId, setSelectedConsultationId] =
+    useState<string>("__NO_CONSULTATION__");
   const [doctorName, setDoctorName] = useState<string>("");
 
   const [diagnosisField, setDiagnosisField] = useState<string>("");
@@ -1129,84 +1331,137 @@ function ClinicalDocumentsModal({
   const [saving, setSaving] = useState<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<string>("");
 
-  const applyPatientAutofill = useCallback(
-    (patientId: string) => {
-      const patient = patients.find((p) => p.id === patientId);
-      if (!patient) {
-        setAllergiesText("");
-        setWeightKg(initialWeightKg || "");
-        return;
-      }
+  const fillFieldsFromPatientAndConsultation = useCallback(
+    (
+      patientId: string,
+      consultationIdOverride?: string,
+      activeTypeOverride?: ClinicalDocumentType
+    ) => {
+      const patient = patients.find((p) => p.id === patientId) || null;
+      const cons =
+        (consultationIdOverride &&
+          consultationIdOverride !== "__NO_CONSULTATION__" &&
+          consultations.find((c) => c.id === consultationIdOverride)) ||
+        (patient
+          ? consultations.find(
+              (c) =>
+                (c.patientId && c.patientId === patient.id) ||
+                (c.patientName &&
+                  patient.name &&
+                  c.patientName.toLowerCase() === patient.name.toLowerCase())
+            )
+          : null) ||
+        null;
 
       setAllergiesText(
-        patient.allergies && patient.allergies.trim()
+        patient?.allergies && patient.allergies.trim()
           ? patient.allergies.trim()
           : "Sin alergias registradas"
       );
 
-      const matchedConsultation = consultations.find(
-        (c) =>
-          (c.patientId && c.patientId === patient.id) ||
-          (c.patientName &&
-            patient.name &&
-            c.patientName.toLowerCase() === patient.name.toLowerCase())
-      );
-
-      if (matchedConsultation) {
-        setSelectedConsultationId(matchedConsultation.id);
-        const diagCombined = [
-          matchedConsultation.cie10,
-          matchedConsultation.diagnosis,
-        ]
+      if (cons) {
+        setSelectedConsultationId(cons.id);
+        const diagCombined = [cons.cie10, cons.diagnosis]
           .filter(Boolean)
           .join(" - ");
-        if (diagCombined) {
-          setDiagnosisField(diagCombined);
-        } else if (patient.lastDiagnosis) {
-          setDiagnosisField(patient.lastDiagnosis);
-        }
-        if (matchedConsultation.weightKg) {
-          setWeightKg(matchedConsultation.weightKg);
-        } else if (patient.weightKg) {
-          setWeightKg(patient.weightKg);
-        }
-        if (matchedConsultation.doctor) {
-          setDoctorName(matchedConsultation.doctor);
-        }
-      } else {
-        if (patient.weightKg) {
-          setWeightKg(patient.weightKg);
-        } else if (initialWeightKg) {
-          setWeightKg(initialWeightKg);
-        }
-        if (patient.lastDiagnosis) {
-          setDiagnosisField(patient.lastDiagnosis);
-        } else if (initialDiagnosisText) {
-          setDiagnosisField(initialDiagnosisText);
-        } else {
-          setDiagnosisField(
+        setDiagnosisField(
+          diagCombined ||
+            patient?.lastDiagnosis ||
+            initialDiagnosisText ||
             `${MODAL_CIE10_OPTIONS[0].code} - ${MODAL_CIE10_OPTIONS[0].label}`
-          );
+        );
+        setWeightKg(
+          cons.weightKg || patient?.weightKg || initialWeightKg || ""
+        );
+        if (cons.doctor) setDoctorName(cons.doctor);
+
+        const summaryHallazgos = [
+          cons.anamnesis ? `Motivo / Anamnesis: ${cons.anamnesis}` : "",
+          cons.physicalExam ? `Examen Físico: ${cons.physicalExam}` : "",
+          cons.vitals ? `Signos Vitales: ${cons.vitals}` : "",
+          patient?.heightCm
+            ? `Antropometría: Peso ${cons.weightKg || patient.weightKg || "—"} kg · Talla ${
+                cons.heightCm || patient.heightCm
+              } cm · PC ${cons.headCircCm || patient.headCircCm || "—"} cm`
+            : "",
+        ]
+          .filter(Boolean)
+          .join("\n");
+
+        const conducta =
+          cons.plan ||
+          "Continuar controles pediátricos programados y medidas generales indicadas.";
+
+        const reposoAlarmas = [
+          cons.nextControl ? `Próximo control: ${cons.nextControl}.` : "",
+          "Signos de alarma: fiebre persistente o de difícil control, dificultad respiratoria, letargia, rechazo al alimento o vómitos persistentes; acudir a emergencia pediátrica de inmediato.",
+        ]
+          .filter(Boolean)
+          .join(" ");
+
+        setCertificationText(summaryHallazgos);
+        setAptitudeText(conducta);
+        setObservationsText(reposoAlarmas);
+        if (!freePrescriptionText && cons.plan) {
+          setFreePrescriptionText(cons.plan);
         }
+      } else if (patient) {
+        setSelectedConsultationId("__NO_CONSULTATION__");
+        setDiagnosisField(
+          patient.lastDiagnosis ||
+            initialDiagnosisText ||
+            `${MODAL_CIE10_OPTIONS[0].code} - ${MODAL_CIE10_OPTIONS[0].label}`
+        );
+        setWeightKg(patient.weightKg || initialWeightKg || "");
+
+        const summaryPatient = [
+          `Paciente: ${patient.name} (${patient.id}) · Cédula: ${
+            patient.cedula || "—"
+          } · Edad: ${patient.age || "—"} · Sexo: ${patient.sex || "—"}.`,
+          `Representante: ${patient.representative || "—"} · Teléfono: ${
+            patient.phone || "—"
+          }.`,
+          `Antropometría registrada: Peso ${patient.weightKg || "—"} kg · Talla ${
+            patient.heightCm || "—"
+          } cm · Perímetro Cefálico ${patient.headCircCm || "—"} cm.`,
+        ].join("\n");
+
+        const currentKind = activeTypeOverride || docType;
+        setCertificationText(summaryPatient);
+        setAptitudeText(
+          currentKind === "Constancia Niño Sano"
+            ? "Paciente en control de puericultura y niño sano, apto para actividades escolares y recreativas acorde a su edad."
+            : "Seguir indicaciones médicas generales y mantener controles pediátricos periódicos."
+        );
+        setObservationsText(
+          currentKind === "Justificativo / Reposo"
+            ? "Reposo relativo y cuidados en el hogar según indicación médica. Acudir a consulta si presenta signos de alarma."
+            : "Observar evolución clínica y acudir a consulta ante cualquier signo de alarma o duda del representante."
+        );
       }
     },
-    [patients, consultations, initialWeightKg, initialDiagnosisText]
+    [
+      patients,
+      consultations,
+      initialDiagnosisText,
+      initialWeightKg,
+      freePrescriptionText,
+      docType,
+    ]
   );
 
   useEffect(() => {
     if (!open) return;
 
-    setDocType(initialDocType || "Récipe Médico");
-    setDocMode("__NEW_DOC__");
+    const startType = initialDocType || "Récipe Médico";
+    setDocType(startType);
+    setSelectedBatchTypes([startType]);
     setStatusMessage("");
     setPrescriptionLines([]);
     setFreePrescriptionText(initialContentText || "");
     setSelectedChecks([]);
     setExtraStudyText("");
     setIndicationsPrepText("");
-    setCertificationText(initialContentText || "");
-    setAptitudeText("");
-    setObservationsText("");
 
     const initialDoc =
       defaultDoctor ||
@@ -1215,42 +1470,24 @@ function ClinicalDocumentsModal({
     setDoctorName(initialDoc);
 
     const targetPatientId = initialPatientId || patients[0]?.id || "";
+    setSelectedPatientId(targetPatientId);
     if (targetPatientId) {
-      setSelectedPatientId(targetPatientId);
-      applyPatientAutofill(targetPatientId);
-    } else {
-      setSelectedPatientId("");
-      setAllergiesText("");
-      setWeightKg(initialWeightKg || "");
-      setDiagnosisField(initialDiagnosisText || "");
-    }
-
-    if (initialConsultationId) {
-      setSelectedConsultationId(initialConsultationId);
-      const foundCons = consultations.find(
-        (c) => c.id === initialConsultationId
+      fillFieldsFromPatientAndConsultation(
+        targetPatientId,
+        initialConsultationId,
+        startType
       );
-      if (foundCons) {
-        const diag = [foundCons.cie10, foundCons.diagnosis]
-          .filter(Boolean)
-          .join(" - ");
-        if (diag) setDiagnosisField(diag);
-        if (foundCons.weightKg) setWeightKg(foundCons.weightKg);
-      }
     }
   }, [
     open,
     initialDocType,
     initialPatientId,
     initialConsultationId,
-    initialDiagnosisText,
-    initialWeightKg,
     initialContentText,
     defaultDoctor,
     doctors,
-    consultations,
     patients,
-    applyPatientAutofill,
+    fillFieldsFromPatientAndConsultation,
   ]);
 
   const currentPatient = useMemo(
@@ -1258,27 +1495,13 @@ function ClinicalDocumentsModal({
     [patients, selectedPatientId]
   );
 
-  useEffect(() => {
-    if (docMode === "__NEW_DOC__") return;
-    const existing = existingDocuments.find((d) => d.id === docMode);
-    if (!existing) return;
-
-    setDocType(existing.docType);
-    setSelectedPatientId(existing.patientId);
-    setSelectedConsultationId(
-      existing.consultationId || "__NO_CONSULTATION__"
-    );
-    if (existing.doctorName) setDoctorName(existing.doctorName);
-    const diagText = [existing.cie10Code, existing.diagnosisText]
-      .filter(Boolean)
-      .join(" - ");
-    setDiagnosisField(diagText);
-    setAllergiesText(existing.allergies || "");
-    setWeightKg(existing.weightKg || "");
-    setFreePrescriptionText(existing.contentText || "");
-    setCertificationText(existing.contentText || "");
-    setObservationsText(existing.contentText || "");
-  }, [docMode, existingDocuments]);
+  const currentConsultation = useMemo(
+    () =>
+      selectedConsultationId !== "__NO_CONSULTATION__"
+        ? consultations.find((c) => c.id === selectedConsultationId) || null
+        : null,
+    [consultations, selectedConsultationId]
+  );
 
   const activeDrug = useMemo(
     () =>
@@ -1330,78 +1553,69 @@ function ClinicalDocumentsModal({
     });
   };
 
-  const composedContentText = useMemo(() => {
-    if (docType === "Récipe Médico") {
-      if (freePrescriptionText.trim()) return freePrescriptionText.trim();
-      if (prescriptionLines.length > 0) return prescriptionLines.join("\n");
-      if (calculatedDose) return calculatedDose.line;
-      return "";
-    }
+  const toggleBatchDocType = (typeItem: ClinicalDocumentType) => {
+    setSelectedBatchTypes((prev) => {
+      if (prev.includes(typeItem)) {
+        if (prev.length === 1) return prev;
+        const remaining = prev.filter((t) => t !== typeItem);
+        setDocType(remaining[0]);
+        return remaining;
+      }
+      setDocType(typeItem);
+      return [...prev, typeItem];
+    });
+  };
 
-    if (docType === "Orden de Laboratorio" || docType === "Estudios / Eco / Rx") {
-      const chunks: string[] = [];
-      if (selectedChecks.length > 0) {
-        chunks.push(selectedChecks.map((item) => `• ${item}`).join("\n"));
-      }
-      if (extraStudyText.trim()) {
-        chunks.push(
-          `Estudio adicional: ${formatClinicalSentence(extraStudyText)}`
-        );
-      }
-      if (indicationsPrepText.trim()) {
-        chunks.push(
-          `Indicaciones / Preparación: ${formatClinicalSentence(
-            indicationsPrepText
-          )}`
-        );
-      }
-      return chunks.join("\n\n");
-    }
-
-    return [
-      certificationText.trim()
-        ? formatClinicalSentence(certificationText)
-        : "",
-      aptitudeText.trim()
-        ? `Indicaciones / Conducta: ${formatClinicalSentence(aptitudeText)}`
-        : "",
-      observationsText.trim()
-        ? `Observaciones / Reposo / Signos de alarma: ${formatClinicalSentence(
-            observationsText
-          )}`
-        : "",
+  const composedContentText = useMemo(
+    () =>
+      buildContentForDocumentType(
+        docType,
+        currentPatient,
+        currentConsultation,
+        weightKg,
+        prescriptionLines,
+        freePrescriptionText,
+        selectedChecks,
+        extraStudyText,
+        indicationsPrepText,
+        certificationText,
+        aptitudeText,
+        observationsText
+      ),
+    [
+      docType,
+      currentPatient,
+      currentConsultation,
+      weightKg,
+      prescriptionLines,
+      freePrescriptionText,
+      selectedChecks,
+      extraStudyText,
+      indicationsPrepText,
+      certificationText,
+      aptitudeText,
+      observationsText,
     ]
-      .filter(Boolean)
-      .join("\n\n");
-  }, [
-    docType,
-    freePrescriptionText,
-    prescriptionLines,
-    calculatedDose,
-    selectedChecks,
-    extraStudyText,
-    indicationsPrepText,
-    certificationText,
-    aptitudeText,
-    observationsText,
-  ]);
+  );
 
-  const docCode = useMemo(() => {
-    if (docMode !== "__NEW_DOC__") return docMode;
-    const prefix = docType
+  const buildDocCode = (typeItem: ClinicalDocumentType, offset = 0) => {
+    const prefix = typeItem
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "")
       .replace(/[^A-Za-z]/g, "")
       .slice(0, 3)
       .toUpperCase();
-    return `${prefix}-${Date.now().toString().slice(-6)}`;
-  }, [docMode, docType]);
+    return `${prefix}-${(Date.now() + offset).toString().slice(-6)}`;
+  };
 
   const handleSaveDocument = async () => {
     if (!currentPatient) {
       setStatusMessage("Selecciona un paciente en la lista desplegable.");
       return;
     }
+
+    const typesToCreate =
+      selectedBatchTypes.length > 0 ? selectedBatchTypes : [docType];
 
     setSaving(true);
     setStatusMessage("");
@@ -1413,33 +1627,59 @@ function ClinicalDocumentsModal({
         ? diagParts.slice(1).join(" - ").trim()
         : diagnosisField.trim() || "Evaluación clínica pediátrica";
 
-    const payload: SavedClinicalDocument = {
-      id: docCode,
-      docType,
-      patientId: currentPatient.id,
-      patientName: currentPatient.name,
-      patientCedula: currentPatient.cedula,
-      patientAge: currentPatient.age,
-      representative: currentPatient.representative,
-      consultationId:
-        selectedConsultationId === "__NO_CONSULTATION__"
-          ? ""
-          : selectedConsultationId,
-      doctorName: doctorName.trim() || "Médico Tratante",
-      cie10Code: parsedCie,
-      diagnosisText: parsedDiagText,
-      allergies: allergiesText.trim() || "Sin alergias registradas",
-      weightKg: String(weightKg || ""),
-      contentText: composedContentText,
-      createdAt: new Date().toLocaleString("es-VE"),
-    };
-
     try {
-      if (onSaveDocument) {
-        await onSaveDocument(payload);
+      for (let i = 0; i < typesToCreate.length; i++) {
+        const tItem = typesToCreate[i];
+        const specificContent =
+          tItem === docType
+            ? composedContentText
+            : buildContentForDocumentType(
+                tItem,
+                currentPatient,
+                currentConsultation,
+                weightKg,
+                prescriptionLines,
+                freePrescriptionText,
+                selectedChecks,
+                extraStudyText,
+                indicationsPrepText,
+                certificationText,
+                aptitudeText,
+                observationsText
+              );
+
+        const payload: SavedClinicalDocument = {
+          id: buildDocCode(tItem, i),
+          docType: tItem,
+          patientId: currentPatient.id,
+          patientName: currentPatient.name,
+          patientCedula: currentPatient.cedula,
+          patientAge: currentPatient.age,
+          representative: currentPatient.representative,
+          consultationId:
+            selectedConsultationId === "__NO_CONSULTATION__"
+              ? ""
+              : selectedConsultationId,
+          doctorName: doctorName.trim() || "Médico Tratante",
+          cie10Code: parsedCie,
+          diagnosisText: parsedDiagText,
+          allergies: allergiesText.trim() || "Sin alergias registradas",
+          weightKg: String(weightKg || ""),
+          contentText: specificContent,
+          createdAt: new Date().toLocaleString("es-VE"),
+        };
+
+        if (onSaveDocument) {
+          await onSaveDocument(payload);
+        }
       }
+
       setStatusMessage(
-        `Orden "${docType}" (${payload.id}) guardada como respaldo en Farmacia y Órdenes.`
+        typesToCreate.length > 1
+          ? `Se guardaron ${typesToCreate.length} órdenes (${typesToCreate.join(
+              ", "
+            )}) para ${currentPatient.name} en Farmacia y Órdenes.`
+          : `Orden "${typesToCreate[0]}" guardada para ${currentPatient.name} en Farmacia y Órdenes.`
       );
     } catch {
       setStatusMessage("No se pudo guardar el documento.");
@@ -1459,6 +1699,7 @@ function ClinicalDocumentsModal({
 
     const isHalf = pdfPageFormat === "half";
     const pageCssSize = isHalf ? "5.5in 8.5in" : "letter";
+    const docCode = buildDocCode(docType);
 
     const html = `<!DOCTYPE html>
 <html lang="es">
@@ -1543,6 +1784,8 @@ function ClinicalDocumentsModal({
   <div class="patient-box">
     <div><strong>Paciente:</strong> ${escapeHtml(
       currentPatient?.name || "Paciente seleccionado"
+    )} &nbsp;|&nbsp; <strong>ID:</strong> ${escapeHtml(
+      currentPatient?.id || "—"
     )} &nbsp;|&nbsp; <strong>Cédula:</strong> ${escapeHtml(
       currentPatient?.cedula || "—"
     )} &nbsp;|&nbsp; <strong>Edad:</strong> ${escapeHtml(
@@ -1592,6 +1835,26 @@ function ClinicalDocumentsModal({
     printWin.document.close();
   };
 
+  const handleSendWhatsAppOrder = () => {
+    const summaryLines = [
+      `*${clinicHeader.clinicName}* — ${docType}`,
+      `Paciente: ${currentPatient?.name || "—"} (${
+        currentPatient?.id || "—"
+      }) · Edad: ${currentPatient?.age || "—"}`,
+      `Representante: ${currentPatient?.representative || "—"}`,
+      `Diagnóstico: ${diagnosisField || "—"}`,
+      `Alergias: ${allergiesText || "Sin alergias registradas"}`,
+      `Detalle:\n${composedContentText || "Sin detalles adicionales."}`,
+      `Médico: ${doctorName || "Médico Tratante"}`,
+    ].join("\n");
+
+    window.open(
+      `https://wa.me/?text=${encodeURIComponent(summaryLines)}`,
+      "_blank",
+      "noopener,noreferrer"
+    );
+  };
+
   if (!open) return null;
 
   const docIcon =
@@ -1615,9 +1878,13 @@ function ClinicalDocumentsModal({
           <div className="flex items-center gap-2">
             <select
               value={docType}
-              onChange={(e) =>
-                setDocType(e.target.value as ClinicalDocumentType)
-              }
+              onChange={(e) => {
+                const nextType = e.target.value as ClinicalDocumentType;
+                setDocType(nextType);
+                if (!selectedBatchTypes.includes(nextType)) {
+                  setSelectedBatchTypes((prev) => [...prev, nextType]);
+                }
+              }}
               aria-label="Tipo de orden o documento"
               className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700"
             >
@@ -1640,6 +1907,39 @@ function ClinicalDocumentsModal({
         </div>
 
         <div className="p-6 space-y-4 max-h-[76vh] overflow-y-auto text-xs">
+          {/* Selección múltiple para emitir varias órdenes en una sola acción */}
+          <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-bold text-slate-800">
+                Órdenes a emitir para este paciente ({selectedBatchTypes.length}{" "}
+                seleccionadas):
+              </span>
+              <span className="text-[11px] text-slate-500">
+                Marca una o varias órdenes
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {MODAL_DOCUMENT_TYPES.map((tItem) => {
+                const active = selectedBatchTypes.includes(tItem);
+                return (
+                  <button
+                    key={tItem}
+                    type="button"
+                    onClick={() => toggleBatchDocType(tItem)}
+                    className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold border transition ${
+                      active
+                        ? "bg-sky-600 text-white border-sky-600"
+                        : "bg-white text-slate-700 border-slate-300 hover:bg-slate-100"
+                    }`}
+                  >
+                    {active ? "✓ " : "+ "}
+                    {tItem}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {!currentPatient ? (
             <div className="rounded-lg bg-sky-50 border border-sky-200 px-4 py-3 text-sky-700 font-medium">
               Seleccione un paciente para cargar su ficha clínica...
@@ -1649,6 +1949,7 @@ function ClinicalDocumentsModal({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <span className="font-bold">{currentPatient.name}</span> ·{" "}
+                  <span>ID: {currentPatient.id}</span> ·{" "}
                   <span>Edad: {currentPatient.age || "—"}</span> ·{" "}
                   <span>
                     Representante: {currentPatient.representative || "—"}
@@ -1659,7 +1960,8 @@ function ClinicalDocumentsModal({
                 </span>
               </div>
               <div className="text-[11px] text-sky-800">
-                Cédula: <strong>{currentPatient.cedula || "—"}</strong> · Peso:{" "}
+                Cédula: <strong>{currentPatient.cedula || "—"}</strong> · Sexo:{" "}
+                <strong>{currentPatient.sex || "—"}</strong> · Peso:{" "}
                 <strong>{weightKg || currentPatient.weightKg || "—"} kg</strong>{" "}
                 · Talla: <strong>{currentPatient.heightCm || "—"} cm</strong> ·
                 Teléfono: <strong>{currentPatient.phone || "—"}</strong>
@@ -1667,7 +1969,7 @@ function ClinicalDocumentsModal({
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className="block font-semibold text-slate-700 mb-1">
                 Paciente
@@ -1677,7 +1979,11 @@ function ClinicalDocumentsModal({
                 onChange={(e) => {
                   const nextId = e.target.value;
                   setSelectedPatientId(nextId);
-                  applyPatientAutofill(nextId);
+                  fillFieldsFromPatientAndConsultation(
+                    nextId,
+                    undefined,
+                    docType
+                  );
                 }}
                 className="w-full rounded-lg border-2 border-sky-500 bg-white px-3 py-2 text-xs font-medium text-slate-900 outline-none"
               >
@@ -1699,15 +2005,11 @@ function ClinicalDocumentsModal({
                 onChange={(e) => {
                   const nextConsId = e.target.value;
                   setSelectedConsultationId(nextConsId);
-                  const found = consultations.find((c) => c.id === nextConsId);
-                  if (found) {
-                    const diag = [found.cie10, found.diagnosis]
-                      .filter(Boolean)
-                      .join(" - ");
-                    if (diag) setDiagnosisField(diag);
-                    if (found.weightKg) setWeightKg(found.weightKg);
-                    if (found.doctor) setDoctorName(found.doctor);
-                  }
+                  fillFieldsFromPatientAndConsultation(
+                    selectedPatientId,
+                    nextConsId,
+                    docType
+                  );
                 }}
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 outline-none"
               >
@@ -1718,26 +2020,6 @@ function ClinicalDocumentsModal({
                   <option key={c.id} value={c.id}>
                     {c.id} {c.patientName ? `· ${c.patientName}` : ""}{" "}
                     {c.cie10 ? `(${c.cie10})` : ""}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Documento a crear o editar
-              </label>
-              <select
-                value={docMode}
-                onChange={(e) => setDocMode(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 outline-none"
-              >
-                <option value="__NEW_DOC__">
-                  + Nuevo documento (crear fila nueva)
-                </option>
-                {existingDocuments.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.id} — {d.docType} ({d.patientName})
                   </option>
                 ))}
               </select>
@@ -1948,7 +2230,7 @@ function ClinicalDocumentsModal({
                   rows={3}
                   value={certificationText}
                   onChange={(e) => setCertificationText(e.target.value)}
-                  placeholder="Los medicamentos agregados aparecerán aquí o puede escribir libremente..."
+                  placeholder="Resumen clínico y hallazgos del paciente..."
                   className="w-full rounded-lg border border-slate-300 bg-white p-3 text-xs text-slate-900 placeholder-slate-400 outline-none"
                 />
               </div>
@@ -1963,7 +2245,7 @@ function ClinicalDocumentsModal({
                   rows={2}
                   value={aptitudeText}
                   onChange={(e) => setAptitudeText(e.target.value)}
-                  placeholder="Indicación clara de cómo tomar el tratamiento o preparación..."
+                  placeholder="Indicación clara de cómo tomar el tratamiento o conducta..."
                   className="w-full rounded-lg border border-slate-300 bg-white p-3 text-xs text-slate-900 placeholder-slate-400 outline-none"
                 />
               </div>
@@ -1991,7 +2273,7 @@ function ClinicalDocumentsModal({
         </div>
 
         <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <select
               value={pdfPageFormat}
               onChange={(e) =>
@@ -2009,7 +2291,15 @@ function ClinicalDocumentsModal({
               onClick={handlePrintPdf}
               className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-semibold text-slate-800 hover:bg-slate-100"
             >
-              Exportar PDF
+              Imprimir / PDF
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSendWhatsAppOrder}
+              className="rounded-lg bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-700"
+            >
+              Enviar WhatsApp
             </button>
           </div>
 
@@ -2028,7 +2318,11 @@ function ClinicalDocumentsModal({
               onClick={() => void handleSaveDocument()}
               className="rounded-lg bg-sky-600 px-4 py-1.5 font-bold text-white hover:bg-sky-700 disabled:opacity-60"
             >
-              {saving ? "Guardando..." : "Guardar Orden"}
+              {saving
+                ? "Guardando..."
+                : selectedBatchTypes.length > 1
+                ? `Guardar ${selectedBatchTypes.length} Órdenes`
+                : "Guardar Orden"}
             </button>
           </div>
         </div>
@@ -2098,6 +2392,9 @@ export default function Page() {
   const [billingRecords, setBillingRecords] = useState<BillingRecord[]>(
     INITIAL_BILLING_RECORDS
   );
+  const [serviceCosts, setServiceCosts] = useState<ServiceCostItem[]>(
+    INITIAL_SERVICE_COSTS
+  );
   const [billingFilter, setBillingFilter] = useState<
     "Todos" | "Pagado" | "Presupuesto"
   >("Todos");
@@ -2110,6 +2407,7 @@ export default function Page() {
   const [billingForm, setBillingForm] = useState({
     patientId: "PAC-001",
     representative: "María Elena Ramos",
+    category: "Consulta" as BillingRecord["category"],
     concept: "Consulta Control Niño Sano",
     amountUsd: "50",
     method: "Pago Móvil" as BillingRecord["method"],
@@ -2125,8 +2423,8 @@ export default function Page() {
   const [inventoryFilter, setInventoryFilter] = useState<
     "Todos" | "Stock Crítico" | "Biológicos / Vacunas" | "Descartables"
   >("Todos");
-  const [editingSaleId, setEditingSaleId] = useState<string | null>(null);
-  const [editingSaleValue, setEditingSaleValue] = useState<string>("");
+  const [editingCostId, setEditingCostId] = useState<string | null>(null);
+  const [editingCostValue, setEditingCostValue] = useState<string>("");
   const [inventoryModalOpen, setInventoryModalOpen] = useState<boolean>(false);
   const [editingInventoryId, setEditingInventoryId] = useState<string | null>(
     null
@@ -2375,6 +2673,16 @@ export default function Page() {
                   "Diagnostico",
                 ]),
                 weightKg: pickField(r, ["Peso (kg)", "Peso"]),
+                heightCm: pickField(r, ["Talla (cm)", "Talla"]),
+                headCircCm: pickField(r, [
+                  "Perímetro Cefálico (cm)",
+                  "PC (cm)",
+                ]),
+                vitals: pickField(r, ["Signos Vitales (T°/FC/FR/SatO2)"]),
+                anamnesis: pickField(r, ["Motivo y Anamnesis"]),
+                physicalExam: pickField(r, ["Examen Físico por Sistemas"]),
+                plan: pickField(r, ["Plan Terapéutico e Indicaciones"]),
+                nextControl: pickField(r, ["Próximo Control"]),
                 doctor: pickField(r, [
                   "Médico Tratante",
                   "Médico",
@@ -2589,6 +2897,38 @@ export default function Page() {
     setRecordModalOpen(true);
   };
 
+  const handleDeleteRow = async (row: Record<string, string>, idx: number) => {
+    const rowId = getRecordId(row, idx);
+    setRecords((prev) => prev.filter((r, i) => getRecordId(r, i) !== rowId));
+    setSavedDocuments((prev) => prev.filter((d) => d.id !== rowId));
+
+    if (clinicalTab === "Pacientes") {
+      setPatientOptions((prev) => prev.filter((p) => p.id !== rowId));
+    } else if (clinicalTab === "Consultas") {
+      setConsultationOptions((prev) => prev.filter((c) => c.id !== rowId));
+    }
+
+    try {
+      const activeSheetId =
+        spreadsheetId.trim() ||
+        selectedClient?.spreadsheetId ||
+        DEFAULT_SPREADSHEET_ID;
+      await fetch("/api/sheets", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sheet: clinicalTab,
+          spreadsheetId: activeSheetId,
+          id: rowId,
+        }),
+      });
+    } catch {
+      // Actualización local aplicada
+    }
+
+    setActionFeedback(`Registro "${rowId}" eliminado en ${clinicalTab}.`);
+  };
+
   const handleSubmitRecord = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!EDITABLE_MODULES.has(clinicalTab)) return;
@@ -2647,6 +2987,13 @@ export default function Page() {
             cie10: cie,
             diagnosis: diag,
             weightKg: w,
+            heightCm: pickField(payload, ["Talla (cm)"]),
+            headCircCm: pickField(payload, ["Perímetro Cefálico (cm)"]),
+            vitals: pickField(payload, ["Signos Vitales (T°/FC/FR/SatO2)"]),
+            anamnesis: pickField(payload, ["Motivo y Anamnesis"]),
+            physicalExam: pickField(payload, ["Examen Físico por Sistemas"]),
+            plan: pickField(payload, ["Plan Terapéutico e Indicaciones"]),
+            nextControl: pickField(payload, ["Próximo Control"]),
             doctor: doc,
           },
           ...prev.filter((c) => c.id !== newId),
@@ -2720,9 +3067,7 @@ export default function Page() {
     if (clinicalTab === "Farmacia y Órdenes") {
       setRecords((prev) => [
         respaldoRow,
-        ...prev.filter(
-          (r, idx) => getRecordId(r, idx) !== doc.id
-        ),
+        ...prev.filter((r, idx) => getRecordId(r, idx) !== doc.id),
       ]);
     }
 
@@ -2773,6 +3118,26 @@ export default function Page() {
     const paidUsd = paidItems.reduce((acc, b) => acc + b.amountUsd, 0);
     const pendingUsd = pendingItems.reduce((acc, b) => acc + b.amountUsd, 0);
 
+    const consultUsd = billingRecords
+      .filter(
+        (b) =>
+          b.category === "Consulta" ||
+          b.concept.toLowerCase().includes("consulta") ||
+          b.concept.toLowerCase().includes("control")
+      )
+      .reduce((acc, b) => acc + b.amountUsd, 0);
+
+    const otherServicesUsd = billingRecords
+      .filter(
+        (b) =>
+          !(
+            b.category === "Consulta" ||
+            b.concept.toLowerCase().includes("consulta") ||
+            b.concept.toLowerCase().includes("control")
+          )
+      )
+      .reduce((acc, b) => acc + b.amountUsd, 0);
+
     const byMethod = {
       pagoMovil: paidItems
         .filter((b) => b.method === "Pago Móvil")
@@ -2792,6 +3157,8 @@ export default function Page() {
       paidBs: paidUsd * BCV_RATE,
       pendingUsd,
       pendingBs: pendingUsd * BCV_RATE,
+      consultUsd,
+      otherServicesUsd,
       byMethod,
     };
   }, [billingRecords]);
@@ -2810,6 +3177,7 @@ export default function Page() {
     setBillingForm({
       patientId: defPat.id,
       representative: defPat.representative,
+      category: "Consulta",
       concept: "Consulta Control Niño Sano",
       amountUsd: "50",
       method: "Pago Móvil",
@@ -2825,6 +3193,7 @@ export default function Page() {
     setBillingForm({
       patientId: item.patientId,
       representative: item.representative,
+      category: item.category,
       concept: item.concept,
       amountUsd: String(item.amountUsd),
       method: item.method,
@@ -2852,6 +3221,7 @@ export default function Page() {
                 patientName: pat.name,
                 representative:
                   billingForm.representative.trim() || pat.representative,
+                category: billingForm.category,
                 concept: billingForm.concept.trim() || "Servicio clínico",
                 amountUsd: amt,
                 method: billingForm.method,
@@ -2873,6 +3243,7 @@ export default function Page() {
         patientName: pat.name,
         representative:
           billingForm.representative.trim() || pat.representative,
+        category: billingForm.category,
         concept: billingForm.concept.trim() || "Consulta Pediátrica",
         amountUsd: amt,
         method: billingForm.method,
@@ -2889,6 +3260,16 @@ export default function Page() {
     setBillingModalOpen(false);
   };
 
+  const handleUpdateServiceCostPrice = (id: string, nextPriceStr: string) => {
+    const parsed = parseFloat(nextPriceStr);
+    if (Number.isNaN(parsed) || parsed < 0) return;
+    setServiceCosts((prev) =>
+      prev.map((sc) =>
+        sc.id === id ? { ...sc, priceUsd: Number(parsed.toFixed(2)) } : sc
+      )
+    );
+  };
+
   // Inventario Vacunas e Insumos helpers
   const computedInventory = useMemo(() => {
     return inventoryItems.map((item) => {
@@ -2897,15 +3278,11 @@ export default function Page() {
         item.initialStock + item.inQty - item.outQty
       );
       const isCritical = currentStock <= item.minStock;
-      const totalValueUsd = currentStock * item.costUsd;
-      const totalSaleUsd = currentStock * item.salePriceUsd;
       return {
         ...item,
         currentStock,
         isCritical,
         statusLabel: isCritical ? "Stock Crítico" : "Disponible",
-        totalValueUsd,
-        totalSaleUsd,
       };
     });
   }, [inventoryItems]);
@@ -2936,11 +3313,11 @@ export default function Page() {
       (i) => i.isCritical
     ).length;
     const costValue = computedInventory.reduce(
-      (sum, i) => sum + i.totalValueUsd,
+      (sum, i) => sum + i.currentStock * i.costUsd,
       0
     );
     const saleValue = computedInventory.reduce(
-      (sum, i) => sum + i.totalSaleUsd,
+      (sum, i) => sum + i.currentStock * i.salePriceUsd,
       0
     );
     return {
@@ -2962,21 +3339,21 @@ export default function Page() {
     );
   };
 
-  const commitInlineSalePrice = (id: string) => {
-    const parsed = parseFloat(editingSaleValue);
+  const commitInlineCostPrice = (id: string) => {
+    const parsed = parseFloat(editingCostValue);
     if (!Number.isNaN(parsed) && parsed >= 0) {
       setInventoryItems((prev) =>
         prev.map((item) =>
           item.id === id
-            ? { ...item, salePriceUsd: Number(parsed.toFixed(2)) }
+            ? { ...item, costUsd: Number(parsed.toFixed(2)) }
             : item
         )
       );
       setActionFeedback(
-        `Precio de venta actualizado a $${parsed.toFixed(2)} para ${id}.`
+        `Costo actualizado a $${parsed.toFixed(2)} para ${id}.`
       );
     }
-    setEditingSaleId(null);
+    setEditingCostId(null);
   };
 
   const openNewInventoryModal = () => {
@@ -3018,9 +3395,7 @@ export default function Page() {
     if (!inventoryForm.name.trim()) return;
 
     const payload: InventoryItemRecord = {
-      id:
-        editingInventoryId ||
-        `INS-00${inventoryItems.length + 1}`,
+      id: editingInventoryId || `INS-00${inventoryItems.length + 1}`,
       name: inventoryForm.name.trim(),
       category: inventoryForm.category,
       lot: inventoryForm.lot.trim() || "L-NUEVO",
@@ -3670,6 +4045,7 @@ export default function Page() {
   }
 
   const canEditCurrentModule = EDITABLE_MODULES.has(clinicalTab);
+  const canDeleteCurrentModule = DELETABLE_MODULES.has(clinicalTab);
   const activeClientName =
     selectedClient?.clientName || "CLÍNICA PEDIÁTRICA SAN JOSÉ";
   const currentTabMeta = CLINICAL_NAV.find((n) => n.name === clinicalTab);
@@ -3830,7 +4206,9 @@ export default function Page() {
                   <div className="mt-1.5 space-y-1 text-xs">
                     <div className="flex justify-between">
                       <span>Pago Móvil:</span>
-                      <strong>${billingMetrics.byMethod.pagoMovil.toFixed(2)}</strong>
+                      <strong>
+                        ${billingMetrics.byMethod.pagoMovil.toFixed(2)}
+                      </strong>
                     </div>
                     <div className="flex justify-between">
                       <span>Zelle:</span>
@@ -3838,9 +4216,98 @@ export default function Page() {
                     </div>
                     <div className="flex justify-between">
                       <span>Efectivo USD:</span>
-                      <strong>${billingMetrics.byMethod.efectivo.toFixed(2)}</strong>
+                      <strong>
+                        ${billingMetrics.byMethod.efectivo.toFixed(2)}
+                      </strong>
                     </div>
                   </div>
+                </div>
+              </section>
+
+              {/* Desglose explícito de origen de montos: Consultas vs Otros Servicios */}
+              <section
+                style={{ backgroundColor: theme.surfaceBg }}
+                className={`border ${theme.borderClass} rounded-xl p-4 shadow-2xs space-y-3`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-bold">
+                      Origen de Montos: Consultas vs. Costos de Otros Servicios
+                    </h2>
+                    <p className={`text-xs ${theme.textMuted}`}>
+                      Monto en consultas: ${billingMetrics.consultUsd.toFixed(2)}{" "}
+                      (Bs.{" "}
+                      {(billingMetrics.consultUsd * BCV_RATE).toLocaleString(
+                        "es-VE",
+                        { minimumFractionDigits: 2 }
+                      )}
+                      ) · Otros servicios / presupuestos: $
+                      {billingMetrics.otherServicesUsd.toFixed(2)} (Bs.{" "}
+                      {(
+                        billingMetrics.otherServicesUsd * BCV_RATE
+                      ).toLocaleString("es-VE", {
+                        minimumFractionDigits: 2,
+                      })}
+                      ) · Tasa BCV: Bs. 48,50 / $
+                    </p>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-slate-200 text-slate-500 uppercase text-[11px]">
+                        <th className="py-2 px-2.5">Rubro / Servicio</th>
+                        <th className="py-2 px-2.5">Tipo</th>
+                        <th className="py-2 px-2.5">Detalle</th>
+                        <th className="py-2 px-2.5">Costo (USD / Bs. BCV)</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {serviceCosts.map((sc) => (
+                        <tr key={sc.id} className="hover:bg-slate-50">
+                          <td className="py-2 px-2.5 font-semibold text-slate-900">
+                            {sc.serviceName}
+                          </td>
+                          <td className="py-2 px-2.5">
+                            <span className="px-2 py-0.5 rounded-full border text-[11px] font-semibold bg-sky-50 text-sky-800 border-sky-200">
+                              {sc.category}
+                            </span>
+                          </td>
+                          <td className="py-2 px-2.5 text-slate-600">
+                            {sc.notes}
+                          </td>
+                          <td className="py-2 px-2.5 whitespace-nowrap">
+                            <div className="flex items-center gap-2">
+                              <span>$</span>
+                              <input
+                                type="number"
+                                step="0.01"
+                                value={sc.priceUsd}
+                                onChange={(e) =>
+                                  handleUpdateServiceCostPrice(
+                                    sc.id,
+                                    e.target.value
+                                  )
+                                }
+                                className="w-20 rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-bold text-slate-900"
+                              />
+                              <span className="text-slate-500">
+                                · Bs.{" "}
+                                {(sc.priceUsd * BCV_RATE).toLocaleString(
+                                  "es-VE",
+                                  {
+                                    minimumFractionDigits: 2,
+                                    maximumFractionDigits: 2,
+                                  }
+                                )}
+                              </span>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               </section>
 
@@ -3928,7 +4395,7 @@ export default function Page() {
                                   {row.concept}
                                 </div>
                                 <div className="text-[11px] text-slate-500">
-                                  {row.representative}
+                                  {row.representative} · {row.category}
                                 </div>
                               </td>
                               <td className="py-2.5 px-2.5 whitespace-nowrap">
@@ -4025,7 +4492,7 @@ export default function Page() {
                     </div>
 
                     <div className="rounded-lg bg-sky-50 border border-sky-200 p-3 text-xs text-sky-950 flex items-center justify-between">
-                      <span>Tasa aplicada:</span>
+                      <span>Tasa BCV aplicada:</span>
                       <strong>Bs. 48,50 / $</strong>
                     </div>
 
@@ -4255,19 +4722,18 @@ export default function Page() {
                   <table className="w-full text-xs text-left border-collapse">
                     <thead>
                       <tr className="border-b border-slate-200 text-slate-500 uppercase text-[11px]">
-                        <th className="py-2.5 px-2">Ítem / Lote</th>
-                        <th className="py-2.5 px-2">Categoría / Vence</th>
-                        <th className="py-2.5 px-2">Stock y Mov.</th>
-                        <th className="py-2.5 px-2">Estado</th>
-                        <th className="py-2.5 px-2">Costo / Venta (editable)</th>
-                        <th className="py-2.5 px-2">Valor</th>
-                        <th className="py-2.5 px-2 text-right">Acciones</th>
+                        <th className="py-2.5 px-2.5">Ítem / Lote</th>
+                        <th className="py-2.5 px-2.5">Categoría / Vence</th>
+                        <th className="py-2.5 px-2.5">Stock Actual</th>
+                        <th className="py-2.5 px-2.5">Estado</th>
+                        <th className="py-2.5 px-2.5">Costo (Editable)</th>
+                        <th className="py-2.5 px-2.5 text-right">Acciones</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {filteredInventory.map((item) => (
                         <tr key={item.id} className="hover:bg-slate-50">
-                          <td className="py-2.5 px-2">
+                          <td className="py-2.5 px-2.5">
                             <div className="font-bold text-slate-900">
                               {item.id} · {item.name}
                             </div>
@@ -4275,19 +4741,21 @@ export default function Page() {
                               Lote {item.lot}
                             </div>
                           </td>
-                          <td className="py-2.5 px-2">
+                          <td className="py-2.5 px-2.5">
                             <div className="text-slate-800">{item.category}</div>
                             <div className="text-[11px] text-slate-500">
                               Vence {item.expiryDate}
                             </div>
                           </td>
-                          <td className="py-2.5 px-2 whitespace-nowrap">
-                            <div className="font-bold text-slate-900">
-                              Stock {item.currentStock} (Mín {item.minStock}, In +
-                              {item.inQty}, Out -{item.outQty})
-                            </div>
+                          <td className="py-2.5 px-2.5 whitespace-nowrap">
+                            <span className="font-extrabold text-slate-900 text-sm">
+                              {item.currentStock}
+                            </span>{" "}
+                            <span className="text-[11px] text-slate-500">
+                              unidades (Mín. {item.minStock})
+                            </span>
                           </td>
-                          <td className="py-2.5 px-2 whitespace-nowrap">
+                          <td className="py-2.5 px-2.5 whitespace-nowrap">
                             <span
                               className={`px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${badgeStyle(
                                 item.statusLabel
@@ -4296,23 +4764,20 @@ export default function Page() {
                               {item.statusLabel}
                             </span>
                           </td>
-                          <td className="py-2.5 px-2 whitespace-nowrap">
-                            <div className="text-[11px] text-slate-500">
-                              Costo ${item.costUsd.toFixed(2)}
-                            </div>
-                            {editingSaleId === item.id ? (
+                          <td className="py-2.5 px-2.5 whitespace-nowrap">
+                            {editingCostId === item.id ? (
                               <input
                                 type="number"
                                 step="0.01"
                                 autoFocus
-                                value={editingSaleValue}
+                                value={editingCostValue}
                                 onChange={(e) =>
-                                  setEditingSaleValue(e.target.value)
+                                  setEditingCostValue(e.target.value)
                                 }
-                                onBlur={() => commitInlineSalePrice(item.id)}
+                                onBlur={() => commitInlineCostPrice(item.id)}
                                 onKeyDown={(e) => {
                                   if (e.key === "Enter") {
-                                    commitInlineSalePrice(item.id);
+                                    commitInlineCostPrice(item.id);
                                   }
                                 }}
                                 className="w-24 rounded border border-sky-500 bg-white px-2 py-0.5 text-xs font-bold text-slate-900"
@@ -4321,25 +4786,22 @@ export default function Page() {
                               <button
                                 type="button"
                                 onClick={() => {
-                                  setEditingSaleId(item.id);
-                                  setEditingSaleValue(String(item.salePriceUsd));
+                                  setEditingCostId(item.id);
+                                  setEditingCostValue(String(item.costUsd));
                                 }}
-                                title="Clic para editar precio de venta USD"
-                                className="inline-flex items-center gap-1 rounded bg-sky-50 hover:bg-sky-100 border border-sky-200 px-2 py-0.5 text-[11px] font-bold text-sky-800"
+                                title="Clic para editar costo"
+                                className="inline-flex items-center gap-1 rounded bg-slate-100 hover:bg-slate-200 border border-slate-300 px-2.5 py-1 text-xs font-bold text-slate-900"
                               >
-                                Venta ${item.salePriceUsd.toFixed(2)} ✎
+                                ${item.costUsd.toFixed(2)} ✎
                               </button>
                             )}
                           </td>
-                          <td className="py-2.5 px-2 whitespace-nowrap font-bold text-slate-900">
-                            ${item.totalValueUsd.toFixed(2)}
-                          </td>
-                          <td className="py-2.5 px-2 whitespace-nowrap text-right">
+                          <td className="py-2.5 px-2.5 whitespace-nowrap text-right">
                             <div className="inline-flex items-center gap-1">
                               <button
                                 type="button"
                                 onClick={() => handleAdjustStock(item.id, 1, 0)}
-                                title="Entrada (+)"
+                                title="Sumar stock (+)"
                                 className="rounded-md bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-bold px-2 py-1 text-[11px]"
                               >
                                 +
@@ -4347,7 +4809,7 @@ export default function Page() {
                               <button
                                 type="button"
                                 onClick={() => handleAdjustStock(item.id, 0, 1)}
-                                title="Salida (-)"
+                                title="Restar stock (-)"
                                 className="rounded-md bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold px-2 py-1 text-[11px]"
                               >
                                 -
@@ -4570,6 +5032,7 @@ export default function Page() {
                             </th>
                           ))}
                           {(canEditCurrentModule ||
+                            canDeleteCurrentModule ||
                             clinicalTab === "Consultas" ||
                             clinicalTab === "Farmacia y Órdenes") && (
                             <th
@@ -4659,6 +5122,7 @@ export default function Page() {
                                 })}
 
                                 {(canEditCurrentModule ||
+                                  canDeleteCurrentModule ||
                                   clinicalTab === "Consultas" ||
                                   clinicalTab === "Farmacia y Órdenes") && (
                                   <td
@@ -4770,6 +5234,18 @@ export default function Page() {
                                           className="rounded-lg px-2.5 py-1 text-[11px] font-bold text-white"
                                         >
                                           Ver / Generar PDF
+                                        </button>
+                                      )}
+
+                                      {canDeleteCurrentModule && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            void handleDeleteRow(row, rIdx)
+                                          }
+                                          className="rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 px-2.5 py-1 text-[11px] font-semibold"
+                                        >
+                                          Eliminar
                                         </button>
                                       )}
                                     </div>
@@ -5006,21 +5482,39 @@ export default function Page() {
               </div>
             </div>
 
-            <div>
-              <label className="block font-semibold mb-1">
-                Concepto / Servicio
-              </label>
-              <input
-                type="text"
-                value={billingForm.concept}
-                onChange={(e) =>
-                  setBillingForm((prev) => ({
-                    ...prev,
-                    concept: e.target.value,
-                  }))
-                }
-                className="w-full rounded-lg border border-slate-300 px-3 py-2"
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block font-semibold mb-1">Origen</label>
+                <select
+                  value={billingForm.category}
+                  onChange={(e) =>
+                    setBillingForm((prev) => ({
+                      ...prev,
+                      category: e.target.value as BillingRecord["category"],
+                    }))
+                  }
+                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2"
+                >
+                  <option value="Consulta">Consulta</option>
+                  <option value="Otro Servicio">Otro Servicio</option>
+                </select>
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-semibold mb-1">
+                  Concepto / Servicio
+                </label>
+                <input
+                  type="text"
+                  value={billingForm.concept}
+                  onChange={(e) =>
+                    setBillingForm((prev) => ({
+                      ...prev,
+                      concept: e.target.value,
+                    }))
+                  }
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2"
+                />
+              </div>
             </div>
 
             <div className="grid grid-cols-3 gap-2.5">
@@ -5300,7 +5794,7 @@ export default function Page() {
                 />
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 gap-2.5">
               <div>
                 <label className="block font-semibold mb-1">
                   Costo Unitario USD
@@ -5313,23 +5807,6 @@ export default function Page() {
                     setInventoryForm((prev) => ({
                       ...prev,
                       costUsd: e.target.value,
-                    }))
-                  }
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2"
-                />
-              </div>
-              <div>
-                <label className="block font-semibold mb-1">
-                  Precio Venta USD
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  value={inventoryForm.salePriceUsd}
-                  onChange={(e) =>
-                    setInventoryForm((prev) => ({
-                      ...prev,
-                      salePriceUsd: e.target.value,
                     }))
                   }
                   className="w-full rounded-lg border border-slate-300 px-2.5 py-2"
@@ -5369,7 +5846,6 @@ export default function Page() {
           mpps: "MPPS: 98.412 · CM: 14.205",
           addressPhone: "Valencia, Edo. Carabobo · Tel: (0412) 000-0000",
         }}
-        existingDocuments={savedDocuments}
         onSaveDocument={handleSaveClinicalDoc}
         initialDocType={docsInitialType}
         initialPatientId={docsInitialPatientId}
