@@ -89,15 +89,24 @@ interface PatientSummaryOption {
   cedula: string;
   birthDate: string;
   age: string;
+  ageGroup: string;
   sex: string;
+  bloodGroup: string;
   representative: string;
+  representativeIdDoc: string;
   phone: string;
+  email: string;
+  address: string;
+  gestationalAge: string;
+  birthAnthropometry: string;
+  birthApgarScreening: string;
   allergies: string;
   weightKg: string;
   heightCm: string;
   headCircCm: string;
   lastDiagnosis: string;
   status: string;
+  extraFields?: Record<string, string>;
 }
 
 interface ConsultationOption {
@@ -223,15 +232,6 @@ const DELETABLE_MODULES = new Set([
   "Farmacia y Órdenes",
 ]);
 
-const KANBAN_ENABLED_MODULES = new Set([
-  "Agenda",
-  "Pacientes",
-  "Consultas",
-  "Vacunación",
-  "Farmacia y Órdenes",
-  "Médicos",
-]);
-
 const DEFAULT_MODULE_FIELDS: Record<string, string[]> = {
   Agenda: [
     "ID Cita",
@@ -248,17 +248,26 @@ const DEFAULT_MODULE_FIELDS: Record<string, string[]> = {
   ],
   Pacientes: [
     "ID Paciente",
-    "Nombre",
-    "Apellido",
-    "Cédula",
-    "Fecha Nacimiento",
-    "Edad",
+    "Nombres y Apellidos (Niño/a)",
+    "Fecha de Nacimiento",
+    "Edad Exacta Dinámica",
+    "Grupo Etario",
     "Sexo",
-    "Peso (kg)",
-    "Talla (cm)",
-    "Representante",
-    "Teléfono",
-    "Alergias",
+    "Grupo Sanguíneo",
+    "Cédula / Partida",
+    "Nombre del Representante",
+    "Cédula Representante",
+    "WhatsApp (584...)",
+    "Correo Electrónico",
+    "Dirección / Zona",
+    "EG al Nacer (Sem)",
+    "Peso / Talla al Nacer",
+    "Parto / Apgar / Tamizaje",
+    "Peso Actual (kg)",
+    "Talla Actual (cm)",
+    "PC Actual (cm)",
+    "Último Diagnóstico",
+    "ALERTA ALERGIAS / RIESGO",
     "Estado",
   ],
   Consultas: [
@@ -356,9 +365,17 @@ const INITIAL_PATIENTS: PatientSummaryOption[] = [
     cedula: "V-34.812.901",
     birthDate: "12/06/2026",
     age: "0a 6m 0d",
+    ageGroup: "Lactante",
     sex: "Femenino",
+    bloodGroup: "O+",
     representative: "María Elena Ramos",
-    phone: "(0414) 521-8890",
+    representativeIdDoc: "V-18.452.109",
+    phone: "584243191347",
+    email: "maria.ramos@gmail.com",
+    address: "Urb. El Cafetal, Caracas",
+    gestationalAge: "39 sem",
+    birthAnthropometry: "3.200 kg / 50 cm",
+    birthApgarScreening: "Eutócico / Apgar 9-10 / Tamizaje Normal",
     allergies: "APLV (Sospecha), Niega Alergia a Penicilina",
     weightKg: "7.4",
     heightCm: "66.5",
@@ -373,10 +390,18 @@ const INITIAL_PATIENTS: PatientSummaryOption[] = [
     cedula: "V-33.409.118",
     birthDate: "18/03/2024",
     age: "2a 8m 24d",
+    ageGroup: "Preescolar",
     sex: "Masculino",
+    bloodGroup: "A+",
     representative: "Carlos Colmenares",
-    phone: "(0424) 410-3392",
-    allergies: "Sin alergias registradas",
+    representativeIdDoc: "V-16.782.345",
+    phone: "584244103392",
+    email: "carlos.colmenares@gmail.com",
+    address: "Las Mercedes, Caracas",
+    gestationalAge: "38 sem",
+    birthAnthropometry: "3.450 kg / 51 cm",
+    birthApgarScreening: "Cesárea / Apgar 8-9 / Tamizaje Normal",
+    allergies: "ALERGIA A PENICILINA (Exantema severo)",
     weightKg: "13.8",
     heightCm: "91.0",
     headCircCm: "49.0",
@@ -389,10 +414,18 @@ const INITIAL_PATIENTS: PatientSummaryOption[] = [
     cedula: "V-35.002.441",
     birthDate: "12/11/2026",
     age: "0a 1m 0d",
+    ageGroup: "Neonato",
     sex: "Femenino",
+    bloodGroup: "O+",
     representative: "Patricia Gómez",
-    phone: "(0412) 890-4411",
-    allergies: "Sin alergias registradas",
+    representativeIdDoc: "V-20.145.890",
+    phone: "584245558899",
+    email: "pati.gomez@gmail.com",
+    address: "Chacao, Caracas",
+    gestationalAge: "36 sem (Pretérmino leve)",
+    birthAnthropometry: "2.650 kg / 47 cm",
+    birthApgarScreening: "Cesárea / Apgar 7-9 / Tamizaje Normal",
+    allergies: "Sin alergias conocidas. Antecedente ictericia neonatal.",
     weightKg: "4.3",
     heightCm: "54.0",
     headCircCm: "36.5",
@@ -400,6 +433,32 @@ const INITIAL_PATIENTS: PatientSummaryOption[] = [
     status: "Activo",
   },
 ];
+
+const patientToRecordRow = (p: PatientSummaryOption): Record<string, string> => ({
+  "ID Paciente": p.id,
+  "Nombres y Apellidos (Niño/a)": p.name,
+  "Fecha de Nacimiento": p.birthDate,
+  "Edad Exacta Dinámica": p.age,
+  "Grupo Etario": p.ageGroup,
+  Sexo: p.sex,
+  "Grupo Sanguíneo": p.bloodGroup,
+  "Cédula / Partida": p.cedula,
+  "Nombre del Representante": p.representative,
+  "Cédula Representante": p.representativeIdDoc,
+  "WhatsApp (584...)": p.phone,
+  "Correo Electrónico": p.email,
+  "Dirección / Zona": p.address,
+  "EG al Nacer (Sem)": p.gestationalAge,
+  "Peso / Talla al Nacer": p.birthAnthropometry,
+  "Parto / Apgar / Tamizaje": p.birthApgarScreening,
+  "Peso Actual (kg)": p.weightKg,
+  "Talla Actual (cm)": p.heightCm,
+  "PC Actual (cm)": p.headCircCm,
+  "Último Diagnóstico": p.lastDiagnosis,
+  "ALERTA ALERGIAS / RIESGO": p.allergies,
+  Estado: p.status,
+  ...(p.extraFields || {}),
+});
 
 const INITIAL_CONSULTATIONS: ConsultationOption[] = [
   {
@@ -503,21 +562,7 @@ const INITIAL_SEED_RECORDS: Record<string, Record<string, string>[]> = {
       Estado: "Atendida",
     },
   ],
-  Pacientes: INITIAL_PATIENTS.map((p) => ({
-    "ID Paciente": p.id,
-    Nombre: p.name,
-    Apellido: p.name.split(" ").slice(-2).join(" "),
-    Cédula: p.cedula,
-    "Fecha Nacimiento": p.birthDate,
-    Edad: p.age,
-    Sexo: p.sex,
-    "Peso (kg)": p.weightKg,
-    "Talla (cm)": p.heightCm,
-    Representante: p.representative,
-    Teléfono: p.phone,
-    Alergias: p.allergies,
-    Estado: p.status,
-  })),
+  Pacientes: INITIAL_PATIENTS.map(patientToRecordRow),
   Consultas: INITIAL_CONSULTATIONS.map((c) => ({
     "ID Consulta": c.id,
     Fecha: c.date || "12/12/2026",
@@ -1100,7 +1145,7 @@ const INITIAL_SAAS_CLIENTS: SaasClientAccount[] = [
 
 const CLINICAL_NAV: ClinicalNavItem[] = [
   { name: "Agenda", subtitle: "Citas programadas y horarios" },
-  { name: "Pacientes", subtitle: "Expedientes y representantes" },
+  { name: "Pacientes", subtitle: "Expedientes completos, representantes y alertas" },
   { name: "Consultas", subtitle: "Evoluciones, antropometría y CIE-10" },
   { name: "Vacunación", subtitle: "Inmunizaciones y refuerzos" },
   { name: "Farmacia y Órdenes", subtitle: "Récipes, posología y órdenes" },
@@ -1345,7 +1390,7 @@ function badgeStyle(status: string): string {
     s.includes("al dia") ||
     s.includes("habilitado")
   ) {
-    return "bg-emerald-100 text-emerald-800 border-emerald-200";
+    return "bg-emerald-50 text-emerald-700 border-emerald-200";
   }
   if (
     s.includes("vencer") ||
@@ -1354,14 +1399,16 @@ function badgeStyle(status: string): string {
     s.includes("espera") ||
     s.includes("seguim") ||
     s.includes("crítico") ||
-    s.includes("critico")
+    s.includes("critico") ||
+    s.includes("aplv") ||
+    s.includes("sospecha")
   ) {
-    return "bg-amber-100 text-amber-800 border-amber-200";
+    return "bg-amber-50 text-amber-800 border-amber-200";
   }
   if (s.includes("vacun") || s.includes("control") || s.includes("emitid")) {
-    return "bg-sky-100 text-sky-800 border-sky-200";
+    return "bg-sky-50 text-sky-700 border-sky-200";
   }
-  return "bg-rose-100 text-rose-800 border-rose-200";
+  return "bg-rose-50 text-rose-700 border-rose-200";
 }
 
 function getRecordId(row: Record<string, string>, fallbackIdx: number): string {
@@ -1686,13 +1733,17 @@ function ClinicalDocumentsModal({
         const summaryPatient = [
           `Paciente: ${patient.name} (${patient.id}) · Cédula: ${
             patient.cedula || "—"
-          } · Edad: ${patient.age || "—"} · Sexo: ${patient.sex || "—"}.`,
-          `Representante: ${patient.representative || "—"} · Teléfono: ${
-            patient.phone || "—"
+          } · Edad: ${patient.age || "—"} (${patient.ageGroup || "—"}) · Sexo: ${
+            patient.sex || "—"
           }.`,
-          `Antropometría registrada: Peso ${patient.weightKg || "—"} kg · Talla ${
+          `Representante: ${patient.representative || "—"} (${
+            patient.representativeIdDoc || "—"
+          }) · WhatsApp: ${patient.phone || "—"}.`,
+          `Antropometría actual: Peso ${patient.weightKg || "—"} kg · Talla ${
             patient.heightCm || "—"
-          } cm · Perímetro Cefálico ${patient.headCircCm || "—"} cm.`,
+          } cm · Perímetro Cefálico ${patient.headCircCm || "—"} cm · Al nacer: ${
+            patient.birthAnthropometry || "—"
+          } (${patient.gestationalAge || "—"}).`,
         ].join("\n");
 
         const currentKind = activeTypeOverride || docType;
@@ -2239,7 +2290,7 @@ function ClinicalDocumentsModal({
                 <strong>{currentPatient.sex || "—"}</strong> · Peso:{" "}
                 <strong>{weightKg || currentPatient.weightKg || "—"} kg</strong>{" "}
                 · Talla: <strong>{currentPatient.heightCm || "—"} cm</strong> ·
-                Teléfono: <strong>{currentPatient.phone || "—"}</strong>
+                WhatsApp: <strong>{currentPatient.phone || "—"}</strong>
               </div>
             </div>
           )}
@@ -2645,14 +2696,13 @@ export default function Page() {
   const [nextPasswordValue, setNextPasswordValue] = useState<string>("");
   const [actionFeedback, setActionFeedback] = useState<string>("");
 
-  const [clinicalTab, setClinicalTab] = useState<string>("Consultas");
-  const [viewMode, setViewMode] = useState<"kanban" | "table">("kanban");
+  const [clinicalTab, setClinicalTab] = useState<string>("Pacientes");
   const [searchTerm, setSearchTerm] = useState<string>("");
   const [headers, setHeaders] = useState<string[]>(
-    DEFAULT_MODULE_FIELDS.Consultas
+    DEFAULT_MODULE_FIELDS.Pacientes
   );
   const [records, setRecords] = useState<Record<string, string>[]>(
-    INITIAL_SEED_RECORDS.Consultas
+    INITIAL_SEED_RECORDS.Pacientes
   );
   const [patientOptions, setPatientOptions] =
     useState<PatientSummaryOption[]>(INITIAL_PATIENTS);
@@ -2667,6 +2717,11 @@ export default function Page() {
   const [savedDocuments, setSavedDocuments] = useState<SavedClinicalDocument[]>(
     []
   );
+  const [detailRowModal, setDetailRowModal] = useState<{
+    title: string;
+    rowId: string;
+    entries: { label: string; value: string }[];
+  } | null>(null);
 
   // Presupuestos y Caja state
   const [billingRecords, setBillingRecords] = useState<BillingRecord[]>(
@@ -2935,6 +2990,7 @@ export default function Page() {
           setPatientOptions(
             rawRecords.map((r, i) => {
               const firstName = pickField(r, [
+                "Nombres y Apellidos (Niño/a)",
                 "Nombre",
                 "Paciente",
                 "Nombre Paciente",
@@ -2948,29 +3004,69 @@ export default function Page() {
               return {
                 id: getRecordId(r, i),
                 name: fullName || `Paciente #${i + 1}`,
-                cedula: pickField(r, ["Cédula", "Cedula"]),
-                birthDate: pickField(r, ["Fecha Nacimiento"]),
-                age: pickField(r, ["Edad"]),
-                sex: pickField(r, ["Sexo"]),
-                representative: pickField(r, [
-                  "Representante",
-                  "Madre",
-                  "Padre",
-                  "Tutor",
-                ]),
-                phone: pickField(r, ["Teléfono", "Telefono"]),
-                allergies: pickField(r, ["Alergias", "Alergia"]),
-                weightKg: pickField(r, ["Peso (kg)", "Peso"]),
-                heightCm: pickField(r, ["Talla (cm)", "Talla"]),
-                headCircCm: pickField(r, [
-                  "Perímetro Cefálico (cm)",
-                  "PC (cm)",
-                ]),
-                lastDiagnosis: pickField(r, [
-                  "Diagnóstico CIE-10",
-                  "Diagnóstico",
-                ]),
+                cedula:
+                  pickField(r, [
+                    "Cédula / Partida",
+                    "Cédula",
+                    "Cedula",
+                    "Cédula Representante",
+                  ]) || "—",
+                birthDate: pickField(r, ["Fecha de Nacimiento", "Fecha Nacimiento"]) || "—",
+                age: pickField(r, ["Edad Exacta Dinámica", "Edad"]) || "—",
+                ageGroup: pickField(r, ["Grupo Etario"]) || "—",
+                sex: pickField(r, ["Sexo"]) || "—",
+                bloodGroup: pickField(r, ["Grupo Sanguíneo"]) || "—",
+                representative:
+                  pickField(r, [
+                    "Nombre del Representante",
+                    "Representante",
+                    "Madre",
+                    "Padre",
+                    "Tutor",
+                  ]) || "—",
+                representativeIdDoc:
+                  pickField(r, ["Cédula Representante"]) || "—",
+                phone:
+                  pickField(r, [
+                    "WhatsApp (584...)",
+                    "Teléfono",
+                    "Telefono",
+                  ]) || "—",
+                email: pickField(r, ["Correo Electrónico", "Correo"]) || "—",
+                address: pickField(r, ["Dirección / Zona", "Dirección"]) || "—",
+                gestationalAge:
+                  pickField(r, ["EG al Nacer (Sem)", "Edad Gestacional"]) ||
+                  "—",
+                birthAnthropometry:
+                  pickField(r, ["Peso / Talla al Nacer"]) || "—",
+                birthApgarScreening:
+                  pickField(r, ["Parto / Apgar / Tamizaje"]) || "—",
+                allergies:
+                  pickField(r, [
+                    "ALERTA ALERGIAS / RIESGO",
+                    "Alergias",
+                    "Alergia",
+                  ]) || "Sin alergias registradas",
+                weightKg:
+                  pickField(r, ["Peso Actual (kg)", "Peso (kg)", "Peso"]) ||
+                  "",
+                heightCm:
+                  pickField(r, ["Talla Actual (cm)", "Talla (cm)", "Talla"]) ||
+                  "",
+                headCircCm:
+                  pickField(r, [
+                    "PC Actual (cm)",
+                    "Perímetro Cefálico (cm)",
+                    "PC (cm)",
+                  ]) || "",
+                lastDiagnosis:
+                  pickField(r, [
+                    "Último Diagnóstico",
+                    "Diagnóstico CIE-10",
+                    "Diagnóstico",
+                  ]) || "Control pediátrico",
                 status: pickField(r, ["Estado"]) || "Activo",
+                extraFields: r,
               };
             })
           );
@@ -3053,6 +3149,9 @@ export default function Page() {
       "Paciente",
       "Estado",
     ];
+    if (clinicalTab === "Pacientes") {
+      return DEFAULT_MODULE_FIELDS.Pacientes;
+    }
     if (headers.length === 0) return defaults;
     if (clinicalTab === "Farmacia y Órdenes") {
       return headers.filter((h) => !h.toLowerCase().includes("enlace pdf"));
@@ -3062,7 +3161,9 @@ export default function Page() {
 
   const editableColumns = useMemo(() => {
     const baseCols =
-      headers.length > 0
+      clinicalTab === "Pacientes"
+        ? DEFAULT_MODULE_FIELDS.Pacientes
+        : headers.length > 0
         ? headers
         : DEFAULT_MODULE_FIELDS[clinicalTab] || ["ID", "Paciente", "Estado"];
     return baseCols.filter((col, idx) => {
@@ -3097,7 +3198,11 @@ export default function Page() {
         else if (lower.includes("edad")) updated[col] = pat.age || "";
         else if (lower.includes("representante"))
           updated[col] = pat.representative || "";
-        else if (lower.includes("teléfono") || lower.includes("telefono"))
+        else if (
+          lower.includes("teléfono") ||
+          lower.includes("telefono") ||
+          lower.includes("whatsapp")
+        )
           updated[col] = pat.phone || "";
         else if (lower.includes("alergia"))
           updated[col] = pat.allergies || "Sin alergias registradas";
@@ -3217,6 +3322,32 @@ export default function Page() {
     setRecordModalOpen(true);
   };
 
+  const openDetailModal = (row: Record<string, string>, idx: number) => {
+    const rowId = getRecordId(row, idx);
+    const titleName =
+      pickField(row, [
+        "Nombres y Apellidos (Niño/a)",
+        "Nombre Paciente",
+        "Paciente",
+        "Nombre",
+        "Médico",
+      ]) || `Registro ${rowId}`;
+
+    const entries = effectiveHeaders.map((col) => ({
+      label: col,
+      value:
+        row[col] !== undefined && String(row[col]).trim() !== ""
+          ? String(row[col]).trim()
+          : "—",
+    }));
+
+    setDetailRowModal({
+      title: titleName,
+      rowId,
+      entries,
+    });
+  };
+
   const handleDeleteRow = async (row: Record<string, string>, idx: number) => {
     const rowId = getRecordId(row, idx);
     setRecords((prev) => prev.filter((r, i) => getRecordId(r, i) !== rowId));
@@ -3288,7 +3419,11 @@ export default function Page() {
       );
 
       if (clinicalTab === "Pacientes") {
-        const firstName = pickField(payload, ["Nombre", "Paciente"]);
+        const firstName = pickField(payload, [
+          "Nombres y Apellidos (Niño/a)",
+          "Nombre",
+          "Paciente",
+        ]);
         const lastName = pickField(payload, ["Apellido"]);
         const fullName =
           [firstName, lastName].filter(Boolean).join(" ").trim() ||
@@ -3297,19 +3432,63 @@ export default function Page() {
         const newPatOption: PatientSummaryOption = {
           id: newId,
           name: fullName,
-          cedula: pickField(payload, ["Cédula", "Cedula"]) || "—",
-          birthDate: pickField(payload, ["Fecha Nacimiento"]) || "—",
-          age: pickField(payload, ["Edad"]) || "—",
+          cedula:
+            pickField(payload, [
+              "Cédula / Partida",
+              "Cédula",
+              "Cedula",
+            ]) || "—",
+          birthDate:
+            pickField(payload, ["Fecha de Nacimiento", "Fecha Nacimiento"]) ||
+            "—",
+          age: pickField(payload, ["Edad Exacta Dinámica", "Edad"]) || "—",
+          ageGroup: pickField(payload, ["Grupo Etario"]) || "—",
           sex: pickField(payload, ["Sexo"]) || "—",
-          representative: pickField(payload, ["Representante"]) || "—",
-          phone: pickField(payload, ["Teléfono", "Telefono"]) || "—",
+          bloodGroup: pickField(payload, ["Grupo Sanguíneo"]) || "—",
+          representative:
+            pickField(payload, [
+              "Nombre del Representante",
+              "Representante",
+            ]) || "—",
+          representativeIdDoc:
+            pickField(payload, ["Cédula Representante"]) || "—",
+          phone:
+            pickField(payload, [
+              "WhatsApp (584...)",
+              "Teléfono",
+              "Telefono",
+            ]) || "—",
+          email: pickField(payload, ["Correo Electrónico", "Correo"]) || "—",
+          address: pickField(payload, ["Dirección / Zona", "Dirección"]) || "—",
+          gestationalAge:
+            pickField(payload, ["EG al Nacer (Sem)"]) || "—",
+          birthAnthropometry:
+            pickField(payload, ["Peso / Talla al Nacer"]) || "—",
+          birthApgarScreening:
+            pickField(payload, ["Parto / Apgar / Tamizaje"]) || "—",
           allergies:
-            pickField(payload, ["Alergias"]) || "Sin alergias registradas",
-          weightKg: pickField(payload, ["Peso (kg)", "Peso"]) || "",
-          heightCm: pickField(payload, ["Talla (cm)", "Talla"]) || "",
-          headCircCm: pickField(payload, ["Perímetro Cefálico (cm)"]) || "",
-          lastDiagnosis: "Control pediátrico",
+            pickField(payload, [
+              "ALERTA ALERGIAS / RIESGO",
+              "Alergias",
+            ]) || "Sin alergias registradas",
+          weightKg:
+            pickField(payload, ["Peso Actual (kg)", "Peso (kg)", "Peso"]) ||
+            "",
+          heightCm:
+            pickField(payload, [
+              "Talla Actual (cm)",
+              "Talla (cm)",
+              "Talla",
+            ]) || "",
+          headCircCm:
+            pickField(payload, [
+              "PC Actual (cm)",
+              "Perímetro Cefálico (cm)",
+            ]) || "",
+          lastDiagnosis:
+            pickField(payload, ["Último Diagnóstico"]) || "Control pediátrico",
           status: pickField(payload, ["Estado"]) || "Activo",
+          extraFields: payload,
         };
 
         setPatientOptions((prev) => [
@@ -3960,12 +4139,12 @@ export default function Page() {
     0
   );
 
-  const inputBaseClass = `w-full rounded-lg border px-3 py-2 text-xs outline-none ${
+  const inputBaseClass = `w-full rounded-lg border px-3 py-2 text-xs outline-none transition ${
     theme.borderClass
   } ${
     theme.isDark
-      ? "bg-slate-800 text-slate-100 placeholder-slate-400"
-      : "bg-slate-50 text-slate-900 placeholder-slate-400"
+      ? "bg-slate-800/90 text-slate-100 placeholder-slate-400 focus:border-sky-400"
+      : "bg-slate-50/90 text-slate-900 placeholder-slate-400 focus:bg-white focus:border-sky-500"
   }`;
 
   const OWNER_MENU_ITEMS_LIST: {
@@ -4191,7 +4370,7 @@ export default function Page() {
           <main className="flex-1 max-w-7xl mx-auto p-4 md:p-6 space-y-5 min-w-0">
             <header
               style={{ backgroundColor: theme.surfaceBg }}
-              className={`border ${theme.borderClass} rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-2xs`}
+              className={`border ${theme.borderClass} rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs`}
             >
               <div className="flex items-center gap-3">
                 {!sidebarOpen && renderHamburgerButton(false)}
@@ -4222,7 +4401,7 @@ export default function Page() {
             {actionFeedback && (
               <div
                 style={{ backgroundColor: theme.surfaceBg }}
-                className={`border ${theme.borderClass} rounded-xl px-4 py-3 text-xs font-semibold flex items-center justify-between gap-3`}
+                className={`border ${theme.borderClass} rounded-2xl px-4 py-3 text-xs font-semibold flex items-center justify-between gap-3`}
               >
                 <span>{actionFeedback}</span>
                 <button
@@ -4240,7 +4419,7 @@ export default function Page() {
                 <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                   <div
                     style={{ backgroundColor: theme.surfaceBg }}
-                    className={`border ${theme.borderClass} rounded-xl p-4 shadow-2xs`}
+                    className={`border ${theme.borderClass} rounded-2xl p-4 shadow-xs`}
                   >
                     <p className={`text-xs font-semibold ${theme.textMuted}`}>
                       MRR Recurrente Mensual
@@ -4253,7 +4432,7 @@ export default function Page() {
 
                   <div
                     style={{ backgroundColor: theme.surfaceBg }}
-                    className={`border ${theme.borderClass} rounded-xl p-4 shadow-2xs`}
+                    className={`border ${theme.borderClass} rounded-2xl p-4 shadow-xs`}
                   >
                     <p className={`text-xs font-semibold ${theme.textMuted}`}>
                       Cuentas Activas
@@ -4268,7 +4447,7 @@ export default function Page() {
 
                   <div
                     style={{ backgroundColor: theme.surfaceBg }}
-                    className={`border ${theme.borderClass} rounded-xl p-4 shadow-2xs`}
+                    className={`border ${theme.borderClass} rounded-2xl p-4 shadow-xs`}
                   >
                     <p className={`text-xs font-semibold ${theme.textMuted}`}>
                       Usuarios Creados (Clientes)
@@ -4283,7 +4462,7 @@ export default function Page() {
 
                   <div
                     style={{ backgroundColor: theme.surfaceBg }}
-                    className={`border ${theme.borderClass} rounded-xl p-4 shadow-2xs`}
+                    className={`border ${theme.borderClass} rounded-2xl p-4 shadow-xs`}
                   >
                     <p className={`text-xs font-semibold ${theme.textMuted}`}>
                       Módulos SaaS Activos
@@ -4300,41 +4479,44 @@ export default function Page() {
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
                   <section
                     style={{ backgroundColor: theme.surfaceBg }}
-                    className={`lg:col-span-7 border ${theme.borderClass} rounded-xl p-5 shadow-2xs space-y-3`}
+                    className={`lg:col-span-7 border ${theme.borderClass} rounded-2xl p-5 shadow-xs space-y-3`}
                   >
                     <h2 className="text-sm font-bold">
                       Estado de Clientes y Facturación Mensual
                     </h2>
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-xs text-left border-collapse">
-                        <thead>
-                          <tr className="border-b border-slate-200 text-slate-500 uppercase text-[11px]">
-                            <th className="py-2 px-2.5">Cliente</th>
-                            <th className="py-2 px-2.5">Módulo</th>
-                            <th className="py-2 px-2.5">Usuarios</th>
-                            <th className="py-2 px-2.5">Mensualidad</th>
-                            <th className="py-2 px-2.5">Estado</th>
+                    <div className="overflow-x-auto rounded-xl border border-slate-200/80">
+                      <table className="w-full text-xs text-left">
+                        <thead className="bg-slate-50/90 border-b border-slate-200/80 text-slate-500 uppercase tracking-wider text-[11px]">
+                          <tr>
+                            <th className="py-3 px-3.5">Cliente</th>
+                            <th className="py-3 px-3.5">Módulo</th>
+                            <th className="py-3 px-3.5">Usuarios</th>
+                            <th className="py-3 px-3.5">Mensualidad</th>
+                            <th className="py-3 px-3.5">Estado</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
                           {clients.map((acc) => (
-                            <tr key={acc.id} className="hover:bg-slate-50">
-                              <td className="py-2.5 px-2.5">
+                            <tr
+                              key={acc.id}
+                              className="hover:bg-sky-50/40 transition-colors"
+                            >
+                              <td className="py-3.5 px-3.5">
                                 <div className="font-bold">{acc.clientName}</div>
                                 <div className="text-[11px] text-slate-500">
                                   {acc.id} · {acc.ownerName}
                                 </div>
                               </td>
-                              <td className="py-2.5 px-2.5">{acc.planName}</td>
-                              <td className="py-2.5 px-2.5">
+                              <td className="py-3.5 px-3.5">{acc.planName}</td>
+                              <td className="py-3.5 px-3.5">
                                 {acc.users.length} / {acc.userLimit}
                               </td>
-                              <td className="py-2.5 px-2.5 font-bold">
+                              <td className="py-3.5 px-3.5 font-bold">
                                 ${acc.monthlyPriceUsd}/mes
                               </td>
-                              <td className="py-2.5 px-2.5">
+                              <td className="py-3.5 px-3.5">
                                 <span
-                                  className={`px-2 py-0.5 rounded-full border text-[11px] font-semibold ${badgeStyle(
+                                  className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold ${badgeStyle(
                                     acc.status
                                   )}`}
                                 >
@@ -4350,7 +4532,7 @@ export default function Page() {
 
                   <section
                     style={{ backgroundColor: theme.surfaceBg }}
-                    className={`lg:col-span-5 border ${theme.borderClass} rounded-xl p-5 shadow-2xs space-y-3`}
+                    className={`lg:col-span-5 border ${theme.borderClass} rounded-2xl p-5 shadow-xs space-y-3`}
                   >
                     <h2 className="text-sm font-bold">
                       Resumen de Módulos Generales
@@ -4359,7 +4541,7 @@ export default function Page() {
                       {SAAS_MODULES.map((m) => (
                         <div
                           key={m.id}
-                          className="rounded-xl border border-slate-200 p-3 space-y-1"
+                          className="rounded-xl border border-slate-200/80 p-3.5 space-y-1 bg-slate-50/40"
                         >
                           <div className="flex items-center justify-between">
                             <span className="font-bold text-xs">
@@ -4385,7 +4567,7 @@ export default function Page() {
                 <form
                   onSubmit={handleSaveSaasClient}
                   style={{ backgroundColor: theme.surfaceBg }}
-                  className={`border ${theme.borderClass} rounded-xl p-5 shadow-2xs space-y-4`}
+                  className={`border ${theme.borderClass} rounded-2xl p-5 shadow-xs space-y-4`}
                 >
                   <h2 className="text-sm font-bold">
                     {editingClientId
@@ -4519,73 +4701,93 @@ export default function Page() {
 
                 <section
                   style={{ backgroundColor: theme.surfaceBg }}
-                  className={`border ${theme.borderClass} rounded-xl p-5 shadow-2xs space-y-3`}
+                  className={`border ${theme.borderClass} rounded-2xl p-5 shadow-xs space-y-3`}
                 >
                   <h2 className="text-sm font-bold">
                     Clientes Registrados ({clients.length})
                   </h2>
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    {clients.map((acc) => (
-                      <div
-                        key={acc.id}
-                        className="rounded-xl border border-slate-200 p-4 space-y-2.5 text-xs"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <span className="text-[11px] font-bold text-sky-700">
-                              {acc.id}
-                            </span>
-                            <h3 className="font-bold text-sm">
-                              {acc.clientName}
-                            </h3>
-                          </div>
-                          <span
-                            className={`px-2 py-0.5 rounded-full border text-[11px] font-semibold ${badgeStyle(
-                              acc.status
-                            )}`}
+                  <div className="overflow-x-auto rounded-xl border border-slate-200/80">
+                    <table className="w-full text-xs text-left">
+                      <thead className="bg-slate-50/90 border-b border-slate-200/80 text-slate-500 uppercase tracking-wider text-[11px]">
+                        <tr>
+                          <th className="py-3 px-3.5">Cliente</th>
+                          <th className="py-3 px-3.5">Titular y Contacto</th>
+                          <th className="py-3 px-3.5">Módulo y Mensualidad</th>
+                          <th className="py-3 px-3.5">Usuarios</th>
+                          <th className="py-3 px-3.5">Estado</th>
+                          <th className="py-3 px-3.5 text-right">Acciones</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {clients.map((acc) => (
+                          <tr
+                            key={acc.id}
+                            className="hover:bg-sky-50/40 transition-colors"
                           >
-                            {acc.status}
-                          </span>
-                        </div>
-                        <div className="space-y-1 text-slate-600">
-                          <p>
-                            <strong>Titular:</strong> {acc.ownerName}
-                          </p>
-                          <p>
-                            <strong>Correo:</strong> {acc.email}
-                          </p>
-                          <p>
-                            <strong>Módulo:</strong> {acc.planName} ($
-                            {acc.monthlyPriceUsd}/mes)
-                          </p>
-                          <p>
-                            <strong>Vencimiento:</strong> {acc.dueDate}
-                          </p>
-                          <p>
-                            <strong>Usuarios:</strong> {acc.users.length} /{" "}
-                            {acc.userLimit} (
-                            {acc.users.map((u) => u.username).join(", ")})
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-2 pt-2 border-t border-slate-100">
-                          <button
-                            type="button"
-                            onClick={() => openEditClient(acc)}
-                            className="rounded-lg border border-slate-300 px-3 py-1.5 text-[11px] font-semibold"
-                          >
-                            Editar
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleEnterClientModule(acc)}
-                            style={{ backgroundColor: theme.accentHex }}
-                            className="rounded-lg px-3 py-1.5 text-[11px] font-bold text-white"
-                          >
-                            Gestionar Módulos
-                          </button>
-                        </div>
-                      </div>
-                    ))}
+                            <td className="py-3.5 px-3.5">
+                              <div className="text-[11px] font-bold text-sky-700">
+                                {acc.id}
+                              </div>
+                              <div className="font-bold text-sm">
+                                {acc.clientName}
+                              </div>
+                            </td>
+                            <td className="py-3.5 px-3.5">
+                              <div className="font-medium text-slate-800">
+                                {acc.ownerName}
+                              </div>
+                              <div className="text-[11px] text-slate-500">
+                                {acc.email}
+                              </div>
+                            </td>
+                            <td className="py-3.5 px-3.5">
+                              <div className="font-semibold">
+                                {acc.planName}
+                              </div>
+                              <div className="text-[11px] text-slate-500">
+                                ${acc.monthlyPriceUsd}/mes · Vence {acc.dueDate}
+                              </div>
+                            </td>
+                            <td className="py-3.5 px-3.5">
+                              <div className="font-semibold">
+                                {acc.users.length} / {acc.userLimit}
+                              </div>
+                              <div className="text-[11px] text-slate-500">
+                                {acc.users.map((u) => u.username).join(", ")}
+                              </div>
+                            </td>
+                            <td className="py-3.5 px-3.5">
+                              <span
+                                className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold ${badgeStyle(
+                                  acc.status
+                                )}`}
+                              >
+                                {acc.status}
+                              </span>
+                            </td>
+                            <td className="py-3.5 px-3.5 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => openEditClient(acc)}
+                                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-[11px] font-semibold hover:bg-slate-50"
+                                >
+                                  Editar
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleEnterClientModule(acc)}
+                                  style={{ backgroundColor: theme.accentHex }}
+                                  className="rounded-lg px-3 py-1.5 text-[11px] font-bold text-white hover:opacity-95"
+                                >
+                                  Gestionar Módulos
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
                 </section>
               </div>
@@ -4595,7 +4797,7 @@ export default function Page() {
               <div className="space-y-5">
                 <section
                   style={{ backgroundColor: theme.surfaceBg }}
-                  className={`border ${theme.borderClass} rounded-xl p-5 shadow-2xs space-y-4`}
+                  className={`border ${theme.borderClass} rounded-2xl p-5 shadow-xs space-y-4`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
@@ -4658,25 +4860,37 @@ export default function Page() {
                       Usuarios Registrados en {selectedClient.clientName} (
                       {selectedClient.users.length})
                     </h3>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                      {selectedClient.users.map((u) => (
-                        <div
-                          key={u.id}
-                          className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs flex items-center justify-between gap-2"
-                        >
-                          <div>
-                            <div className="font-bold text-slate-900">
-                              {u.name}
-                            </div>
-                            <div className="text-[11px] text-slate-600">
-                              @{u.username} · {u.roleLabel}
-                            </div>
-                          </div>
-                          <span className="px-2 py-0.5 rounded-full border text-[10px] font-semibold bg-emerald-100 text-emerald-800 border-emerald-200">
-                            {u.active ? "Activo" : "Inactivo"}
-                          </span>
-                        </div>
-                      ))}
+                    <div className="overflow-x-auto rounded-xl border border-slate-200/80">
+                      <table className="w-full text-xs text-left">
+                        <thead className="bg-slate-50/90 border-b border-slate-200/80 text-slate-500 uppercase tracking-wider text-[11px]">
+                          <tr>
+                            <th className="py-2.5 px-3.5">Nombre</th>
+                            <th className="py-2.5 px-3.5">Usuario</th>
+                            <th className="py-2.5 px-3.5">Rol</th>
+                            <th className="py-2.5 px-3.5">Estado</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {selectedClient.users.map((u) => (
+                            <tr key={u.id} className="hover:bg-slate-50/70">
+                              <td className="py-2.5 px-3.5 font-bold text-slate-900">
+                                {u.name}
+                              </td>
+                              <td className="py-2.5 px-3.5 text-slate-700">
+                                @{u.username}
+                              </td>
+                              <td className="py-2.5 px-3.5 text-slate-600">
+                                {u.roleLabel}
+                              </td>
+                              <td className="py-2.5 px-3.5">
+                                <span className="px-2.5 py-0.5 rounded-full border text-[11px] font-semibold bg-emerald-50 text-emerald-700 border-emerald-200">
+                                  {u.active ? "Activo" : "Inactivo"}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
                     </div>
                   </div>
 
@@ -4761,7 +4975,6 @@ export default function Page() {
 
   const canEditCurrentModule = EDITABLE_MODULES.has(clinicalTab);
   const canDeleteCurrentModule = DELETABLE_MODULES.has(clinicalTab);
-  const supportsKanban = KANBAN_ENABLED_MODULES.has(clinicalTab);
   const activeClientName =
     selectedClient?.clientName || "CLÍNICA PEDIÁTRICA SAN JOSÉ";
   const currentTabMeta = CLINICAL_NAV.find((n) => n.name === clinicalTab);
@@ -4775,24 +4988,6 @@ export default function Page() {
         .includes(q)
     );
   });
-
-  const kanbanColumns = useMemo(() => {
-    const groups: Record<
-      string,
-      { row: Record<string, string>; idx: number }[]
-    > = {};
-    filteredStandardRecords.forEach((row, idx) => {
-      const statusVal =
-        pickField(row, [
-          "Estado",
-          "Estado Inmunización",
-          "Especialidad",
-        ]) || "General";
-      if (!groups[statusVal]) groups[statusVal] = [];
-      groups[statusVal].push({ row, idx });
-    });
-    return Object.entries(groups);
-  }, [filteredStandardRecords]);
 
   return (
     <div
@@ -4818,7 +5013,7 @@ export default function Page() {
             <>
               <header
                 style={{ backgroundColor: theme.surfaceBg }}
-                className={`border ${theme.borderClass} rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-2xs`}
+                className={`border ${theme.borderClass} rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs`}
               >
                 <div className="flex items-center gap-3 min-w-0">
                   {!sidebarOpen && renderHamburgerButton(false)}
@@ -4876,7 +5071,7 @@ export default function Page() {
               {actionFeedback && (
                 <div
                   style={{ backgroundColor: theme.surfaceBg }}
-                  className={`border ${theme.borderClass} rounded-xl px-4 py-3 text-xs font-semibold flex items-center justify-between gap-3`}
+                  className={`border ${theme.borderClass} rounded-2xl px-4 py-3 text-xs font-semibold flex items-center justify-between gap-3`}
                 >
                   <span>{actionFeedback}</span>
                   <button
@@ -4892,7 +5087,7 @@ export default function Page() {
               <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div
                   style={{ backgroundColor: theme.surfaceBg }}
-                  className={`border ${theme.borderClass} rounded-xl p-4 shadow-2xs`}
+                  className={`border ${theme.borderClass} rounded-2xl p-4 shadow-xs`}
                 >
                   <p className={`text-xs font-semibold ${theme.textMuted}`}>
                     Cobrado
@@ -4908,7 +5103,7 @@ export default function Page() {
 
                 <div
                   style={{ backgroundColor: theme.surfaceBg }}
-                  className={`border ${theme.borderClass} rounded-xl p-4 shadow-2xs`}
+                  className={`border ${theme.borderClass} rounded-2xl p-4 shadow-xs`}
                 >
                   <p className={`text-xs font-semibold ${theme.textMuted}`}>
                     Por cobrar / Presupuestos
@@ -4924,7 +5119,7 @@ export default function Page() {
 
                 <div
                   style={{ backgroundColor: theme.surfaceBg }}
-                  className={`border ${theme.borderClass} rounded-xl p-4 shadow-2xs`}
+                  className={`border ${theme.borderClass} rounded-2xl p-4 shadow-xs`}
                 >
                   <p className={`text-xs font-semibold ${theme.textMuted}`}>
                     Métodos de pago
@@ -4952,7 +5147,7 @@ export default function Page() {
 
               <section
                 style={{ backgroundColor: theme.surfaceBg }}
-                className={`border ${theme.borderClass} rounded-xl p-4 shadow-2xs space-y-3`}
+                className={`border ${theme.borderClass} rounded-2xl p-5 shadow-xs space-y-3`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
@@ -4970,31 +5165,34 @@ export default function Page() {
                   </div>
                 </div>
 
-                <div className="overflow-x-auto">
-                  <table className="w-full text-xs text-left border-collapse">
-                    <thead>
-                      <tr className="border-b border-slate-200 text-slate-500 uppercase text-[11px]">
-                        <th className="py-2 px-2.5">Rubro / Servicio</th>
-                        <th className="py-2 px-2.5">Tipo</th>
-                        <th className="py-2 px-2.5">Detalle</th>
-                        <th className="py-2 px-2.5">Costo (USD / Bs. BCV)</th>
+                <div className="overflow-x-auto rounded-xl border border-slate-200/80">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-slate-50/90 border-b border-slate-200/80 text-slate-500 uppercase tracking-wider text-[11px]">
+                      <tr>
+                        <th className="py-3 px-3.5">Rubro / Servicio</th>
+                        <th className="py-3 px-3.5">Tipo</th>
+                        <th className="py-3 px-3.5">Detalle</th>
+                        <th className="py-3 px-3.5">Costo (USD / Bs. BCV)</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {serviceCosts.map((sc) => (
-                        <tr key={sc.id} className="hover:bg-slate-50">
-                          <td className="py-2 px-2.5 font-semibold text-slate-900">
+                        <tr
+                          key={sc.id}
+                          className="hover:bg-sky-50/40 transition-colors"
+                        >
+                          <td className="py-3 px-3.5 font-semibold">
                             {sc.serviceName}
                           </td>
-                          <td className="py-2 px-2.5">
-                            <span className="px-2 py-0.5 rounded-full border text-[11px] font-semibold bg-sky-50 text-sky-800 border-sky-200">
+                          <td className="py-3 px-3.5">
+                            <span className="px-2.5 py-0.5 rounded-full border text-[11px] font-semibold bg-sky-50 text-sky-700 border-sky-200">
                               {sc.category}
                             </span>
                           </td>
-                          <td className="py-2 px-2.5 text-slate-600">
+                          <td className={`py-3 px-3.5 ${theme.textMuted}`}>
                             {sc.notes}
                           </td>
-                          <td className="py-2 px-2.5 whitespace-nowrap">
+                          <td className="py-3 px-3.5 whitespace-nowrap">
                             <div className="flex items-center gap-2">
                               <span>$</span>
                               <input
@@ -5007,9 +5205,9 @@ export default function Page() {
                                     e.target.value
                                   )
                                 }
-                                className="w-20 rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-bold text-slate-900"
+                                className="w-20 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-bold text-slate-900"
                               />
-                              <span className="text-slate-500">
+                              <span className={theme.textMuted}>
                                 · Bs. {formatBs(sc.priceUsd)}
                               </span>
                             </div>
@@ -5024,7 +5222,7 @@ export default function Page() {
               <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
                 <section
                   style={{ backgroundColor: theme.surfaceBg }}
-                  className={`xl:col-span-8 border ${theme.borderClass} rounded-xl p-4 shadow-2xs space-y-4`}
+                  className={`xl:col-span-8 border ${theme.borderClass} rounded-2xl p-5 shadow-xs space-y-4`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-1.5">
@@ -5048,9 +5246,9 @@ export default function Page() {
                           key={tab.key}
                           type="button"
                           onClick={() => setBillingFilter(tab.key)}
-                          className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                          className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
                             billingFilter === tab.key
-                              ? "bg-sky-600 text-white"
+                              ? "bg-sky-600 text-white shadow-2xs"
                               : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                           }`}
                         >
@@ -5068,16 +5266,16 @@ export default function Page() {
                     />
                   </div>
 
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-xs text-left border-collapse">
-                      <thead>
-                        <tr className="border-b border-slate-200 text-slate-500 uppercase text-[11px]">
-                          <th className="py-2.5 px-2.5">Paciente y fecha</th>
-                          <th className="py-2.5 px-2.5">Concepto</th>
-                          <th className="py-2.5 px-2.5">Monto</th>
-                          <th className="py-2.5 px-2.5">Método y ref.</th>
-                          <th className="py-2.5 px-2.5">Estado</th>
-                          <th className="py-2.5 px-2.5 text-right">Acciones</th>
+                  <div className="overflow-x-auto rounded-xl border border-slate-200/80">
+                    <table className="w-full text-xs text-left">
+                      <thead className="bg-slate-50/90 border-b border-slate-200/80 text-slate-500 uppercase tracking-wider text-[11px]">
+                        <tr>
+                          <th className="py-3 px-3.5">Paciente y fecha</th>
+                          <th className="py-3 px-3.5">Concepto</th>
+                          <th className="py-3 px-3.5">Monto</th>
+                          <th className="py-3 px-3.5">Método y ref.</th>
+                          <th className="py-3 px-3.5">Estado</th>
+                          <th className="py-3 px-3.5 text-right">Acciones</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
@@ -5087,47 +5285,43 @@ export default function Page() {
                             <tr
                               key={row.id}
                               onClick={() => setActiveBillingId(row.id)}
-                              className={`cursor-pointer transition ${
+                              className={`cursor-pointer transition-colors ${
                                 isSelected
                                   ? "bg-sky-50/70"
-                                  : "hover:bg-slate-50"
+                                  : "hover:bg-slate-50/80"
                               }`}
                             >
-                              <td className="py-2.5 px-2.5">
-                                <div className="font-bold text-slate-900">
+                              <td className="py-3.5 px-3.5">
+                                <div className="font-bold">
                                   {row.patientName}
                                 </div>
-                                <div className="text-[11px] text-slate-500">
+                                <div className={`text-[11px] ${theme.textMuted}`}>
                                   {row.patientId} · {row.date}
                                 </div>
                               </td>
-                              <td className="py-2.5 px-2.5">
-                                <div className="font-medium text-slate-800">
-                                  {row.concept}
-                                </div>
-                                <div className="text-[11px] text-slate-500">
+                              <td className="py-3.5 px-3.5">
+                                <div className="font-medium">{row.concept}</div>
+                                <div className={`text-[11px] ${theme.textMuted}`}>
                                   {row.representative} · {row.category}
                                 </div>
                               </td>
-                              <td className="py-2.5 px-2.5 whitespace-nowrap">
-                                <div className="font-bold text-slate-900">
+                              <td className="py-3.5 px-3.5 whitespace-nowrap">
+                                <div className="font-bold">
                                   ${row.amountUsd.toFixed(2)}
                                 </div>
-                                <div className="text-[11px] text-slate-500">
+                                <div className={`text-[11px] ${theme.textMuted}`}>
                                   Bs. {formatBs(row.amountUsd)}
                                 </div>
                               </td>
-                              <td className="py-2.5 px-2.5">
-                                <div className="font-medium text-slate-800">
-                                  {row.method}
-                                </div>
-                                <div className="text-[11px] text-slate-500">
+                              <td className="py-3.5 px-3.5">
+                                <div className="font-medium">{row.method}</div>
+                                <div className={`text-[11px] ${theme.textMuted}`}>
                                   {row.reference}
                                 </div>
                               </td>
-                              <td className="py-2.5 px-2.5 whitespace-nowrap">
+                              <td className="py-3.5 px-3.5 whitespace-nowrap">
                                 <span
-                                  className={`px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${badgeStyle(
+                                  className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold ${badgeStyle(
                                     row.status
                                   )}`}
                                 >
@@ -5135,7 +5329,7 @@ export default function Page() {
                                 </span>
                               </td>
                               <td
-                                className="py-2.5 px-2.5 whitespace-nowrap text-right"
+                                className="py-3.5 px-3.5 whitespace-nowrap text-right"
                                 onClick={(e) => e.stopPropagation()}
                               >
                                 <div className="inline-flex items-center gap-1.5">
@@ -5166,14 +5360,14 @@ export default function Page() {
                 {activeBillingItem && (
                   <aside
                     style={{ backgroundColor: theme.surfaceBg }}
-                    className={`xl:col-span-4 border ${theme.borderClass} rounded-xl p-4 shadow-2xs space-y-3`}
+                    className={`xl:col-span-4 border ${theme.borderClass} rounded-2xl p-4 shadow-xs space-y-3`}
                   >
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-bold uppercase tracking-wider text-sky-700">
                         Seguimiento y Caja · {activeBillingItem.id}
                       </span>
                       <span
-                        className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold ${badgeStyle(
+                        className={`px-2.5 py-0.5 rounded-full border text-[10px] font-semibold ${badgeStyle(
                           activeBillingItem.status
                         )}`}
                       >
@@ -5181,7 +5375,7 @@ export default function Page() {
                       </span>
                     </div>
 
-                    <div className="rounded-lg bg-slate-50 border border-slate-200 p-3 space-y-1 text-xs">
+                    <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-1 text-xs">
                       <p className="font-bold text-slate-900">
                         {activeBillingItem.patientName}
                       </p>
@@ -5193,12 +5387,12 @@ export default function Page() {
                       </p>
                     </div>
 
-                    <div className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900">
+                    <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900">
                       <p className="font-bold">Detalle de seguimiento:</p>
                       <p className="mt-0.5">{activeBillingItem.followUpNote}</p>
                     </div>
 
-                    <div className="rounded-lg bg-sky-50 border border-sky-200 p-3 text-xs text-sky-950 flex items-center justify-between">
+                    <div className="rounded-xl bg-sky-50 border border-sky-200 p-3 text-xs text-sky-950 flex items-center justify-between">
                       <span>Tasa BCV aplicada:</span>
                       <strong>Bs. {formattedBcvRate} / $</strong>
                     </div>
@@ -5231,7 +5425,7 @@ export default function Page() {
             <>
               <header
                 style={{ backgroundColor: theme.surfaceBg }}
-                className={`border ${theme.borderClass} rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-2xs`}
+                className={`border ${theme.borderClass} rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs`}
               >
                 <div className="flex items-center gap-3 min-w-0">
                   {!sidebarOpen && renderHamburgerButton(false)}
@@ -5296,7 +5490,7 @@ export default function Page() {
               {actionFeedback && (
                 <div
                   style={{ backgroundColor: theme.surfaceBg }}
-                  className={`border ${theme.borderClass} rounded-xl px-4 py-3 text-xs font-semibold flex items-center justify-between gap-3`}
+                  className={`border ${theme.borderClass} rounded-2xl px-4 py-3 text-xs font-semibold flex items-center justify-between gap-3`}
                 >
                   <span>{actionFeedback}</span>
                   <button
@@ -5312,7 +5506,7 @@ export default function Page() {
               <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div
                   style={{ backgroundColor: theme.surfaceBg }}
-                  className={`border ${theme.borderClass} rounded-xl p-4 shadow-2xs`}
+                  className={`border ${theme.borderClass} rounded-2xl p-4 shadow-xs`}
                 >
                   <p className={`text-xs font-semibold ${theme.textMuted}`}>
                     Ítems Activos
@@ -5324,7 +5518,7 @@ export default function Page() {
 
                 <div
                   style={{ backgroundColor: theme.surfaceBg }}
-                  className="border border-amber-300 bg-amber-50/40 rounded-xl p-4 shadow-2xs"
+                  className="border border-amber-300 bg-amber-50/40 rounded-2xl p-4 shadow-xs"
                 >
                   <p className="text-xs font-semibold text-amber-800">
                     Alerta de Reposición
@@ -5336,7 +5530,7 @@ export default function Page() {
 
                 <div
                   style={{ backgroundColor: theme.surfaceBg }}
-                  className={`border ${theme.borderClass} rounded-xl p-4 shadow-2xs`}
+                  className={`border ${theme.borderClass} rounded-2xl p-4 shadow-xs`}
                 >
                   <p className={`text-xs font-semibold ${theme.textMuted}`}>
                     Valor Inventario (Costo)
@@ -5352,7 +5546,7 @@ export default function Page() {
 
                 <div
                   style={{ backgroundColor: theme.surfaceBg }}
-                  className={`border ${theme.borderClass} rounded-xl p-4 shadow-2xs`}
+                  className={`border ${theme.borderClass} rounded-2xl p-4 shadow-xs`}
                 >
                   <p className={`text-xs font-semibold ${theme.textMuted}`}>
                     Valor Inventario (Venta)
@@ -5369,7 +5563,7 @@ export default function Page() {
 
               <section
                 style={{ backgroundColor: theme.surfaceBg }}
-                className={`border ${theme.borderClass} rounded-xl p-4 shadow-2xs space-y-4`}
+                className={`border ${theme.borderClass} rounded-2xl p-5 shadow-xs space-y-4`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -5405,9 +5599,9 @@ export default function Page() {
                         key={chip.key}
                         type="button"
                         onClick={() => setInventoryFilter(chip.key)}
-                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                        className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
                           inventoryFilter === chip.key
-                            ? "bg-sky-600 text-white"
+                            ? "bg-sky-600 text-white shadow-2xs"
                             : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                         }`}
                       >
@@ -5425,53 +5619,56 @@ export default function Page() {
                   />
                 </div>
 
-                <div className="overflow-x-auto">
-                  <table className="w-full text-xs text-left border-collapse">
-                    <thead>
-                      <tr className="border-b border-slate-200 text-slate-500 uppercase text-[11px]">
-                        <th className="py-2.5 px-2.5">Ítem / Lote</th>
-                        <th className="py-2.5 px-2.5">Categoría / Vence</th>
-                        <th className="py-2.5 px-2.5">Stock Actual</th>
-                        <th className="py-2.5 px-2.5">Estado</th>
-                        <th className="py-2.5 px-2.5">Costo (Editable)</th>
-                        <th className="py-2.5 px-2.5 text-right">Acciones</th>
+                <div className="overflow-x-auto rounded-xl border border-slate-200/80">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-slate-50/90 border-b border-slate-200/80 text-slate-500 uppercase tracking-wider text-[11px]">
+                      <tr>
+                        <th className="py-3 px-3.5">Ítem / Lote</th>
+                        <th className="py-3 px-3.5">Categoría / Vence</th>
+                        <th className="py-3 px-3.5">Stock Actual</th>
+                        <th className="py-3 px-3.5">Estado</th>
+                        <th className="py-3 px-3.5">Costo (Editable)</th>
+                        <th className="py-3 px-3.5 text-right">Acciones</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {filteredInventory.map((item) => (
-                        <tr key={item.id} className="hover:bg-slate-50">
-                          <td className="py-2.5 px-2.5">
-                            <div className="font-bold text-slate-900">
+                        <tr
+                          key={item.id}
+                          className="hover:bg-sky-50/40 transition-colors"
+                        >
+                          <td className="py-3.5 px-3.5">
+                            <div className="font-bold">
                               {item.id} · {item.name}
                             </div>
-                            <div className="text-[11px] text-slate-500">
+                            <div className={`text-[11px] ${theme.textMuted}`}>
                               Lote {item.lot}
                             </div>
                           </td>
-                          <td className="py-2.5 px-2.5">
-                            <div className="text-slate-800">{item.category}</div>
-                            <div className="text-[11px] text-slate-500">
+                          <td className="py-3.5 px-3.5">
+                            <div>{item.category}</div>
+                            <div className={`text-[11px] ${theme.textMuted}`}>
                               Vence {item.expiryDate}
                             </div>
                           </td>
-                          <td className="py-2.5 px-2.5 whitespace-nowrap">
-                            <span className="font-extrabold text-slate-900 text-sm">
+                          <td className="py-3.5 px-3.5 whitespace-nowrap">
+                            <span className="font-extrabold text-sm">
                               {item.currentStock}
                             </span>{" "}
-                            <span className="text-[11px] text-slate-500">
+                            <span className={`text-[11px] ${theme.textMuted}`}>
                               unidades (Mín. {item.minStock})
                             </span>
                           </td>
-                          <td className="py-2.5 px-2.5 whitespace-nowrap">
+                          <td className="py-3.5 px-3.5 whitespace-nowrap">
                             <span
-                              className={`px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${badgeStyle(
+                              className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold ${badgeStyle(
                                 item.statusLabel
                               )}`}
                             >
                               {item.statusLabel}
                             </span>
                           </td>
-                          <td className="py-2.5 px-2.5 whitespace-nowrap">
+                          <td className="py-3.5 px-3.5 whitespace-nowrap">
                             {editingCostId === item.id ? (
                               <input
                                 type="number"
@@ -5487,7 +5684,7 @@ export default function Page() {
                                     commitInlineCostPrice(item.id);
                                   }
                                 }}
-                                className="w-24 rounded border border-sky-500 bg-white px-2 py-0.5 text-xs font-bold text-slate-900"
+                                className="w-24 rounded-lg border border-sky-500 bg-white px-2 py-1 text-xs font-bold text-slate-900"
                               />
                             ) : (
                               <button
@@ -5497,19 +5694,19 @@ export default function Page() {
                                   setEditingCostValue(String(item.costUsd));
                                 }}
                                 title="Clic para editar costo"
-                                className="inline-flex items-center gap-1 rounded bg-slate-100 hover:bg-slate-200 border border-slate-300 px-2.5 py-1 text-xs font-bold text-slate-900"
+                                className="inline-flex items-center gap-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 px-2.5 py-1 text-xs font-bold text-slate-900"
                               >
                                 ${item.costUsd.toFixed(2)} ✎
                               </button>
                             )}
                           </td>
-                          <td className="py-2.5 px-2.5 whitespace-nowrap text-right">
+                          <td className="py-3.5 px-3.5 whitespace-nowrap text-right">
                             <div className="inline-flex items-center gap-1">
                               <button
                                 type="button"
                                 onClick={() => handleAdjustStock(item.id, 1, 0)}
                                 title="Sumar stock (+)"
-                                className="rounded-md bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-bold px-2 py-1 text-[11px]"
+                                className="rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-bold px-2.5 py-1 text-[11px]"
                               >
                                 +
                               </button>
@@ -5517,14 +5714,14 @@ export default function Page() {
                                 type="button"
                                 onClick={() => handleAdjustStock(item.id, 0, 1)}
                                 title="Restar stock (-)"
-                                className="rounded-md bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold px-2 py-1 text-[11px]"
+                                className="rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold px-2.5 py-1 text-[11px]"
                               >
                                 -
                               </button>
                               <button
                                 type="button"
                                 onClick={() => openEditInventoryModal(item)}
-                                className="rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-semibold px-2 py-1 text-[11px]"
+                                className="rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-semibold px-2.5 py-1 text-[11px]"
                               >
                                 Editar
                               </button>
@@ -5540,7 +5737,7 @@ export default function Page() {
           ) : clinicalTab === "Configuracion" ? (
             <section
               style={{ backgroundColor: theme.surfaceBg }}
-              className={`border ${theme.borderClass} rounded-xl p-5 shadow-2xs space-y-5`}
+              className={`border ${theme.borderClass} rounded-2xl p-5 shadow-xs space-y-5`}
             >
               <div>
                 <h2 className="text-base font-bold">
@@ -5594,7 +5791,7 @@ export default function Page() {
                       setActionFeedback("Spreadsheet ID actualizado.");
                     }}
                     style={{ backgroundColor: theme.accentHex }}
-                    className="rounded-lg px-4 py-2 text-xs font-bold text-white"
+                    className="rounded-xl px-4 py-2 text-xs font-bold text-white"
                   >
                     Guardar ID
                   </button>
@@ -5605,7 +5802,7 @@ export default function Page() {
             <>
               <header
                 style={{ backgroundColor: theme.surfaceBg }}
-                className={`border ${theme.borderClass} rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-2xs`}
+                className={`border ${theme.borderClass} rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs`}
               >
                 <div className="flex items-center gap-3 min-w-0">
                   {!sidebarOpen && renderHamburgerButton(false)}
@@ -5637,35 +5834,9 @@ export default function Page() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  {supportsKanban && (
-                    <div className="inline-flex rounded-xl border border-slate-200 overflow-hidden bg-slate-50">
-                      <button
-                        type="button"
-                        onClick={() => setViewMode("kanban")}
-                        className={`px-3 py-1.5 text-xs font-semibold ${
-                          viewMode === "kanban"
-                            ? "bg-sky-600 text-white"
-                            : "text-slate-700 hover:bg-slate-100"
-                        }`}
-                      >
-                        Kanban
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setViewMode("table")}
-                        className={`px-3 py-1.5 text-xs font-semibold ${
-                          viewMode === "table"
-                            ? "bg-sky-600 text-white"
-                            : "text-slate-700 hover:bg-slate-100"
-                        }`}
-                      >
-                        Tabla
-                      </button>
-                    </div>
-                  )}
-
                   {(clinicalTab === "Consultas" ||
-                    clinicalTab === "Farmacia y Órdenes") && (
+                    clinicalTab === "Farmacia y Órdenes" ||
+                    clinicalTab === "Pacientes") && (
                     <button
                       type="button"
                       onClick={() => {
@@ -5707,7 +5878,7 @@ export default function Page() {
               {actionFeedback && (
                 <div
                   style={{ backgroundColor: theme.surfaceBg }}
-                  className={`border ${theme.borderClass} rounded-xl px-4 py-3 text-xs font-semibold flex items-center justify-between gap-3`}
+                  className={`border ${theme.borderClass} rounded-2xl px-4 py-3 text-xs font-semibold flex items-center justify-between gap-3`}
                 >
                   <span>{actionFeedback}</span>
                   <button
@@ -5721,22 +5892,22 @@ export default function Page() {
               )}
 
               {sheetError && (
-                <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
+                <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
                   {sheetError}
                 </div>
               )}
 
               <section
                 style={{ backgroundColor: theme.surfaceBg }}
-                className={`border ${theme.borderClass} rounded-xl p-5 shadow-2xs space-y-4`}
+                className={`border ${theme.borderClass} rounded-2xl p-5 shadow-xs space-y-4`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="w-full sm:w-80">
+                  <div className="w-full sm:w-96">
                     <input
                       type="text"
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
-                      placeholder={`Buscar por nombre, apellido, cédula o diagnóstico en ${clinicalTab}...`}
+                      placeholder={`Buscar por nombre, representante, cédula, alergia o diagnóstico en ${clinicalTab}...`}
                       className={inputBaseClass}
                     />
                   </div>
@@ -5753,470 +5924,344 @@ export default function Page() {
                   </p>
                 ) : null}
 
-                {supportsKanban && viewMode === "kanban" ? (
-                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-start">
-                    {kanbanColumns.length === 0 ? (
-                      <div
-                        className={`col-span-full py-8 text-center text-xs ${theme.textMuted}`}
-                      >
-                        No hay registros para mostrar en Kanban.
-                      </div>
-                    ) : (
-                      kanbanColumns.map(([colStatus, items]) => (
-                        <div
-                          key={colStatus}
+                <div
+                  className={`overflow-x-auto rounded-xl border ${theme.borderClass}`}
+                >
+                  <table className="min-w-full text-xs text-left">
+                    <thead
+                      style={{ backgroundColor: theme.surfaceSoftBg }}
+                      className={`border-b uppercase tracking-wider text-[11px] ${theme.borderClass} ${theme.textMuted}`}
+                    >
+                      <tr>
+                        {effectiveHeaders.map((col) => (
+                          <th
+                            key={col}
+                            className="py-3 px-4 font-bold whitespace-nowrap"
+                          >
+                            {col}
+                          </th>
+                        ))}
+                        <th
                           style={{ backgroundColor: theme.surfaceSoftBg }}
-                          className={`rounded-xl border ${theme.borderClass} p-3.5 space-y-3`}
+                          className="py-3 px-4 font-bold whitespace-nowrap text-right sticky right-0"
                         >
-                          <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200/80">
-                            <span
-                              className={`px-2.5 py-0.5 rounded-full border text-xs font-bold ${badgeStyle(
-                                colStatus
-                              )}`}
-                            >
-                              {colStatus}
-                            </span>
-                            <span
-                              className={`text-xs font-bold ${theme.textMuted}`}
-                            >
-                              {items.length}
-                            </span>
-                          </div>
-
-                          <div className="space-y-3">
-                            {items.map(({ row, idx }) => {
-                              const rowId = getRecordId(row, idx);
-                              const matchedPatId = pickField(row, [
-                                "ID Paciente",
-                                "Paciente ID",
-                              ]);
-                              const rowPacName = pickField(row, [
-                                "Nombre Paciente",
-                                "Paciente",
-                                "Nombre",
-                                "Médico",
-                              ]);
-                              const matchedPatient =
-                                patientOptions.find(
-                                  (p) =>
-                                    p.id === matchedPatId ||
-                                    p.name.toLowerCase() ===
-                                      rowPacName.toLowerCase()
-                                ) || patientOptions[0];
-
-                              return (
-                                <div
-                                  key={rowId}
-                                  style={{ backgroundColor: theme.surfaceBg }}
-                                  className={`rounded-xl border ${theme.borderClass} p-3.5 shadow-2xs space-y-2 text-xs`}
-                                >
-                                  <div className="flex items-start justify-between gap-2">
-                                    <div>
-                                      <span
-                                        style={{ color: theme.accentHex }}
-                                        className="text-[11px] font-extrabold"
-                                      >
-                                        {rowId}
-                                      </span>
-                                      <h3 className="font-bold text-sm leading-snug">
-                                        {rowPacName || `Registro #${idx + 1}`}
-                                      </h3>
-                                    </div>
-                                  </div>
-
-                                  <div className="space-y-1 text-[11px] border-t border-slate-100 pt-2">
-                                    {effectiveHeaders.map((col) => {
-                                      const val = String(row[col] ?? "").trim();
-                                      if (!val) return null;
-                                      return (
-                                        <div
-                                          key={col}
-                                          className="flex flex-col gap-0.5"
-                                        >
-                                          <span
-                                            className={`font-semibold ${theme.textMuted}`}
-                                          >
-                                            {col}:
-                                          </span>
-                                          <span className="font-medium break-words">
-                                            {val}
-                                          </span>
-                                        </div>
-                                      );
-                                    })}
-                                  </div>
-
-                                  <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">
-                                    {canEditCurrentModule && (
-                                      <button
-                                        type="button"
-                                        onClick={() => openEditModal(row, idx)}
-                                        className={`rounded-lg border ${theme.borderClass} px-2.5 py-1 text-[11px] font-semibold`}
-                                      >
-                                        Editar
-                                      </button>
-                                    )}
-
-                                    {clinicalTab === "Consultas" && (
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          const cie = pickField(row, [
-                                            "Código CIE-10",
-                                            "CIE10",
-                                            "CIE-10",
-                                          ]);
-                                          const diag = pickField(row, [
-                                            "Diagnóstico CIE-10",
-                                            "Diagnóstico",
-                                          ]);
-                                          const w = pickField(row, [
-                                            "Peso (kg)",
-                                            "Peso",
-                                          ]);
-                                          setDocsInitialType("Récipe Médico");
-                                          setDocsInitialPatientId(
-                                            matchedPatient?.id
-                                          );
-                                          setDocsInitialConsultationId(rowId);
-                                          setDocsInitialDiagnosisText(
-                                            [cie, diag]
-                                              .filter(Boolean)
-                                              .join(" - ") || undefined
-                                          );
-                                          setDocsInitialWeightKg(
-                                            w || undefined
-                                          );
-                                          setDocsInitialContentText(undefined);
-                                          setDocsModalOpen(true);
-                                        }}
-                                        style={{
-                                          backgroundColor: theme.accentHex,
-                                        }}
-                                        className="rounded-lg px-2.5 py-1 text-[11px] font-bold text-white"
-                                      >
-                                        Crear Orden
-                                      </button>
-                                    )}
-
-                                    {clinicalTab === "Farmacia y Órdenes" && (
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          const rawType = pickField(row, [
-                                            "Tipo de Documento",
-                                            "Tipo",
-                                          ]);
-                                          const matchedType =
-                                            MODAL_DOCUMENT_TYPES.find((t) =>
-                                              rawType
-                                                .toLowerCase()
-                                                .includes(
-                                                  t.toLowerCase().slice(0, 6)
-                                                )
-                                            ) || "Récipe Médico";
-                                          const diag = pickField(row, [
-                                            "Diagnóstico",
-                                            "CIE10",
-                                          ]);
-                                          const content = pickField(row, [
-                                            "Medicamentos / Solicitudes",
-                                            "Posología / Indicaciones",
-                                          ]);
-                                          setDocsInitialType(matchedType);
-                                          setDocsInitialPatientId(
-                                            matchedPatient?.id
-                                          );
-                                          setDocsInitialConsultationId(
-                                            undefined
-                                          );
-                                          setDocsInitialDiagnosisText(
-                                            diag || undefined
-                                          );
-                                          setDocsInitialWeightKg(undefined);
-                                          setDocsInitialContentText(
-                                            content || undefined
-                                          );
-                                          setDocsModalOpen(true);
-                                        }}
-                                        style={{
-                                          backgroundColor: theme.accentHex,
-                                        }}
-                                        className="rounded-lg px-2.5 py-1 text-[11px] font-bold text-white"
-                                      >
-                                        Ver / Generar PDF
-                                      </button>
-                                    )}
-
-                                    {canDeleteCurrentModule && (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          void handleDeleteRow(row, idx)
-                                        }
-                                        className="rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 px-2.5 py-1 text-[11px] font-semibold"
-                                      >
-                                        Eliminar
-                                      </button>
-                                    )}
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                ) : (
-                  <div className="overflow-x-auto rounded-lg border border-slate-200/70">
-                    <table className="min-w-full text-xs text-left">
-                      <thead
-                        style={{ backgroundColor: theme.surfaceSoftBg }}
-                        className={`border-b uppercase ${theme.borderClass} ${theme.textMuted}`}
-                      >
+                          Acciones
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody
+                      className={`divide-y ${
+                        theme.isDark ? "divide-slate-800" : "divide-slate-100"
+                      }`}
+                    >
+                      {filteredStandardRecords.length === 0 ? (
                         <tr>
-                          {effectiveHeaders.map((col) => (
-                            <th
-                              key={col}
-                              className="py-3 px-3.5 font-bold whitespace-nowrap"
-                            >
-                              {col}
-                            </th>
-                          ))}
-                          {(canEditCurrentModule ||
-                            canDeleteCurrentModule ||
-                            clinicalTab === "Consultas" ||
-                            clinicalTab === "Farmacia y Órdenes") && (
-                            <th
-                              style={{ backgroundColor: theme.surfaceSoftBg }}
-                              className="py-3 px-3.5 font-bold whitespace-nowrap sticky right-0"
-                            >
-                              Acciones
-                            </th>
-                          )}
+                          <td
+                            colSpan={effectiveHeaders.length + 1}
+                            className={`py-10 text-center ${theme.textMuted}`}
+                          >
+                            {records.length === 0
+                              ? `No hay registros cargados en la pestaña "${clinicalTab}". Usa "+ Nuevo ${clinicalTab}" para registrar el primero.`
+                              : "Ningún registro coincide con tu búsqueda."}
+                          </td>
                         </tr>
-                      </thead>
-                      <tbody
-                        className={`divide-y ${
-                          theme.isDark
-                            ? "divide-slate-800"
-                            : "divide-slate-200"
-                        }`}
-                      >
-                        {filteredStandardRecords.length === 0 ? (
-                          <tr>
-                            <td
-                              colSpan={effectiveHeaders.length + 1}
-                              className={`py-8 text-center ${theme.textMuted}`}
+                      ) : (
+                        filteredStandardRecords.map((row, rIdx) => {
+                          const rowId = getRecordId(row, rIdx);
+                          const matchedPatId = pickField(row, [
+                            "ID Paciente",
+                            "Paciente ID",
+                          ]);
+                          const rowPacName = pickField(row, [
+                            "Nombres y Apellidos (Niño/a)",
+                            "Nombre Paciente",
+                            "Paciente",
+                            "Nombre",
+                          ]).toLowerCase();
+                          const matchedPatient =
+                            patientOptions.find(
+                              (p) =>
+                                p.id === matchedPatId ||
+                                p.name.toLowerCase() === rowPacName
+                            ) || patientOptions[0];
+
+                          return (
+                            <tr
+                              key={rowId || rIdx}
+                              className={`transition-colors ${
+                                theme.isDark
+                                  ? "hover:bg-slate-800/50"
+                                  : "hover:bg-sky-50/40"
+                              }`}
                             >
-                              {records.length === 0
-                                ? `No hay registros cargados en la pestaña "${clinicalTab}". Usa "+ Nuevo ${clinicalTab}" para registrar el primero.`
-                                : "Ningún registro coincide con tu búsqueda."}
-                            </td>
-                          </tr>
-                        ) : (
-                          filteredStandardRecords.map((row, rIdx) => {
-                            const rowId = getRecordId(row, rIdx);
-                            const matchedPatId = pickField(row, [
-                              "ID Paciente",
-                              "Paciente ID",
-                            ]);
-                            const rowPacName = pickField(row, [
-                              "Nombre Paciente",
-                              "Paciente",
-                              "Nombre",
-                            ]).toLowerCase();
-                            const matchedPatient =
-                              patientOptions.find(
-                                (p) =>
-                                  p.id === matchedPatId ||
-                                  p.name.toLowerCase() === rowPacName
-                              ) || patientOptions[0];
+                              {effectiveHeaders.map((col) => {
+                                const rawVal = row[col];
+                                const val =
+                                  rawVal !== undefined &&
+                                  String(rawVal).trim() !== ""
+                                    ? String(rawVal).trim()
+                                    : "—";
+                                const lowerCol = col.toLowerCase();
+                                const isStatusBadge =
+                                  lowerCol.includes("estado") ||
+                                  lowerCol === "cie10";
+                                const isAllergyAlert =
+                                  lowerCol.includes("alergia") ||
+                                  lowerCol.includes("riesgo");
 
-                            return (
-                              <tr
-                                key={rIdx}
-                                className={
-                                  theme.isDark
-                                    ? "hover:bg-slate-800/40"
-                                    : "hover:bg-slate-50"
-                                }
-                              >
-                                {effectiveHeaders.map((col) => {
-                                  const rawVal = row[col];
-                                  const val =
-                                    rawVal !== undefined &&
-                                    String(rawVal).trim() !== ""
-                                      ? String(rawVal)
-                                      : "—";
-                                  const isBadge =
-                                    col.toLowerCase().includes("estado") ||
-                                    col.toLowerCase() === "cie10";
-                                  return (
-                                    <td
-                                      key={col}
-                                      className="py-2.5 px-3.5 whitespace-nowrap max-w-xs truncate"
-                                      title={val}
-                                    >
-                                      {isBadge && val !== "—" ? (
-                                        <span
-                                          className={`px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${badgeStyle(
-                                            val
-                                          )}`}
-                                        >
-                                          {val}
-                                        </span>
-                                      ) : (
-                                        val
-                                      )}
-                                    </td>
-                                  );
-                                })}
-
-                                {(canEditCurrentModule ||
-                                  canDeleteCurrentModule ||
-                                  clinicalTab === "Consultas" ||
-                                  clinicalTab === "Farmacia y Órdenes") && (
+                                return (
                                   <td
-                                    style={{
-                                      backgroundColor: theme.surfaceBg,
-                                    }}
-                                    className="py-2.5 px-3.5 whitespace-nowrap sticky right-0"
+                                    key={col}
+                                    className="py-3.5 px-4 align-middle whitespace-nowrap max-w-[260px] truncate"
+                                    title={val}
                                   >
-                                    <div className="flex items-center gap-1.5">
-                                      {canEditCurrentModule && (
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            openEditModal(row, rIdx)
-                                          }
-                                          className={`rounded-lg border ${theme.borderClass} px-2.5 py-1 text-[11px] font-semibold`}
-                                        >
-                                          Editar
-                                        </button>
-                                      )}
-
-                                      {clinicalTab === "Consultas" && (
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            const cie = pickField(row, [
-                                              "Código CIE-10",
-                                              "CIE10",
-                                              "CIE-10",
-                                            ]);
-                                            const diag = pickField(row, [
-                                              "Diagnóstico CIE-10",
-                                              "Diagnóstico",
-                                            ]);
-                                            const w = pickField(row, [
-                                              "Peso (kg)",
-                                              "Peso",
-                                            ]);
-                                            setDocsInitialType("Récipe Médico");
-                                            setDocsInitialPatientId(
-                                              matchedPatient?.id
-                                            );
-                                            setDocsInitialConsultationId(rowId);
-                                            setDocsInitialDiagnosisText(
-                                              [cie, diag]
-                                                .filter(Boolean)
-                                                .join(" - ") || undefined
-                                            );
-                                            setDocsInitialWeightKg(
-                                              w || undefined
-                                            );
-                                            setDocsInitialContentText(
-                                              undefined
-                                            );
-                                            setDocsModalOpen(true);
-                                          }}
-                                          style={{
-                                            backgroundColor: theme.accentHex,
-                                          }}
-                                          className="rounded-lg px-2.5 py-1 text-[11px] font-bold text-white"
-                                        >
-                                          Crear Orden
-                                        </button>
-                                      )}
-
-                                      {clinicalTab === "Farmacia y Órdenes" && (
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            const rawType = pickField(row, [
-                                              "Tipo de Documento",
-                                              "Tipo",
-                                            ]);
-                                            const matchedType =
-                                              MODAL_DOCUMENT_TYPES.find((t) =>
-                                                rawType
-                                                  .toLowerCase()
-                                                  .includes(
-                                                    t.toLowerCase().slice(0, 6)
-                                                  )
-                                              ) || "Récipe Médico";
-                                            const diag = pickField(row, [
-                                              "Diagnóstico",
-                                              "CIE10",
-                                            ]);
-                                            const content = pickField(row, [
-                                              "Medicamentos / Solicitudes",
-                                              "Posología / Indicaciones",
-                                            ]);
-                                            setDocsInitialType(matchedType);
-                                            setDocsInitialPatientId(
-                                              matchedPatient?.id
-                                            );
-                                            setDocsInitialConsultationId(
-                                              undefined
-                                            );
-                                            setDocsInitialDiagnosisText(
-                                              diag || undefined
-                                            );
-                                            setDocsInitialWeightKg(undefined);
-                                            setDocsInitialContentText(
-                                              content || undefined
-                                            );
-                                            setDocsModalOpen(true);
-                                          }}
-                                          style={{
-                                            backgroundColor: theme.accentHex,
-                                          }}
-                                          className="rounded-lg px-2.5 py-1 text-[11px] font-bold text-white"
-                                        >
-                                          Ver / Generar PDF
-                                        </button>
-                                      )}
-
-                                      {canDeleteCurrentModule && (
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            void handleDeleteRow(row, rIdx)
-                                          }
-                                          className="rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 px-2.5 py-1 text-[11px] font-semibold"
-                                        >
-                                          Eliminar
-                                        </button>
-                                      )}
-                                    </div>
+                                    {isStatusBadge && val !== "—" ? (
+                                      <span
+                                        className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold ${badgeStyle(
+                                          val
+                                        )}`}
+                                      >
+                                        {val}
+                                      </span>
+                                    ) : isAllergyAlert && val !== "—" ? (
+                                      <span
+                                        className={`inline-block px-2.5 py-1 rounded-lg border text-[11px] font-semibold max-w-[240px] truncate ${
+                                          val
+                                            .toLowerCase()
+                                            .includes("sin alergias")
+                                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                            : "bg-rose-50 text-rose-700 border-rose-200"
+                                        }`}
+                                      >
+                                        {val}
+                                      </span>
+                                    ) : (
+                                      <span className="font-medium">{val}</span>
+                                    )}
                                   </td>
-                                )}
-                              </tr>
-                            );
-                          })
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
+                                );
+                              })}
+
+                              <td
+                                style={{
+                                  backgroundColor: theme.surfaceBg,
+                                }}
+                                className="py-3.5 px-4 align-middle whitespace-nowrap text-right sticky right-0 border-l border-slate-100"
+                              >
+                                <div className="inline-flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => openDetailModal(row, rIdx)}
+                                    className="rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-800 px-2.5 py-1 text-[11px] font-semibold"
+                                  >
+                                    Ver Ficha
+                                  </button>
+
+                                  {canEditCurrentModule && (
+                                    <button
+                                      type="button"
+                                      onClick={() => openEditModal(row, rIdx)}
+                                      className={`rounded-lg border ${theme.borderClass} px-2.5 py-1 text-[11px] font-semibold hover:opacity-80`}
+                                    >
+                                      Editar
+                                    </button>
+                                  )}
+
+                                  {clinicalTab === "Pacientes" && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setDocsInitialType("Récipe Médico");
+                                        setDocsInitialPatientId(
+                                          matchedPatient?.id || rowId
+                                        );
+                                        setDocsInitialConsultationId(undefined);
+                                        setDocsInitialDiagnosisText(undefined);
+                                        setDocsInitialWeightKg(
+                                          matchedPatient?.weightKg || undefined
+                                        );
+                                        setDocsInitialContentText(undefined);
+                                        setDocsModalOpen(true);
+                                      }}
+                                      style={{
+                                        backgroundColor: theme.accentHex,
+                                      }}
+                                      className="rounded-lg px-2.5 py-1 text-[11px] font-bold text-white"
+                                    >
+                                      Orden / PDF
+                                    </button>
+                                  )}
+
+                                  {clinicalTab === "Consultas" && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const cie = pickField(row, [
+                                          "Código CIE-10",
+                                          "CIE10",
+                                          "CIE-10",
+                                        ]);
+                                        const diag = pickField(row, [
+                                          "Diagnóstico CIE-10",
+                                          "Diagnóstico",
+                                        ]);
+                                        const w = pickField(row, [
+                                          "Peso (kg)",
+                                          "Peso",
+                                        ]);
+                                        setDocsInitialType("Récipe Médico");
+                                        setDocsInitialPatientId(
+                                          matchedPatient?.id
+                                        );
+                                        setDocsInitialConsultationId(rowId);
+                                        setDocsInitialDiagnosisText(
+                                          [cie, diag]
+                                            .filter(Boolean)
+                                            .join(" - ") || undefined
+                                        );
+                                        setDocsInitialWeightKg(w || undefined);
+                                        setDocsInitialContentText(undefined);
+                                        setDocsModalOpen(true);
+                                      }}
+                                      style={{
+                                        backgroundColor: theme.accentHex,
+                                      }}
+                                      className="rounded-lg px-2.5 py-1 text-[11px] font-bold text-white"
+                                    >
+                                      Crear Orden
+                                    </button>
+                                  )}
+
+                                  {clinicalTab === "Farmacia y Órdenes" && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const rawType = pickField(row, [
+                                          "Tipo de Documento",
+                                          "Tipo",
+                                        ]);
+                                        const matchedType =
+                                          MODAL_DOCUMENT_TYPES.find((t) =>
+                                            rawType
+                                              .toLowerCase()
+                                              .includes(
+                                                t.toLowerCase().slice(0, 6)
+                                              )
+                                          ) || "Récipe Médico";
+                                        const diag = pickField(row, [
+                                          "Diagnóstico",
+                                          "CIE10",
+                                        ]);
+                                        const content = pickField(row, [
+                                          "Medicamentos / Solicitudes",
+                                          "Posología / Indicaciones",
+                                        ]);
+                                        setDocsInitialType(matchedType);
+                                        setDocsInitialPatientId(
+                                          matchedPatient?.id
+                                        );
+                                        setDocsInitialConsultationId(undefined);
+                                        setDocsInitialDiagnosisText(
+                                          diag || undefined
+                                        );
+                                        setDocsInitialWeightKg(undefined);
+                                        setDocsInitialContentText(
+                                          content || undefined
+                                        );
+                                        setDocsModalOpen(true);
+                                      }}
+                                      style={{
+                                        backgroundColor: theme.accentHex,
+                                      }}
+                                      className="rounded-lg px-2.5 py-1 text-[11px] font-bold text-white"
+                                    >
+                                      Ver / Generar PDF
+                                    </button>
+                                  )}
+
+                                  {canDeleteCurrentModule && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        void handleDeleteRow(row, rIdx)
+                                      }
+                                      className="rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 px-2.5 py-1 text-[11px] font-semibold"
+                                    >
+                                      Eliminar
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               </section>
             </>
           )}
         </main>
       </div>
+
+      {detailRowModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 overflow-y-auto">
+          <div
+            style={{ backgroundColor: theme.surfaceBg }}
+            className={`w-full max-w-3xl rounded-2xl border ${theme.borderClass} p-6 shadow-2xl space-y-4 my-auto`}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-slate-200/80 pb-3">
+              <div>
+                <span
+                  style={{ color: theme.accentHex }}
+                  className="text-[11px] font-extrabold uppercase tracking-wider block"
+                >
+                  {clinicalTab} · Expediente Completo ({detailRowModal.rowId})
+                </span>
+                <h2 className="text-lg font-bold mt-0.5">
+                  {detailRowModal.title}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailRowModal(null)}
+                className={`rounded-lg px-2.5 py-1 text-xs font-bold ${theme.textMuted} hover:bg-slate-100`}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[62vh] overflow-y-auto pr-1 text-xs">
+              {detailRowModal.entries.map((entry) => (
+                <div
+                  key={entry.label}
+                  style={{ backgroundColor: theme.surfaceSoftBg }}
+                  className={`rounded-xl border ${theme.borderClass} p-3 space-y-1`}
+                >
+                  <p className={`text-[10px] font-bold uppercase tracking-wider ${theme.textMuted}`}>
+                    {entry.label}
+                  </p>
+                  <p className="font-semibold break-words leading-relaxed">
+                    {entry.value}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-200/80">
+              <button
+                type="button"
+                onClick={() => setDetailRowModal(null)}
+                style={{ backgroundColor: theme.accentHex }}
+                className="rounded-xl px-4 py-2 text-xs font-bold text-white"
+              >
+                Cerrar Ficha
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {recordModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 overflow-y-auto">
@@ -6571,7 +6616,7 @@ export default function Page() {
                 ✕
               </button>
             </div>
-            <div className="space-y-1.5">
+            <div className="space-y-1.5 rounded-xl bg-slate-50 p-3.5 border border-slate-200">
               <p>
                 <strong>Paciente:</strong> {receiptBilling.patientName} (
                 {receiptBilling.patientId})
@@ -6583,9 +6628,11 @@ export default function Page() {
                 <strong>Concepto:</strong> {receiptBilling.concept}
               </p>
               <p>
-                <strong>Monto:</strong> ${receiptBilling.amountUsd.toFixed(2)}{" "}
-                (Bs. {formatBs(receiptBilling.amountUsd)} · Tasa BCV Bs.{" "}
-                {formattedBcvRate})
+                <strong>Monto USD:</strong> ${receiptBilling.amountUsd.toFixed(2)}
+              </p>
+              <p>
+                <strong>Equivalente Bs. (BCV {formattedBcvRate}):</strong> Bs.{" "}
+                {formatBs(receiptBilling.amountUsd)}
               </p>
               <p>
                 <strong>Método / Ref.:</strong> {receiptBilling.method} ·{" "}
@@ -6595,18 +6642,18 @@ export default function Page() {
                 <strong>Estado:</strong> {receiptBilling.status}
               </p>
             </div>
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="rounded-xl border border-slate-300 px-3.5 py-1.5 font-semibold"
+                className="rounded-xl border border-slate-300 px-3.5 py-2 font-semibold"
               >
                 Imprimir
               </button>
               <button
                 type="button"
                 onClick={() => setReceiptBilling(null)}
-                className="rounded-xl bg-sky-600 px-4 py-1.5 font-bold text-white"
+                className="rounded-xl bg-sky-600 px-4 py-2 font-bold text-white"
               >
                 Cerrar
               </button>
@@ -6624,7 +6671,7 @@ export default function Page() {
             <div className="flex items-center justify-between">
               <h2 className="text-base font-bold">
                 {editingInventoryId
-                  ? `Editar / Movimiento · ${editingInventoryId}`
+                  ? `Editar Ítem (${editingInventoryId})`
                   : "+ Nuevo Ítem de Inventario"}
               </h2>
               <button
@@ -6635,20 +6682,25 @@ export default function Page() {
                 ✕
               </button>
             </div>
+
             <div>
               <label className="block font-semibold mb-1">
-                Producto / Vacuna / Insumo
+                Nombre de Vacuna / Insumo
               </label>
               <input
                 type="text"
+                required
                 value={inventoryForm.name}
                 onChange={(e) =>
-                  setInventoryForm((prev) => ({ ...prev, name: e.target.value }))
+                  setInventoryForm((prev) => ({
+                    ...prev,
+                    name: e.target.value,
+                  }))
                 }
                 className="w-full rounded-lg border border-slate-300 px-3 py-2"
-                required
               />
             </div>
+
             <div className="grid grid-cols-3 gap-2.5">
               <div>
                 <label className="block font-semibold mb-1">Categoría</label>
@@ -6661,7 +6713,7 @@ export default function Page() {
                         .value as InventoryItemRecord["category"],
                     }))
                   }
-                  className="w-full rounded-lg border border-slate-300 px-2 py-2"
+                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2"
                 >
                   <option value="Biológicos / Vacunas">
                     Biológicos / Vacunas
@@ -6675,7 +6727,10 @@ export default function Page() {
                   type="text"
                   value={inventoryForm.lot}
                   onChange={(e) =>
-                    setInventoryForm((prev) => ({ ...prev, lot: e.target.value }))
+                    setInventoryForm((prev) => ({
+                      ...prev,
+                      lot: e.target.value,
+                    }))
                   }
                   className="w-full rounded-lg border border-slate-300 px-2.5 py-2"
                 />
@@ -6695,7 +6750,8 @@ export default function Page() {
                 />
               </div>
             </div>
-            <div className="grid grid-cols-4 gap-2.5">
+
+            <div className="grid grid-cols-4 gap-2">
               <div>
                 <label className="block font-semibold mb-1">Stock Inicial</label>
                 <input
@@ -6707,11 +6763,11 @@ export default function Page() {
                       initialStock: e.target.value,
                     }))
                   }
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2"
+                  className="w-full rounded-lg border border-slate-300 px-2 py-1.5"
                 />
               </div>
               <div>
-                <label className="block font-semibold mb-1">Entradas (+)</label>
+                <label className="block font-semibold mb-1">Entradas</label>
                 <input
                   type="number"
                   value={inventoryForm.inQty}
@@ -6721,11 +6777,11 @@ export default function Page() {
                       inQty: e.target.value,
                     }))
                   }
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2"
+                  className="w-full rounded-lg border border-slate-300 px-2 py-1.5"
                 />
               </div>
               <div>
-                <label className="block font-semibold mb-1">Salidas (-)</label>
+                <label className="block font-semibold mb-1">Salidas</label>
                 <input
                   type="number"
                   value={inventoryForm.outQty}
@@ -6735,7 +6791,7 @@ export default function Page() {
                       outQty: e.target.value,
                     }))
                   }
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2"
+                  className="w-full rounded-lg border border-slate-300 px-2 py-1.5"
                 />
               </div>
               <div>
@@ -6749,10 +6805,11 @@ export default function Page() {
                       minStock: e.target.value,
                     }))
                   }
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2"
+                  className="w-full rounded-lg border border-slate-300 px-2 py-1.5"
                 />
               </div>
             </div>
+
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block font-semibold mb-1">
@@ -6789,6 +6846,7 @@ export default function Page() {
                 />
               </div>
             </div>
+
             <div className="flex items-center justify-between gap-2 pt-2">
               {editingInventoryId ? (
                 <button
