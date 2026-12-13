@@ -61,7 +61,6 @@ interface SaasClientAccount {
 
 interface ClinicalNavItem {
   name: string;
-  icon: string;
   subtitle: string;
 }
 
@@ -130,25 +129,53 @@ const EDITABLE_MODULES = new Set([
   "Consultas",
   "Vacunación",
   "Farmacia y Órdenes",
+  "Presupuestos y Caja",
+  "Inventario Vacunas e Insumos",
+  "Médicos",
 ]);
 
 const DEFAULT_MODULE_FIELDS: Record<string, string[]> = {
+  Agenda: [
+    "ID",
+    "Fecha",
+    "Hora",
+    "Paciente",
+    "Apellido",
+    "Cédula",
+    "Motivo",
+    "Médico",
+    "Estado",
+  ],
   Pacientes: [
     "ID",
-    "Paciente",
+    "Nombre",
+    "Apellido",
+    "Cédula",
+    "Fecha Nacimiento",
     "Edad",
-    "Peso",
+    "Sexo",
+    "Peso (kg)",
+    "Talla (cm)",
     "Representante",
+    "Teléfono",
     "Alergias",
     "Estado",
   ],
-  Agenda: ["ID", "Hora", "Paciente", "Motivo", "Médico", "Estado"],
   Consultas: [
     "ID",
     "Fecha",
     "Paciente",
+    "Apellido",
+    "Cédula",
+    "Peso (kg)",
+    "Talla (cm)",
+    "PC (cm)",
+    "Temp (°C)",
+    "Origen Síntoma",
+    "Síntomas",
     "CIE10",
     "Diagnóstico",
+    "Posología",
     "Médico",
     "Estado",
   ],
@@ -156,31 +183,67 @@ const DEFAULT_MODULE_FIELDS: Record<string, string[]> = {
     "ID",
     "Fecha",
     "Paciente",
+    "Apellido",
+    "Cédula",
     "Vacuna",
     "Dosis",
     "Lote",
+    "Próxima Dosis",
     "Estado",
   ],
   "Farmacia y Órdenes": [
     "ID",
     "Fecha",
     "Paciente",
+    "Apellido",
     "Tipo",
-    "Indicaciones",
+    "CIE10",
+    "Posología / Indicaciones",
+    "Médico",
     "Estado",
   ],
+  "Presupuestos y Caja": [
+    "ID",
+    "Fecha",
+    "Paciente",
+    "Concepto",
+    "Monto USD",
+    "Monto Bs",
+    "Método Pago",
+    "Estado",
+  ],
+  "Inventario Vacunas e Insumos": [
+    "ID",
+    "Código",
+    "Producto / Vacuna",
+    "Lote",
+    "Vencimiento",
+    "Stock",
+    "Precio USD",
+    "Estado",
+  ],
+  Médicos: [
+    "ID",
+    "Médico",
+    "Especialidad",
+    "MPPS",
+    "Colegio Médico",
+    "Teléfono",
+    "Estado",
+  ],
+  CIE10: ["Código", "Descripción", "Categoría", "Estado"],
 };
 
 const THEME_PRESETS: Record<ThemePresetId, ThemePreset> = {
   zafiro_suave: {
     id: "zafiro_suave",
-    name: "Zafiro Clínico (Claro)",
+    name: "Zafiro Ejecutivo (Claro)",
     sidebarBg: "#0f172a",
     sidebarBorder: "#1e293b",
     sidebarActiveBg: "#0284c7",
     sidebarText: "#f1f5f9",
     sidebarMuted: "#94a3b8",
-    canvasBg: "#eaf2f8",
+    canvasBg: "#f1f5f9",
     surfaceBg: "#ffffff",
     surfaceSoftBg: "#f8fafc",
     borderClass: "border-slate-200",
@@ -191,13 +254,13 @@ const THEME_PRESETS: Record<ThemePresetId, ThemePreset> = {
   },
   menta_clinica: {
     id: "menta_clinica",
-    name: "Menta Pediátrica (Claro)",
+    name: "Esmeralda Clínico (Claro)",
     sidebarBg: "#064e3b",
     sidebarBorder: "#065f46",
     sidebarActiveBg: "#059669",
     sidebarText: "#ecfdf5",
     sidebarMuted: "#a7f3d0",
-    canvasBg: "#e6f4ee",
+    canvasBg: "#ecfdf5",
     surfaceBg: "#ffffff",
     surfaceSoftBg: "#f3faf7",
     borderClass: "border-emerald-200/80",
@@ -208,13 +271,13 @@ const THEME_PRESETS: Record<ThemePresetId, ThemePreset> = {
   },
   lavanda_serena: {
     id: "lavanda_serena",
-    name: "Índigo Suave (Claro)",
+    name: "Índigo Corporativo (Claro)",
     sidebarBg: "#1e1b4b",
     sidebarBorder: "#312e81",
     sidebarActiveBg: "#4f46e5",
     sidebarText: "#eef2ff",
     sidebarMuted: "#c7d2fe",
-    canvasBg: "#eceefe",
+    canvasBg: "#eef2ff",
     surfaceBg: "#ffffff",
     surfaceSoftBg: "#f6f7ff",
     borderClass: "border-indigo-200/80",
@@ -324,23 +387,21 @@ const INITIAL_SAAS_CLIENTS: SaasClientAccount[] = [
 ];
 
 const CLINICAL_NAV: ClinicalNavItem[] = [
-  { name: "Agenda", icon: "📅", subtitle: "Citas programadas y horarios" },
-  { name: "Pacientes", icon: "👶", subtitle: "Expedientes y representantes" },
-  { name: "Consultas", icon: "🩺", subtitle: "Evoluciones y diagnósticos" },
-  { name: "Vacunación", icon: "💉", subtitle: "Inmunizaciones y refuerzos" },
-  { name: "Farmacia y Órdenes", icon: "📋", subtitle: "Récipes y órdenes médicas" },
-  { name: "Presupuestos y Caja", icon: "💳", subtitle: "Cobros y movimiento de caja" },
+  { name: "Agenda", subtitle: "Citas programadas y horarios" },
+  { name: "Pacientes", subtitle: "Expedientes y representantes" },
+  { name: "Consultas", subtitle: "Evoluciones, antropometría y CIE-10" },
+  { name: "Vacunación", subtitle: "Inmunizaciones y refuerzos" },
+  { name: "Farmacia y Órdenes", subtitle: "Récipes, posología y órdenes" },
+  { name: "Presupuestos y Caja", subtitle: "Cobros y movimiento de caja" },
   {
     name: "Inventario Vacunas e Insumos",
-    icon: "📦",
-    subtitle: "Existencias e insumos",
+    subtitle: "Existencias, lotes e insumos",
   },
-  { name: "Médicos", icon: "👩‍⚕️", subtitle: "Equipo médico habilitado" },
-  { name: "CIE10", icon: "📖", subtitle: "Catálogo de diagnósticos" },
+  { name: "Médicos", subtitle: "Equipo médico habilitado" },
+  { name: "CIE10", subtitle: "Catálogo de diagnósticos" },
   {
     name: "Configuracion",
-    icon: "⚙️",
-    subtitle: "Ajustes de apariencia, tema del CRM y preferencias",
+    subtitle: "Apariencia del CRM, cliente activo y conexión Sheets",
   },
 ];
 
@@ -424,6 +485,83 @@ const MODAL_CIE10_OPTIONS = [
 const ROLE_STORAGE_KEY = "crm_role_mode";
 const THEME_STORAGE_KEY = "crm_theme_preset";
 const SHEET_ID_STORAGE_KEY = "crm_spreadsheet_id";
+const CLIENT_ID_STORAGE_KEY = "crm_active_client_id";
+
+function NavVectorIcon({ name }: { name: string }) {
+  const cls = "w-4 h-4 shrink-0";
+  switch (name) {
+    case "Métricas y Resumen":
+    case "Presupuestos y Caja":
+      return (
+        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M3 3v18h18" />
+          <path d="M7 15l4-4 4 3 5-6" />
+        </svg>
+      );
+    case "Clientes SaaS":
+    case "Médicos":
+      return (
+        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+          <circle cx="9" cy="7" r="4" />
+          <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+        </svg>
+      );
+    case "Módulos por Cliente":
+    case "Inventario Vacunas e Insumos":
+      return (
+        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <rect x="3" y="3" width="7" height="7" rx="1" />
+          <rect x="14" y="3" width="7" height="7" rx="1" />
+          <rect x="14" y="14" width="7" height="7" rx="1" />
+          <rect x="3" y="14" width="7" height="7" rx="1" />
+        </svg>
+      );
+    case "Agenda":
+      return (
+        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <rect x="3" y="4" width="18" height="18" rx="2" />
+          <path d="M16 2v4M8 2v4M3 10h18" />
+        </svg>
+      );
+    case "Pacientes":
+      return (
+        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <circle cx="12" cy="8" r="4" />
+          <path d="M4 20c1.5-4 5-6 8-6s6.5 2 8 6" />
+        </svg>
+      );
+    case "Consultas":
+      return (
+        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
+        </svg>
+      );
+    case "Vacunación":
+      return (
+        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="m18 2 4 4M17 7l3-3M19 9 8.7 19.3c-1 1-2.5 1-3.4 0l-.6-.6c-1-1-1-2.5 0-3.4L15 5" />
+          <path d="m9 11 4 4M5 19l-3 3" />
+        </svg>
+      );
+    case "Farmacia y Órdenes":
+    case "CIE10":
+      return (
+        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+          <path d="M14 2v6h6M8 13h8M8 17h5" />
+        </svg>
+      );
+    default:
+      return (
+        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        </svg>
+      );
+  }
+}
 
 function normalizeRole(raw: string | null | undefined): string {
   return (raw || "").trim().toLowerCase();
@@ -434,6 +572,9 @@ function badgeStyle(status: string): string {
   if (
     s.includes("activo") ||
     s.includes("confirmada") ||
+    s.includes("atendida") ||
+    s.includes("complet") ||
+    s.includes("pagad") ||
     s.includes("habilitado")
   ) {
     return "bg-emerald-100 text-emerald-800 border-emerald-200";
@@ -441,11 +582,12 @@ function badgeStyle(status: string): string {
   if (
     s.includes("vencer") ||
     s.includes("pendiente") ||
+    s.includes("espera") ||
     s.includes("seguim")
   ) {
     return "bg-amber-100 text-amber-800 border-amber-200";
   }
-  if (s.includes("vacun") || s.includes("control")) {
+  if (s.includes("vacun") || s.includes("control") || s.includes("emitid")) {
     return "bg-sky-100 text-sky-800 border-sky-200";
   }
   return "bg-rose-100 text-rose-800 border-rose-200";
@@ -457,8 +599,29 @@ function getRecordId(row: Record<string, string>, fallbackIdx: number): string {
     row["Id"] ||
     row["id"] ||
     row["Código"] ||
+    row["Codigo"] ||
     `REG-${fallbackIdx + 1}`
   );
+}
+
+function pickField(row: Record<string, string>, candidates: string[]): string {
+  const entries = Object.entries(row);
+  for (const cand of candidates) {
+    const target = cand.toLowerCase();
+    const match = entries.find(
+      ([k, v]) => k.trim().toLowerCase() === target && String(v || "").trim()
+    );
+    if (match) return String(match[1]).trim();
+  }
+  for (const cand of candidates) {
+    const target = cand.toLowerCase();
+    const partial = entries.find(
+      ([k, v]) =>
+        k.trim().toLowerCase().includes(target) && String(v || "").trim()
+    );
+    if (partial) return String(partial[1]).trim();
+  }
+  return "";
 }
 
 function formatClinicalSentence(raw: string): string {
@@ -919,7 +1082,7 @@ function ClinicalDocumentsModal({
   </div>
 
   <div class="allergy-box">
-    ALERGÍAS: ${escapeHtml(formatClinicalSentence(allergiesText).toUpperCase())}
+    ALERGIAS: ${escapeHtml(formatClinicalSentence(allergiesText).toUpperCase())}
   </div>
 
   <div class="content-box">${escapeHtml(
@@ -960,7 +1123,7 @@ function ClinicalDocumentsModal({
         <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between gap-3">
           <div>
             <p className="text-[11px] uppercase tracking-wider text-sky-300 font-semibold">
-              Expediente y Emisión Formal
+              {clinicHeader.clinicName} · Expediente Clínico
             </p>
             <h2 className="text-base md:text-lg font-bold">
               Documentos Clínicos — {docType}
@@ -1118,7 +1281,7 @@ function ClinicalDocumentsModal({
 
             <div className="rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-2 text-rose-900 font-bold">
-                <span>⚠️ ALERTA DE ALERGIAS:</span>
+                <span>ALERTA DE ALERGIAS:</span>
                 <span>{allergiesText}</span>
               </div>
               <input
@@ -1458,6 +1621,7 @@ export default function Page() {
   const [role, setRole] = useState<string>("propietario");
   const [roleReady, setRoleReady] = useState<boolean>(false);
   const [themeId, setThemeId] = useState<ThemePresetId>("zafiro_suave");
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const [spreadsheetId, setSpreadsheetId] = useState<string>(
     DEFAULT_SPREADSHEET_ID
@@ -1493,6 +1657,7 @@ export default function Page() {
   const [actionFeedback, setActionFeedback] = useState<string>("");
 
   const [clinicalTab, setClinicalTab] = useState<string>("Agenda");
+  const [searchTerm, setSearchTerm] = useState<string>("");
   const [headers, setHeaders] = useState<string[]>([]);
   const [records, setRecords] = useState<Record<string, string>[]>([]);
   const [patientOptions, setPatientOptions] = useState<PatientSummaryOption[]>(
@@ -1562,6 +1727,11 @@ export default function Page() {
       if (savedSheetId && savedSheetId.trim()) {
         setSpreadsheetId(savedSheetId.trim());
       }
+
+      const savedClientId = window.localStorage.getItem(CLIENT_ID_STORAGE_KEY);
+      if (savedClientId && savedClientId.trim()) {
+        setSelectedClientId(savedClientId.trim());
+      }
     } catch {
       // Sin acceso a storage
     } finally {
@@ -1599,6 +1769,22 @@ export default function Page() {
     }
   }, []);
 
+  const persistSelectedClient = useCallback(
+    (nextClientId: string) => {
+      setSelectedClientId(nextClientId);
+      const acc = clients.find((c) => c.id === nextClientId);
+      if (acc?.spreadsheetId) {
+        setSpreadsheetId(acc.spreadsheetId);
+      }
+      try {
+        window.localStorage.setItem(CLIENT_ID_STORAGE_KEY, nextClientId);
+      } catch {
+        // Sin acceso a storage
+      }
+    },
+    [clients]
+  );
+
   const loadClinicalSheet = useCallback(
     async (tabName: string, signal?: AbortSignal) => {
       if (tabName === "Configuracion") {
@@ -1629,47 +1815,74 @@ export default function Page() {
           );
         }
 
-        const nextHeaders = Array.isArray(data.headers) ? data.headers : [];
-        const nextRecords = Array.isArray(data.records) ? data.records : [];
+        const rawRecords = Array.isArray(data.records) ? data.records : [];
+        const inferredHeaders =
+          Array.isArray(data.headers) && data.headers.length > 0
+            ? data.headers
+            : rawRecords.length > 0
+            ? Object.keys(rawRecords[0])
+            : DEFAULT_MODULE_FIELDS[tabName] || [];
 
-        setHeaders(nextHeaders);
-        setRecords(nextRecords);
+        setHeaders(inferredHeaders);
+        setRecords(rawRecords);
 
         if (tabName === "Pacientes") {
           setPatientOptions(
-            nextRecords.map((r, i) => ({
-              id: getRecordId(r, i),
-              name:
-                r["Paciente"] ||
-                r["Nombre del Paciente"] ||
-                r["Nombre"] ||
-                `Paciente #${i + 1}`,
-              age: r["Edad"] || "",
-              representative:
-                r["Representante"] || r["Madre / Padre / Tutor"] || "",
-              allergies: r["Alergias"] || r["Alergia"] || "",
-              weightKg: r["Peso"] || r["Peso (kg)"] || "",
-            }))
+            rawRecords.map((r, i) => {
+              const firstName = pickField(r, [
+                "Nombre",
+                "Paciente",
+                "Nombre del Paciente",
+              ]);
+              const lastName = pickField(r, ["Apellido", "Apellidos"]);
+              const fullName = [firstName, lastName]
+                .filter(Boolean)
+                .join(" ")
+                .trim();
+
+              return {
+                id: getRecordId(r, i),
+                name: fullName || `Paciente #${i + 1}`,
+                age: pickField(r, ["Edad"]),
+                representative: pickField(r, [
+                  "Representante",
+                  "Madre",
+                  "Padre",
+                  "Tutor",
+                ]),
+                allergies: pickField(r, ["Alergias", "Alergia"]),
+                weightKg: pickField(r, ["Peso (kg)", "Peso"]),
+              };
+            })
           );
         }
 
         if (tabName === "Consultas") {
           setConsultationOptions(
-            nextRecords.map((r, i) => ({
-              id: getRecordId(r, i),
-              patientId: r["ID Paciente"] || r["Paciente ID"] || "",
-              patientName: r["Paciente"] || r["Nombre"] || "",
-              date: r["Fecha"] || "",
-              cie10: r["CIE10"] || r["CIE-10"] || "",
-              diagnosis: r["Diagnóstico"] || r["Diagnostico"] || "",
-            }))
+            rawRecords.map((r, i) => {
+              const firstName = pickField(r, ["Paciente", "Nombre"]);
+              const lastName = pickField(r, ["Apellido", "Apellidos"]);
+              return {
+                id: getRecordId(r, i),
+                patientId: pickField(r, ["ID Paciente", "Paciente ID"]),
+                patientName: [firstName, lastName].filter(Boolean).join(" "),
+                date: pickField(r, ["Fecha"]),
+                cie10: pickField(r, ["CIE10", "CIE-10", "Código CIE10"]),
+                diagnosis: pickField(r, [
+                  "Diagnóstico",
+                  "Diagnostico",
+                  "Descripción",
+                ]),
+              };
+            })
           );
         }
 
         if (tabName === "Médicos") {
-          const names = nextRecords
-            .map((r) => r["Médico"] || r["Medico"] || r["Nombre"] || "")
-            .map((n) => n.trim())
+          const names = rawRecords
+            .map((r) =>
+              pickField(r, ["Médico", "Medico", "Nombre", "Nombre Completo"])
+            )
             .filter(Boolean);
           if (names.length > 0) {
             setDoctorOptions(Array.from(new Set(names)));
@@ -1682,7 +1895,7 @@ export default function Page() {
             ? err.message
             : "Error al consultar /api/sheets."
         );
-        setHeaders([]);
+        setHeaders(DEFAULT_MODULE_FIELDS[tabName] || []);
         setRecords([]);
       } finally {
         setLoadingSheet(false);
@@ -1698,6 +1911,16 @@ export default function Page() {
     return () => controller.abort();
   }, [roleReady, isOwner, clinicalTab, loadClinicalSheet]);
 
+  const effectiveHeaders = useMemo(() => {
+    const defaults = DEFAULT_MODULE_FIELDS[clinicalTab] || [
+      "ID",
+      "Paciente",
+      "Estado",
+    ];
+    if (headers.length === 0) return defaults;
+    return headers;
+  }, [headers, clinicalTab]);
+
   const editableColumns = useMemo(() => {
     const baseCols =
       headers.length > 0
@@ -1705,6 +1928,18 @@ export default function Page() {
         : DEFAULT_MODULE_FIELDS[clinicalTab] || ["ID", "Paciente", "Estado"];
     return baseCols.filter((col) => col.trim().toLowerCase() !== "id");
   }, [headers, clinicalTab]);
+
+  const filteredRecords = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return records;
+    return records.filter((row) =>
+      Object.values(row).some((val) =>
+        String(val ?? "")
+          .toLowerCase()
+          .includes(q)
+      )
+    );
+  }, [records, searchTerm]);
 
   const openCreateModal = () => {
     setEditingRowId(null);
@@ -1718,7 +1953,7 @@ export default function Page() {
 
   const openEditModal = (row: Record<string, string>, idx: number) => {
     const idCol =
-      headers.find((h) => h.trim().toLowerCase() === "id") || "ID";
+      effectiveHeaders.find((h) => h.trim().toLowerCase() === "id") || "ID";
     const rowId = String(row[idCol] || row["id"] || `REG-${idx + 1}`).trim();
 
     setEditingRowId(rowId);
@@ -1740,7 +1975,7 @@ export default function Page() {
     try {
       const isEditing = Boolean(editingRowId);
       const idCol =
-        headers.find((h) => h.trim().toLowerCase() === "id") || "ID";
+        effectiveHeaders.find((h) => h.trim().toLowerCase() === "id") || "ID";
 
       const payload: Record<string, string> = { ...formValues };
       if (isEditing && editingRowId) {
@@ -1813,7 +2048,7 @@ export default function Page() {
             Paciente: doc.patientName,
             Tipo: doc.docType,
             CIE10: doc.cie10Code,
-            Indicaciones: doc.contentText,
+            "Posología / Indicaciones": doc.contentText,
             Médico: doc.doctorName,
             Estado: "Emitido",
           },
@@ -1908,7 +2143,7 @@ export default function Page() {
         ],
       };
       setClients((prev) => [created, ...prev]);
-      setSelectedClientId(created.id);
+      persistSelectedClient(created.id);
       setPasswordTargetUserId(created.users[0].id);
       setActionFeedback(
         `Cliente "${created.clientName}" creado con ${modSpec.name} ($${modSpec.priceUsd}/mes).`
@@ -1921,7 +2156,7 @@ export default function Page() {
   const handleEnterClientModule = (acc: SaasClientAccount) => {
     const matchedMod =
       SAAS_MODULES.find((m) => m.name === acc.planName) || SAAS_MODULES[1];
-    setSelectedClientId(acc.id);
+    persistSelectedClient(acc.id);
     setSelectedModuleId(matchedMod.id);
     if (acc.users[0]) setPasswordTargetUserId(acc.users[0].id);
     setOwnerMenu("Módulos por Cliente");
@@ -1980,6 +2215,14 @@ export default function Page() {
     );
   };
 
+  const toggleNavigationMenu = () => {
+    if (typeof window !== "undefined" && window.innerWidth < 1024) {
+      setMobileMenuOpen((prev) => !prev);
+    } else {
+      setSidebarOpen((prev) => !prev);
+    }
+  };
+
   const activeCount = clients.filter((c) => c.status === "Activo").length;
   const dueSoonOrSuspendedCount = clients.filter(
     (c) => c.status !== "Activo"
@@ -2003,17 +2246,44 @@ export default function Page() {
   const OWNER_MENU_ITEMS_LIST: {
     key: OwnerMenuKey;
     label: string;
-    icon: string;
   }[] = [
-    { key: "Métricas y Resumen", label: "Métricas y Resumen", icon: "📊" },
-    { key: "Clientes SaaS", label: "Clientes SaaS", icon: "🏢" },
-    { key: "Módulos por Cliente", label: "Módulos por Cliente", icon: "🧩" },
+    { key: "Métricas y Resumen", label: "Métricas y Resumen" },
+    { key: "Clientes SaaS", label: "Clientes SaaS" },
+    { key: "Módulos por Cliente", label: "Módulos por Cliente" },
   ];
 
+  const renderHamburgerButton = () => (
+    <button
+      type="button"
+      onClick={toggleNavigationMenu}
+      className={`h-10 w-10 rounded-xl border ${theme.borderClass} flex items-center justify-center transition hover:opacity-80`}
+      title={sidebarOpen ? "Ocultar menú lateral" : "Mostrar menú lateral"}
+      aria-label="Alternar menú de navegación"
+    >
+      <svg
+        className="w-5 h-5"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+      >
+        <line x1="3" y1="6" x2="21" y2="6" />
+        <line x1="3" y1="12" x2="21" y2="12" />
+        <line x1="3" y1="18" x2="21" y2="18" />
+      </svg>
+    </button>
+  );
+
   const renderSidebar = (isMobileDrawer: boolean) => {
+    if (!isMobileDrawer && !sidebarOpen) return null;
+
     const items = isOwner
       ? OWNER_MENU_ITEMS_LIST
-      : CLINICAL_NAV.map((n) => ({ key: n.name, label: n.name, icon: n.icon }));
+      : CLINICAL_NAV.map((n) => ({ key: n.name, label: n.name }));
+
+    const activeClientName =
+      selectedClient?.clientName || "Clínica Pediátrica San José";
 
     return (
       <aside
@@ -2024,35 +2294,57 @@ export default function Page() {
         }}
         className={`${
           isMobileDrawer
-            ? "relative z-10 w-64 max-w-[85vw] min-h-screen flex flex-col border-r shadow-xl"
-            : "hidden lg:flex w-64 shrink-0 min-h-screen flex-col border-r"
+            ? "relative z-10 w-68 max-w-[85vw] min-h-screen flex flex-col border-r shadow-2xl"
+            : "hidden lg:flex w-68 shrink-0 min-h-screen flex-col border-r"
         }`}
       >
         <div
           style={{ borderColor: theme.sidebarBorder }}
-          className="px-5 py-5 border-b flex items-center justify-between"
+          className="px-5 py-5 border-b flex items-start justify-between gap-2"
         >
-          <div>
+          <div className="min-w-0">
             <span
               style={{ color: theme.sidebarMuted }}
-              className="text-[11px] uppercase tracking-widest font-semibold block"
+              className="text-[10px] uppercase tracking-widest font-semibold block"
             >
-              {isOwner ? "Super Admin SaaS" : "CRM Clínico"}
+              {isOwner ? "Administración SaaS" : "CRM Clínico · Institución"}
             </span>
-            <h2 className="text-base font-bold mt-0.5">
-              {isOwner ? "Panel Propietario" : "Operación Cliente"}
+            <h2 className="text-sm font-bold mt-1 leading-snug break-words">
+              {isOwner ? "Panel Propietario" : activeClientName}
             </h2>
+            {!isOwner && selectedClient?.ownerName && (
+              <p
+                style={{ color: theme.sidebarMuted }}
+                className="text-[11px] mt-0.5 truncate"
+              >
+                {selectedClient.ownerName}
+              </p>
+            )}
           </div>
-          {isMobileDrawer && (
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(false)}
-              className="rounded-lg px-2.5 py-1 text-sm opacity-80 hover:opacity-100"
-              aria-label="Cerrar menú"
+
+          <button
+            type="button"
+            onClick={() => {
+              if (isMobileDrawer) {
+                setMobileMenuOpen(false);
+              } else {
+                setSidebarOpen(false);
+              }
+            }}
+            className="rounded-lg p-1.5 opacity-75 hover:opacity-100 hover:bg-white/10 transition"
+            title="Cerrar menú"
+            aria-label="Cerrar menú"
+          >
+            <svg
+              className="w-4 h-4"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
             >
-              ✕
-            </button>
-          )}
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
         </div>
 
         <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
@@ -2070,6 +2362,7 @@ export default function Page() {
                     setOwnerMenu(item.key as OwnerMenuKey);
                   } else {
                     setClinicalTab(item.key);
+                    setSearchTerm("");
                   }
                   setMobileMenuOpen(false);
                 }}
@@ -2078,11 +2371,11 @@ export default function Page() {
                     ? { backgroundColor: theme.sidebarActiveBg, color: "#ffffff" }
                     : { color: theme.sidebarText }
                 }
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition ${
-                  active ? "font-semibold shadow-2xs" : "hover:bg-white/10"
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs tracking-wide transition ${
+                  active ? "font-semibold shadow-2xs" : "font-medium hover:bg-white/10"
                 }`}
               >
-                <span>{item.icon}</span>
+                <NavVectorIcon name={item.key} />
                 <span className="truncate">{item.label}</span>
               </button>
             );
@@ -2091,8 +2384,39 @@ export default function Page() {
 
         <div
           style={{ borderColor: theme.sidebarBorder }}
-          className="p-3 border-t space-y-2"
+          className="p-3.5 border-t space-y-2.5"
         >
+          {!isOwner && (
+            <div>
+              <label
+                style={{ color: theme.sidebarMuted }}
+                className="block text-[10px] uppercase tracking-wider font-semibold mb-1"
+              >
+                Cliente / Clínica Activa
+              </label>
+              <select
+                value={selectedClient?.id || ""}
+                onChange={(e) => persistSelectedClient(e.target.value)}
+                style={{
+                  backgroundColor: "rgba(255,255,255,0.08)",
+                  borderColor: theme.sidebarBorder,
+                  color: theme.sidebarText,
+                }}
+                className="w-full rounded-lg border px-2.5 py-1.5 text-xs outline-none"
+              >
+                {clients.map((c) => (
+                  <option
+                    key={c.id}
+                    value={c.id}
+                    className="bg-slate-900 text-white"
+                  >
+                    {c.clientName}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <button
             type="button"
             onClick={() => {
@@ -2120,7 +2444,7 @@ export default function Page() {
         className={`min-h-screen transition-colors ${theme.textPrimary}`}
       >
         {mobileMenuOpen && (
-          <div className="fixed inset-0 z-50 flex">
+          <div className="fixed inset-0 z-50 flex lg:hidden">
             <div
               onClick={() => setMobileMenuOpen(false)}
               className="fixed inset-0 bg-slate-950/50"
@@ -2133,25 +2457,21 @@ export default function Page() {
         <div className="flex min-h-screen">
           {renderSidebar(false)}
 
-          <main className="flex-1 max-w-6xl mx-auto p-4 md:p-6 space-y-5">
+          <main className="flex-1 max-w-7xl mx-auto p-4 md:p-6 space-y-5 min-w-0">
             <header
               style={{ backgroundColor: theme.surfaceBg }}
               className={`border ${theme.borderClass} rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-2xs`}
             >
               <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => setMobileMenuOpen(true)}
-                  className={`lg:hidden h-10 w-10 rounded-xl border ${theme.borderClass} flex items-center justify-center text-base font-bold`}
-                  aria-label="Abrir menú"
-                >
-                  ☰
-                </button>
+                {renderHamburgerButton()}
                 <div>
+                  <span
+                    style={{ color: theme.accentHex }}
+                    className="text-[11px] font-bold uppercase tracking-wider block"
+                  >
+                    Panel Propietario SaaS
+                  </span>
                   <h1 className="text-lg md:text-xl font-bold">{ownerMenu}</h1>
-                  <p className={`text-xs ${theme.textMuted}`}>
-                    Administración SaaS · Propietario ({theme.name})
-                  </p>
                 </div>
               </div>
 
@@ -2162,7 +2482,7 @@ export default function Page() {
                   setOwnerMenu("Clientes SaaS");
                 }}
                 style={{ backgroundColor: theme.accentHex }}
-                className="rounded-xl px-3.5 py-2 text-xs font-bold text-white"
+                className="rounded-xl px-4 py-2 text-xs font-bold text-white shadow-2xs hover:opacity-95"
               >
                 + Nuevo Cliente / Usuario
               </button>
@@ -2337,6 +2657,16 @@ export default function Page() {
                           >
                             {acc.status}
                           </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              persistSelectedClient(acc.id);
+                              persistRole("cliente");
+                            }}
+                            className={`rounded-lg border ${theme.borderClass} px-3 py-1.5 text-[11px] font-semibold`}
+                          >
+                            Abrir CRM Cliente
+                          </button>
                           <button
                             type="button"
                             onClick={() => handleEnterClientModule(acc)}
@@ -2570,7 +2900,7 @@ export default function Page() {
                         const nextAcc = clients.find(
                           (c) => c.id === e.target.value
                         );
-                        setSelectedClientId(e.target.value);
+                        persistSelectedClient(e.target.value);
                         if (nextAcc?.users[0]) {
                           setPasswordTargetUserId(nextAcc.users[0].id);
                         }
@@ -2822,10 +3152,9 @@ export default function Page() {
   }
 
   const canEditCurrentModule = EDITABLE_MODULES.has(clinicalTab);
-  const visibleCols =
-    headers.length > 0
-      ? headers.slice(0, 7)
-      : DEFAULT_MODULE_FIELDS[clinicalTab] || ["ID", "Paciente", "Estado"];
+  const activeClientName =
+    selectedClient?.clientName || "Clínica Pediátrica San José";
+  const currentTabMeta = CLINICAL_NAV.find((n) => n.name === clinicalTab);
 
   return (
     <div
@@ -2833,7 +3162,7 @@ export default function Page() {
       className={`min-h-screen transition-colors ${theme.textPrimary}`}
     >
       {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 flex">
+        <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
             onClick={() => setMobileMenuOpen(false)}
             className="fixed inset-0 bg-slate-950/50"
@@ -2846,25 +3175,35 @@ export default function Page() {
       <div className="flex min-h-screen">
         {renderSidebar(false)}
 
-        <main className="flex-1 max-w-6xl mx-auto p-4 md:p-6 space-y-5">
+        <main className="flex-1 max-w-7xl mx-auto p-4 md:p-6 space-y-5 min-w-0">
           <header
             style={{ backgroundColor: theme.surfaceBg }}
             className={`border ${theme.borderClass} rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-2xs`}
           >
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(true)}
-                className={`lg:hidden h-10 w-10 rounded-xl border ${theme.borderClass} flex items-center justify-center text-base font-bold`}
-                aria-label="Abrir menú"
-              >
-                ☰
-              </button>
-              <div>
-                <h1 className="text-lg md:text-xl font-bold">{clinicalTab}</h1>
-                <p className={`text-xs ${theme.textMuted}`}>
-                  Rol: {role} · Tema activo: {theme.name}
-                </p>
+            <div className="flex items-center gap-3 min-w-0">
+              {renderHamburgerButton()}
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    style={{ color: theme.accentHex }}
+                    className="text-xs font-extrabold uppercase tracking-wide"
+                  >
+                    {activeClientName}
+                  </span>
+                  <span
+                    className={`text-[11px] px-2 py-0.5 rounded-md border ${theme.borderClass} ${theme.textMuted}`}
+                  >
+                    {selectedClient?.planName || "Módulo Pediátrico Integral"}
+                  </span>
+                </div>
+                <h1 className="text-lg md:text-xl font-bold mt-0.5">
+                  {clinicalTab}
+                </h1>
+                {currentTabMeta && (
+                  <p className={`text-xs ${theme.textMuted}`}>
+                    {currentTabMeta.subtitle} · {records.length} registro(s)
+                  </p>
+                )}
               </div>
             </div>
 
@@ -2876,7 +3215,7 @@ export default function Page() {
                   setDocsInitialConsultationId(consultationOptions[0]?.id);
                   setDocsModalOpen(true);
                 }}
-                className={`rounded-xl border ${theme.borderClass} px-3.5 py-2 text-xs font-bold`}
+                className={`rounded-xl border ${theme.borderClass} px-3.5 py-2 text-xs font-bold hover:opacity-85`}
               >
                 Documentos Clínicos / PDF
               </button>
@@ -2886,7 +3225,7 @@ export default function Page() {
                   type="button"
                   onClick={openCreateModal}
                   style={{ backgroundColor: theme.accentHex }}
-                  className="rounded-xl px-3.5 py-2 text-xs font-bold text-white"
+                  className="rounded-xl px-3.5 py-2 text-xs font-bold text-white shadow-2xs hover:opacity-95"
                 >
                   + Nuevo {clinicalTab}
                 </button>
@@ -2896,7 +3235,7 @@ export default function Page() {
                 <button
                   type="button"
                   onClick={() => void loadClinicalSheet(clinicalTab)}
-                  className={`rounded-xl border ${theme.borderClass} px-3 py-2 text-xs font-semibold`}
+                  className={`rounded-xl border ${theme.borderClass} px-3 py-2 text-xs font-semibold hover:opacity-85`}
                 >
                   Actualizar
                 </button>
@@ -2926,10 +3265,12 @@ export default function Page() {
               className={`border ${theme.borderClass} rounded-xl p-5 shadow-2xs space-y-5`}
             >
               <div>
-                <h2 className="text-base font-bold">Configuracion del CRM</h2>
+                <h2 className="text-base font-bold">
+                  Configuración — {activeClientName}
+                </h2>
                 <p className={`text-xs ${theme.textMuted}`}>
-                  Selecciona el tema para cambiar el color interno del área de
-                  trabajo y del menú lateral.
+                  Personaliza la apariencia ejecutiva del CRM y la conexión con
+                  Google Sheets.
                 </p>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -2985,40 +3326,60 @@ export default function Page() {
           ) : (
             <section
               style={{ backgroundColor: theme.surfaceBg }}
-              className={`border ${theme.borderClass} rounded-xl p-5 shadow-2xs`}
+              className={`border ${theme.borderClass} rounded-xl p-5 shadow-2xs space-y-4`}
             >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="w-full sm:w-80">
+                  <input
+                    type="text"
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    placeholder={`Buscar por nombre, apellido, cédula o diagnóstico en ${clinicalTab}...`}
+                    className={inputBaseClass}
+                  />
+                </div>
+                <span className={`text-xs ${theme.textMuted}`}>
+                  Mostrando {filteredRecords.length} de {records.length}{" "}
+                  registro(s) · {effectiveHeaders.length} columnas activas
+                </span>
+              </div>
+
               {loadingSheet ? (
                 <p className={`py-8 text-center text-xs ${theme.textMuted}`}>
-                  Cargando {clinicalTab}...
+                  Sincronizando datos de {clinicalTab} desde Google Sheets...
                 </p>
               ) : sheetError ? (
                 <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800 space-y-1">
                   <p className="font-bold">{sheetError}</p>
                   {sheetError.includes("GOOGLE_SHEETS_SPREADSHEET_ID") && (
                     <p>
-                      Agrega la variable{" "}
-                      <code>GOOGLE_SHEETS_SPREADSHEET_ID</code> en Vercel
-                      (Settings → Environment Variables) con el ID{" "}
-                      <code>{DEFAULT_SPREADSHEET_ID}</code> y vuelve a desplegar.
+                      Verifica que <code>GOOGLE_SHEETS_SPREADSHEET_ID</code>{" "}
+                      esté guardada en Vercel y realiza un Redeploy.
                     </p>
                   )}
                 </div>
               ) : (
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto rounded-lg border border-slate-200/70">
                   <table className="min-w-full text-xs text-left">
                     <thead
+                      style={{ backgroundColor: theme.surfaceSoftBg }}
                       className={`border-b uppercase ${theme.borderClass} ${theme.textMuted}`}
                     >
                       <tr>
-                        {visibleCols.map((col) => (
-                          <th key={col} className="py-2.5 pr-4 whitespace-nowrap">
+                        {effectiveHeaders.map((col) => (
+                          <th
+                            key={col}
+                            className="py-3 px-3.5 font-bold whitespace-nowrap"
+                          >
                             {col}
                           </th>
                         ))}
                         {(canEditCurrentModule ||
                           clinicalTab === "Pacientes" ||
                           clinicalTab === "Consultas") && (
-                          <th className="py-2.5 whitespace-nowrap">Acciones</th>
+                          <th className="py-3 px-3.5 font-bold whitespace-nowrap sticky right-0 bg-inherit">
+                            Acciones
+                          </th>
                         )}
                       </tr>
                     </thead>
@@ -3027,29 +3388,44 @@ export default function Page() {
                         theme.isDark ? "divide-slate-800" : "divide-slate-200"
                       }`}
                     >
-                      {records.length === 0 ? (
+                      {filteredRecords.length === 0 ? (
                         <tr>
                           <td
-                            colSpan={visibleCols.length + 1}
+                            colSpan={effectiveHeaders.length + 1}
                             className={`py-8 text-center ${theme.textMuted}`}
                           >
-                            No hay registros en {clinicalTab}.
+                            {records.length === 0
+                              ? `No hay registros cargados en la pestaña "${clinicalTab}" de Google Sheets. Usa "+ Nuevo ${clinicalTab}" para registrar el primero.`
+                              : "Ningún registro coincide con tu búsqueda."}
                           </td>
                         </tr>
                       ) : (
-                        records.map((row, rIdx) => {
+                        filteredRecords.map((row, rIdx) => {
                           const rowId = getRecordId(row, rIdx);
                           return (
-                            <tr key={rIdx}>
-                              {visibleCols.map((col) => {
-                                const val = row[col] ? String(row[col]) : "—";
+                            <tr
+                              key={rIdx}
+                              className={
+                                theme.isDark
+                                  ? "hover:bg-slate-800/40"
+                                  : "hover:bg-slate-50"
+                              }
+                            >
+                              {effectiveHeaders.map((col) => {
+                                const rawVal = row[col];
+                                const val =
+                                  rawVal !== undefined &&
+                                  String(rawVal).trim() !== ""
+                                    ? String(rawVal)
+                                    : "—";
                                 const isBadge =
                                   col.toLowerCase().includes("estado") ||
-                                  col.toLowerCase().includes("motivo");
+                                  col.toLowerCase() === "cie10";
                                 return (
                                   <td
                                     key={col}
-                                    className="py-2.5 pr-4 whitespace-nowrap"
+                                    className="py-2.5 px-3.5 whitespace-nowrap max-w-xs truncate"
+                                    title={val}
                                   >
                                     {isBadge && val !== "—" ? (
                                       <span
@@ -3069,7 +3445,7 @@ export default function Page() {
                               {(canEditCurrentModule ||
                                 clinicalTab === "Pacientes" ||
                                 clinicalTab === "Consultas") && (
-                                <td className="py-2.5 whitespace-nowrap">
+                                <td className="py-2.5 px-3.5 whitespace-nowrap">
                                   <div className="flex items-center gap-1.5">
                                     {canEditCurrentModule && (
                                       <button
@@ -3127,14 +3503,22 @@ export default function Page() {
           <form
             onSubmit={handleSubmitRecord}
             style={{ backgroundColor: theme.surfaceBg }}
-            className={`w-full max-w-xl rounded-2xl border ${theme.borderClass} p-5 shadow-2xl space-y-4 my-auto`}
+            className={`w-full max-w-3xl rounded-2xl border ${theme.borderClass} p-5 shadow-2xl space-y-4 my-auto`}
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold">
-                {editingRowId
-                  ? `Editar ${clinicalTab} (${editingRowId})`
-                  : `+ Nuevo ${clinicalTab}`}
-              </h2>
+              <div>
+                <span
+                  style={{ color: theme.accentHex }}
+                  className="text-[11px] font-bold uppercase tracking-wider"
+                >
+                  {activeClientName}
+                </span>
+                <h2 className="text-base font-bold">
+                  {editingRowId
+                    ? `Editar ${clinicalTab} (${editingRowId})`
+                    : `+ Nuevo Registro en ${clinicalTab}`}
+                </h2>
+              </div>
               <button
                 type="button"
                 onClick={() => setRecordModalOpen(false)}
@@ -3144,7 +3528,7 @@ export default function Page() {
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 text-xs max-h-[65vh] overflow-y-auto pr-1">
               {editableColumns.map((col) => (
                 <div key={col}>
                   <label className="block font-semibold mb-1">{col}</label>
@@ -3195,6 +3579,12 @@ export default function Page() {
         consultations={consultationOptions}
         doctors={doctorOptions}
         defaultDoctor={doctorOptions[0]}
+        clinicHeader={{
+          clinicName: activeClientName,
+          specialty: "Pediatría Médica y Puericultura",
+          mpps: "MPPS: 98.412 · CM: 14.205",
+          addressPhone: "Valencia, Edo. Carabobo · Tel: (0412) 000-0000",
+        }}
         existingDocuments={savedDocuments}
         onSaveDocument={handleSaveClinicalDoc}
         initialPatientId={docsInitialPatientId}
