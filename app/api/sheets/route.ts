@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { google } from "googleapis";
 
-const DEFAULT_SPREADSHEET_ID = "1J9pMyZ_rF33nqurBxDjCjEhZPb4bfsRouPmyiX7JAu0";
+const DEFAULT_SPREADSHEET_ID =
+  "1J9pMyZ_rF33nqurBxDjCjEhZPb4bfsRouPmyiX7JAu0";
 
 function getSheetsClient() {
   const clientEmail = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
@@ -20,6 +21,36 @@ function getSheetsClient() {
   return google.sheets({ version: "v4", auth });
 }
 
+function quoteSheetName(sheetName: string): string {
+  const clean = String(sheetName || "Consultas").trim() || "Consultas";
+  return `'${clean.replace(/'/g, "''")}'`;
+}
+
+function findRecordRowIndex(
+  rows: unknown[][],
+  headers: string[],
+  recordId: string
+): number {
+  const targetId = String(recordId || "").trim();
+  if (!targetId) return -1;
+
+  const idColIdx = headers.findIndex((h) =>
+    ["id", "codigo", "código", "folio", "nro", "número"].includes(
+      h.toLowerCase()
+    )
+  );
+
+  for (let idx = 1; idx < rows.length; idx++) {
+    const row = rows[idx] || [];
+    const colA = String(row[0] ?? "").trim();
+    const colMatched = idColIdx >= 0 ? String(row[idColIdx] ?? "").trim() : "";
+    if (colA === targetId || (colMatched && colMatched === targetId)) {
+      return idx;
+    }
+  }
+  return -1;
+}
+
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
@@ -29,12 +60,13 @@ export async function GET(req: NextRequest) {
 
     const sheets = getSheetsClient();
     if (!sheets) {
-      return NextResponse.json({ headers: [], records: [] });
+      return NextResponse.json({ headers: [], records: [], localOnly: true });
     }
 
+    const quotedSheet = quoteSheetName(sheetName);
     const res = await sheets.spreadsheets.values.get({
       spreadsheetId,
-      range: `${sheetName}!A1:Z200`,
+      range: `${quotedSheet}!A1:ZZ1000`,
     });
 
     const rows = res.data.values || [];
@@ -43,13 +75,18 @@ export async function GET(req: NextRequest) {
     }
 
     const headers = rows[0].map((h) => String(h || "").trim());
-    const records = rows.slice(1).map((r) => {
-      const obj: Record<string, string> = {};
-      headers.forEach((h, idx) => {
-        if (h) obj[h] = String(r[idx] ?? "");
+    const records = rows
+      .slice(1)
+      .filter((r) =>
+        Array.isArray(r) && r.some((cell) => String(cell ?? "").trim() !== "")
+      )
+      .map((r) => {
+        const obj: Record<string, string> = {};
+        headers.forEach((h, idx) => {
+          if (h) obj[h] = String(r[idx] ?? "");
+        });
+        return obj;
       });
-      return obj;
-    });
 
     return NextResponse.json({ headers, records });
   } catch (err: unknown) {
@@ -65,26 +102,39 @@ export async function POST(req: NextRequest) {
     const sheetName = String(body.sheet || "Consultas");
     const spreadsheetId =
       String(body.spreadsheetId || "") || DEFAULT_SPREADSHEET_ID;
-    const record: Record<string, string> = body.record || {};
+    const record: Record<string, unknown> = body.record || {};
 
     const sheets = getSheetsClient();
     if (!sheets) {
       return NextResponse.json({ ok: true, localOnly: true });
     }
 
+    const quotedSheet = quoteSheetName(sheetName);
     const meta = await sheets.spreadsheets.values.get({
       spreadsheetId,
-      range: `${sheetName}!A1:Z1`,
+      range: `${quotedSheet}!A1:ZZ1`,
     });
+
     const headers = (meta.data.values?.[0] || []).map((h) =>
       String(h || "").trim()
     );
-    const values = headers.map((h) => record[h] ?? "");
+    if (headers.length === 0) {
+      return NextResponse.json(
+        { error: `La hoja "${sheetName}" no tiene encabezados en la fila 1.` },
+        { status: 400 }
+      );
+    }
+
+    const values = headers.map((h) => {
+      const val = record[h];
+      return val === undefined || val === null ? "" : String(val);
+    });
 
     await sheets.spreadsheets.values.append({
       spreadsheetId,
-      range: `${sheetName}!A:Z`,
+      range: `${quotedSheet}!A:ZZ`,
       valueInputOption: "USER_ENTERED",
+      insertDataOption: "INSERT_ROWS",
       requestBody: { values: [values] },
     });
 
@@ -103,34 +153,38 @@ export async function PATCH(req: NextRequest) {
     const spreadsheetId =
       String(body.spreadsheetId || "") || DEFAULT_SPREADSHEET_ID;
     const recordId = String(body.id || "");
-    const record: Record<string, string> = body.record || {};
+    const record: Record<string, unknown> = body.record || {};
 
     const sheets = getSheetsClient();
     if (!sheets) {
       return NextResponse.json({ ok: true, localOnly: true });
     }
 
+    const quotedSheet = quoteSheetName(sheetName);
     const res = await sheets.spreadsheets.values.get({
       spreadsheetId,
-      range: `${sheetName}!A1:Z200`,
+      range: `${quotedSheet}!A1:ZZ1000`,
     });
+
     const rows = res.data.values || [];
     if (rows.length < 2) {
       return NextResponse.json({ ok: true });
     }
 
     const headers = rows[0].map((h) => String(h || "").trim());
-    const targetRowIdx = rows.findIndex(
-      (r, idx) => idx > 0 && String(r[0] || "").trim() === recordId
-    );
+    const targetRowIdx = findRecordRowIndex(rows, headers, recordId);
 
     if (targetRowIdx > 0) {
-      const nextRow = headers.map((h, i) =>
-        record[h] !== undefined ? record[h] : String(rows[targetRowIdx][i] ?? "")
-      );
+      const nextRow = headers.map((h, i) => {
+        if (record[h] !== undefined && record[h] !== null) {
+          return String(record[h]);
+        }
+        return String(rows[targetRowIdx][i] ?? "");
+      });
+
       await sheets.spreadsheets.values.update({
         spreadsheetId,
-        range: `${sheetName}!A${targetRowIdx + 1}:Z${targetRowIdx + 1}`,
+        range: `${quotedSheet}!A${targetRowIdx + 1}:ZZ${targetRowIdx + 1}`,
         valueInputOption: "USER_ENTERED",
         requestBody: { values: [nextRow] },
       });
@@ -157,24 +211,27 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ ok: true, localOnly: true });
     }
 
+    const quotedSheet = quoteSheetName(sheetName);
     const res = await sheets.spreadsheets.values.get({
       spreadsheetId,
-      range: `${sheetName}!A1:Z200`,
+      range: `${quotedSheet}!A1:ZZ1000`,
     });
+
     const rows = res.data.values || [];
     if (rows.length < 2) {
       return NextResponse.json({ ok: true });
     }
 
-    const targetRowIdx = rows.findIndex(
-      (r, idx) => idx > 0 && String(r[0] || "").trim() === recordId
-    );
+    const headers = rows[0].map((h) => String(h || "").trim());
+    const targetRowIdx = findRecordRowIndex(rows, headers, recordId);
 
     if (targetRowIdx > 0) {
-      const emptyRow = new Array(rows[0].length).fill("");
+      const emptyRow = new Array(Math.max(headers.length, rows[0].length)).fill(
+        ""
+      );
       await sheets.spreadsheets.values.update({
         spreadsheetId,
-        range: `${sheetName}!A${targetRowIdx + 1}:Z${targetRowIdx + 1}`,
+        range: `${quotedSheet}!A${targetRowIdx + 1}:ZZ${targetRowIdx + 1}`,
         valueInputOption: "USER_ENTERED",
         requestBody: { values: [emptyRow] },
       });
