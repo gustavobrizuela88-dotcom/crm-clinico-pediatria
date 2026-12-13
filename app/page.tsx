@@ -67,6 +67,7 @@ interface ClinicalNavItem {
 interface SheetsApiResponse {
   headers?: string[];
   records?: Record<string, string>[];
+  headerRowIndex?: number;
   error?: string;
 }
 
@@ -136,7 +137,7 @@ const EDITABLE_MODULES = new Set([
 
 const DEFAULT_MODULE_FIELDS: Record<string, string[]> = {
   Agenda: [
-    "ID",
+    "ID Cita",
     "Fecha",
     "Hora",
     "Paciente",
@@ -147,7 +148,7 @@ const DEFAULT_MODULE_FIELDS: Record<string, string[]> = {
     "Estado",
   ],
   Pacientes: [
-    "ID",
+    "ID Paciente",
     "Nombre",
     "Apellido",
     "Cédula",
@@ -162,7 +163,7 @@ const DEFAULT_MODULE_FIELDS: Record<string, string[]> = {
     "Estado",
   ],
   Consultas: [
-    "ID",
+    "ID Consulta",
     "Fecha",
     "Paciente",
     "Apellido",
@@ -180,7 +181,7 @@ const DEFAULT_MODULE_FIELDS: Record<string, string[]> = {
     "Estado",
   ],
   Vacunación: [
-    "ID",
+    "ID Vacuna",
     "Fecha",
     "Paciente",
     "Apellido",
@@ -192,7 +193,7 @@ const DEFAULT_MODULE_FIELDS: Record<string, string[]> = {
     "Estado",
   ],
   "Farmacia y Órdenes": [
-    "ID",
+    "ID Orden",
     "Fecha",
     "Paciente",
     "Apellido",
@@ -203,7 +204,7 @@ const DEFAULT_MODULE_FIELDS: Record<string, string[]> = {
     "Estado",
   ],
   "Presupuestos y Caja": [
-    "ID",
+    "ID Cobro",
     "Fecha",
     "Paciente",
     "Concepto",
@@ -213,7 +214,6 @@ const DEFAULT_MODULE_FIELDS: Record<string, string[]> = {
     "Estado",
   ],
   "Inventario Vacunas e Insumos": [
-    "ID",
     "Código",
     "Producto / Vacuna",
     "Lote",
@@ -223,7 +223,7 @@ const DEFAULT_MODULE_FIELDS: Record<string, string[]> = {
     "Estado",
   ],
   Médicos: [
-    "ID",
+    "ID Médico",
     "Médico",
     "Especialidad",
     "MPPS",
@@ -231,7 +231,7 @@ const DEFAULT_MODULE_FIELDS: Record<string, string[]> = {
     "Teléfono",
     "Estado",
   ],
-  CIE10: ["Código", "Descripción", "Categoría", "Estado"],
+  CIE10: ["Código CIE-10", "Descripción", "Categoría", "Estado"],
 };
 
 const THEME_PRESETS: Record<ThemePresetId, ThemePreset> = {
@@ -594,14 +594,18 @@ function badgeStyle(status: string): string {
 }
 
 function getRecordId(row: Record<string, string>, fallbackIdx: number): string {
-  return (
-    row["ID"] ||
-    row["Id"] ||
-    row["id"] ||
-    row["Código"] ||
-    row["Codigo"] ||
-    `REG-${fallbackIdx + 1}`
-  );
+  const idEntry = Object.entries(row).find(([k, v]) => {
+    const key = k.trim().toLowerCase();
+    return (
+      (key === "id" ||
+        key.startsWith("id ") ||
+        key === "código" ||
+        key === "codigo" ||
+        key.startsWith("código ")) &&
+      String(v || "").trim() !== ""
+    );
+  });
+  return idEntry ? String(idEntry[1]).trim() : `REG-${fallbackIdx + 1}`;
 }
 
 function pickField(row: Record<string, string>, candidates: string[]): string {
@@ -1926,7 +1930,10 @@ export default function Page() {
       headers.length > 0
         ? headers
         : DEFAULT_MODULE_FIELDS[clinicalTab] || ["ID", "Paciente", "Estado"];
-    return baseCols.filter((col) => col.trim().toLowerCase() !== "id");
+    return baseCols.filter((col, idx) => {
+      const k = col.trim().toLowerCase();
+      return !(idx === 0 && (k === "id" || k.startsWith("id ")));
+    });
   }, [headers, clinicalTab]);
 
   const filteredRecords = useMemo(() => {
@@ -1952,10 +1959,7 @@ export default function Page() {
   };
 
   const openEditModal = (row: Record<string, string>, idx: number) => {
-    const idCol =
-      effectiveHeaders.find((h) => h.trim().toLowerCase() === "id") || "ID";
-    const rowId = String(row[idCol] || row["id"] || `REG-${idx + 1}`).trim();
-
+    const rowId = getRecordId(row, idx);
     setEditingRowId(rowId);
     const initial: Record<string, string> = {};
     editableColumns.forEach((col) => {
@@ -1975,7 +1979,12 @@ export default function Page() {
     try {
       const isEditing = Boolean(editingRowId);
       const idCol =
-        effectiveHeaders.find((h) => h.trim().toLowerCase() === "id") || "ID";
+        effectiveHeaders.find((h) => {
+          const k = h.trim().toLowerCase();
+          return k === "id" || k.startsWith("id ");
+        }) ||
+        effectiveHeaders[0] ||
+        "ID";
 
       const payload: Record<string, string> = { ...formValues };
       if (isEditing && editingRowId) {
@@ -3377,7 +3386,10 @@ export default function Page() {
                         {(canEditCurrentModule ||
                           clinicalTab === "Pacientes" ||
                           clinicalTab === "Consultas") && (
-                          <th className="py-3 px-3.5 font-bold whitespace-nowrap sticky right-0 bg-inherit">
+                          <th
+                            style={{ backgroundColor: theme.surfaceSoftBg }}
+                            className="py-3 px-3.5 font-bold whitespace-nowrap sticky right-0"
+                          >
                             Acciones
                           </th>
                         )}
@@ -3445,7 +3457,10 @@ export default function Page() {
                               {(canEditCurrentModule ||
                                 clinicalTab === "Pacientes" ||
                                 clinicalTab === "Consultas") && (
-                                <td className="py-2.5 px-3.5 whitespace-nowrap">
+                                <td
+                                  style={{ backgroundColor: theme.surfaceBg }}
+                                  className="py-2.5 px-3.5 whitespace-nowrap sticky right-0"
+                                >
                                   <div className="flex items-center gap-1.5">
                                     {canEditCurrentModule && (
                                       <button
