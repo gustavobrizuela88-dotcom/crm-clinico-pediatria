@@ -227,7 +227,6 @@ const DEFAULT_MODULE_FIELDS: Record<string, string[]> = {
     "Fecha",
     "Hora",
     "Paciente",
-    "Apellido",
     "Cédula",
     "Representante",
     "Teléfono",
@@ -264,9 +263,6 @@ const DEFAULT_MODULE_FIELDS: Record<string, string[]> = {
     "Perímetro Cefálico (cm)",
     "IMC Automático",
     "Signos Vitales (T°/FC/FR/SatO2)",
-    "Tipo de Alimentación",
-    "Hitos Desarrollo Psicomotor",
-    "Estado Nutricional (OMS)",
     "Representante",
     "Teléfono",
     "Alergias",
@@ -457,7 +453,6 @@ const INITIAL_SEED_RECORDS: Record<string, Record<string, string>[]> = {
       Fecha: "13/12/2026",
       Hora: "09:00 AM",
       Paciente: "Camila Sofía Mendoza Ramos",
-      Apellido: "Mendoza Ramos",
       Cédula: "V-34.812.901",
       Representante: "María Elena Ramos",
       Teléfono: "(0414) 521-8890",
@@ -470,7 +465,6 @@ const INITIAL_SEED_RECORDS: Record<string, Record<string, string>[]> = {
       Fecha: "13/12/2026",
       Hora: "10:15 AM",
       Paciente: "Santiago Andrés Colmenares Ruiz",
-      Apellido: "Colmenares Ruiz",
       Cédula: "V-33.409.118",
       Representante: "Carlos Colmenares",
       Teléfono: "(0424) 410-3392",
@@ -483,7 +477,6 @@ const INITIAL_SEED_RECORDS: Record<string, Record<string, string>[]> = {
       Fecha: "13/12/2026",
       Hora: "11:30 AM",
       Paciente: "Valentina Victoria Brizuela Gómez",
-      Apellido: "Brizuela Gómez",
       Cédula: "V-35.002.441",
       Representante: "Patricia Gómez",
       Teléfono: "(0412) 890-4411",
@@ -492,21 +485,26 @@ const INITIAL_SEED_RECORDS: Record<string, Record<string, string>[]> = {
       Estado: "Atendida",
     },
   ],
-  Pacientes: INITIAL_PATIENTS.map((p) => ({
-    "ID Paciente": p.id,
-    Nombre: p.name,
-    Apellido: p.name.split(" ").slice(-2).join(" "),
-    Cédula: p.cedula,
-    "Fecha Nacimiento": p.birthDate,
-    Edad: p.age,
-    Sexo: p.sex,
-    "Peso (kg)": p.weightKg,
-    "Talla (cm)": p.heightCm,
-    Representante: p.representative,
-    Teléfono: p.phone,
-    Alergias: p.allergies,
-    Estado: p.status,
-  })),
+  Pacientes: INITIAL_PATIENTS.map((p) => {
+    const parts = p.name.split(" ");
+    const firstNames = parts.slice(0, 2).join(" ");
+    const lastNames = parts.slice(2).join(" ");
+    return {
+      "ID Paciente": p.id,
+      Nombre: firstNames || p.name,
+      Apellido: lastNames || "—",
+      Cédula: p.cedula,
+      "Fecha Nacimiento": p.birthDate,
+      Edad: p.age,
+      Sexo: p.sex,
+      "Peso (kg)": p.weightKg,
+      "Talla (cm)": p.heightCm,
+      Representante: p.representative,
+      Teléfono: p.phone,
+      Alergias: p.allergies,
+      Estado: p.status,
+    };
+  }),
   Consultas: INITIAL_CONSULTATIONS.map((c) => ({
     "ID Consulta": c.id,
     Fecha: c.date || "12/12/2026",
@@ -523,9 +521,6 @@ const INITIAL_SEED_RECORDS: Record<string, Record<string, string>[]> = {
     "Perímetro Cefálico (cm)": c.headCircCm || "",
     "IMC Automático": "16.7",
     "Signos Vitales (T°/FC/FR/SatO2)": c.vitals || "",
-    "Tipo de Alimentación": "Lactancia materna + complementaria",
-    "Hitos Desarrollo Psicomotor": "Acorde a edad cronológica",
-    "Estado Nutricional (OMS)": "Eutrófico",
     Representante:
       INITIAL_PATIENTS.find((p) => p.id === c.patientId)?.representative ||
       "—",
@@ -1389,6 +1384,147 @@ function pickField(row: Record<string, string>, candidates: string[]): string {
     if (partial) return String(partial[1]).trim();
   }
   return "";
+}
+
+/**
+ * Filtra filas de banners/subtítulos/encabezados repetidos provenientes de Google Sheets
+ * y normaliza los campos para que nunca aparezcan filas basura ni falten nombres.
+ */
+function sanitizeSheetRecords(
+  rawRecords: Record<string, string>[],
+  tabName: string,
+  expectedHeaders: string[]
+): { cleanHeaders: string[]; cleanRecords: Record<string, string>[] } {
+  const bannerKeywords = [
+    "registro maestro de pacientes",
+    "directorio y ficha clínica pediátrica",
+    "historia clínica y crecimiento pediátrico",
+    "control de consultas, antropometría",
+    "récipes, exámenes y documentos pdf",
+    "emisión de récipes pediátricos",
+    "control de inmunizaciones",
+    "agenda médica pediátrica",
+    "directorio médico",
+  ];
+
+  const headerLabels = new Set(
+    expectedHeaders.map((h) => h.trim().toLowerCase())
+  );
+
+  // Detectar si las llaves de rawRecords contienen el banner (cuando el encabezado real está en fila 3)
+  const firstKeys =
+    rawRecords.length > 0 ? Object.keys(rawRecords[0]) : expectedHeaders;
+  const hasBannerAsHeader = firstKeys.some((k) => {
+    const kl = k.toLowerCase();
+    return (
+      kl.includes("—") ||
+      kl.includes("directorio") ||
+      kl.includes("historia clínica") ||
+      kl.includes("récipes, exámenes")
+    );
+  });
+
+  let mappedRows: Record<string, string>[] = rawRecords;
+
+  if (hasBannerAsHeader) {
+    // Buscar la fila que contiene los encabezados reales ("ID Paciente", "ID Consulta", "ID Orden", etc.)
+    const headerRowIdx = rawRecords.findIndex((r) => {
+      const vals = Object.values(r).map((v) => String(v || "").trim().toLowerCase());
+      return (
+        vals.includes("id paciente") ||
+        vals.includes("id consulta") ||
+        vals.includes("id orden") ||
+        vals.includes("id cita") ||
+        vals.includes("id vacuna") ||
+        vals.includes("id médico") ||
+        vals.includes("código cie-10")
+      );
+    });
+
+    if (headerRowIdx >= 0) {
+      const rawKeyOrder = Object.keys(rawRecords[headerRowIdx]);
+      const detectedHeaders = rawKeyOrder.map(
+        (rk, i) =>
+          String(rawRecords[headerRowIdx][rk] || "").trim() ||
+          expectedHeaders[i] ||
+          `Columna ${i + 1}`
+      );
+
+      mappedRows = rawRecords.slice(headerRowIdx + 1).map((r) => {
+        const obj: Record<string, string> = {};
+        detectedHeaders.forEach((dh, i) => {
+          const origKey = rawKeyOrder[i];
+          obj[dh] = origKey ? String(r[origKey] ?? "").trim() : "";
+        });
+        return obj;
+      });
+    } else {
+      mappedRows = [];
+    }
+  }
+
+  const validRecords = mappedRows.filter((row) => {
+    const nonEmptyVals = Object.values(row)
+      .map((v) => String(v ?? "").trim())
+      .filter(Boolean);
+
+    if (nonEmptyVals.length === 0) return false;
+
+    // Descartar filas de banner o subtítulo
+    const joinedLower = nonEmptyVals.join(" ").toLowerCase();
+    if (bannerKeywords.some((bk) => joinedLower.includes(bk))) return false;
+
+    // Descartar fila si es una repetición de los encabezados de columna
+    const headerMatches = nonEmptyVals.filter((v) =>
+      headerLabels.has(v.toLowerCase())
+    ).length;
+    if (headerMatches >= 2 || (nonEmptyVals.length === 1 && headerMatches === 1)) {
+      return false;
+    }
+
+    // Exigir al menos un dato identificador (nombre, id válido, descripción o código)
+    const primaryText = pickField(row, [
+      "Nombre",
+      "Nombre Paciente",
+      "Paciente",
+      "Médico",
+      "Descripción",
+      "Vacuna (PAI / SVPP)",
+      "Tipo de Documento",
+      "ID Paciente",
+      "ID Consulta",
+      "ID Orden",
+      "ID Cita",
+      "ID Vacuna",
+      "ID Médico",
+      "Código CIE-10",
+    ]);
+
+    return Boolean(primaryText && primaryText !== "—");
+  });
+
+  const cleanHeaders =
+    validRecords.length > 0
+      ? Array.from(
+          new Set([
+            ...expectedHeaders,
+            ...Object.keys(validRecords[0]).filter(
+              (k) =>
+                !k.toLowerCase().includes("enlace pdf") &&
+                !k.toLowerCase().includes("whatsapp") &&
+                !k.toLowerCase().includes("—")
+            ),
+          ])
+        )
+      : expectedHeaders;
+
+  return {
+    cleanHeaders,
+    cleanRecords:
+      validRecords.length > 0
+        ? validRecords
+        : INITIAL_SEED_RECORDS[tabName] || [],
+  };
 }
 
 function formatClinicalSentence(raw: string): string {
@@ -2638,14 +2774,15 @@ export default function Page() {
   const [nextPasswordValue, setNextPasswordValue] = useState<string>("");
   const [actionFeedback, setActionFeedback] = useState<string>("");
 
-  const [clinicalTab, setClinicalTab] = useState<string>("Consultas");
-  const [viewMode, setViewMode] = useState<"kanban" | "table">("kanban");
+  const [clinicalTab, setClinicalTab] = useState<string>("Pacientes");
+  // Vista horizontal (tabla) por defecto para todos los módulos
+  const [viewMode, setViewMode] = useState<"table" | "kanban">("table");
   const [searchTerm, setSearchTerm] = useState<string>("");
   const [headers, setHeaders] = useState<string[]>(
-    DEFAULT_MODULE_FIELDS.Consultas
+    DEFAULT_MODULE_FIELDS.Pacientes
   );
   const [records, setRecords] = useState<Record<string, string>[]>(
-    INITIAL_SEED_RECORDS.Consultas
+    INITIAL_SEED_RECORDS.Pacientes
   );
   const [patientOptions, setPatientOptions] =
     useState<PatientSummaryOption[]>(INITIAL_PATIENTS);
@@ -2881,21 +3018,18 @@ export default function Page() {
         }
 
         const rawRecords = Array.isArray(data.records) ? data.records : [];
-        const inferredHeaders =
-          Array.isArray(data.headers) && data.headers.length > 0
-            ? data.headers
-            : rawRecords.length > 0
-            ? Object.keys(rawRecords[0])
-            : fallbackHeaders;
+        const { cleanHeaders, cleanRecords } = sanitizeSheetRecords(
+          rawRecords,
+          tabName,
+          fallbackHeaders
+        );
 
-        setHeaders(inferredHeaders);
-        if (rawRecords.length > 0) {
-          setRecords(rawRecords);
-        }
+        setHeaders(cleanHeaders);
+        setRecords(cleanRecords);
 
-        if (tabName === "Pacientes" && rawRecords.length > 0) {
+        if (tabName === "Pacientes" && cleanRecords.length > 0) {
           setPatientOptions(
-            rawRecords.map((r, i) => {
+            cleanRecords.map((r, i) => {
               const firstName = pickField(r, [
                 "Nombre",
                 "Paciente",
@@ -2903,7 +3037,7 @@ export default function Page() {
               ]);
               const lastName = pickField(r, ["Apellido", "Apellidos"]);
               const fullName = [firstName, lastName]
-                .filter(Boolean)
+                .filter((x) => x && x !== "—")
                 .join(" ")
                 .trim();
 
@@ -2938,9 +3072,9 @@ export default function Page() {
           );
         }
 
-        if (tabName === "Consultas" && rawRecords.length > 0) {
+        if (tabName === "Consultas" && cleanRecords.length > 0) {
           setConsultationOptions(
-            rawRecords.map((r, i) => {
+            cleanRecords.map((r, i) => {
               const nameVal = pickField(r, [
                 "Nombre Paciente",
                 "Paciente",
@@ -2978,8 +3112,8 @@ export default function Page() {
           );
         }
 
-        if (tabName === "Médicos" && rawRecords.length > 0) {
-          const names = rawRecords
+        if (tabName === "Médicos" && cleanRecords.length > 0) {
+          const names = cleanRecords
             .map((r) =>
               pickField(r, ["Médico", "Medico", "Nombre", "Nombre Completo"])
             )
@@ -3016,26 +3150,25 @@ export default function Page() {
       "Estado",
     ];
     if (headers.length === 0) return defaults;
-    if (clinicalTab === "Farmacia y Órdenes") {
-      return headers.filter((h) => !h.toLowerCase().includes("enlace pdf"));
-    }
-    return headers;
+    return headers.filter(
+      (h) =>
+        !h.toLowerCase().includes("enlace pdf") &&
+        !h.toLowerCase().includes("whatsapp") &&
+        !h.toLowerCase().includes("—")
+    );
   }, [headers, clinicalTab]);
 
   const editableColumns = useMemo(() => {
     const baseCols =
-      headers.length > 0
-        ? headers
+      effectiveHeaders.length > 0
+        ? effectiveHeaders
         : DEFAULT_MODULE_FIELDS[clinicalTab] || ["ID", "Paciente", "Estado"];
     return baseCols.filter((col, idx) => {
       const k = col.trim().toLowerCase();
       if (idx === 0 && (k === "id" || k.startsWith("id "))) return false;
-      if (clinicalTab === "Farmacia y Órdenes" && k.includes("enlace pdf"))
-        return false;
-      if (clinicalTab === "Vacunación" && k.includes("whatsapp")) return false;
       return true;
     });
-  }, [headers, clinicalTab]);
+  }, [effectiveHeaders, clinicalTab]);
 
   const applyPatientToRecordForm = useCallback(
     (patientId: string, currentForm: Record<string, string>) => {
@@ -4568,7 +4701,6 @@ export default function Page() {
                     </select>
                   </div>
 
-                  {/* Los 3 Módulos Generales */}
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                     {SAAS_MODULES.map((mod) => {
                       const activeMod = mod.id === selectedModule.id;
@@ -4600,7 +4732,6 @@ export default function Page() {
                     })}
                   </div>
 
-                  {/* Listado completo de usuarios del cliente */}
                   <div className="pt-3 border-t border-slate-200 space-y-2.5">
                     <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
                       Usuarios Registrados en {selectedClient.clientName} (
@@ -5589,6 +5720,17 @@ export default function Page() {
                     <div className="inline-flex rounded-xl border border-slate-200 overflow-hidden bg-slate-50">
                       <button
                         type="button"
+                        onClick={() => setViewMode("table")}
+                        className={`px-3 py-1.5 text-xs font-semibold ${
+                          viewMode === "table"
+                            ? "bg-sky-600 text-white"
+                            : "text-slate-700 hover:bg-slate-100"
+                        }`}
+                      >
+                        Horizontal (Tabla)
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => setViewMode("kanban")}
                         className={`px-3 py-1.5 text-xs font-semibold ${
                           viewMode === "kanban"
@@ -5597,17 +5739,6 @@ export default function Page() {
                         }`}
                       >
                         Kanban
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setViewMode("table")}
-                        className={`px-3 py-1.5 text-xs font-semibold ${
-                          viewMode === "table"
-                            ? "bg-sky-600 text-white"
-                            : "text-slate-700 hover:bg-slate-100"
-                        }`}
-                      >
-                        Tabla
                       </button>
                     </div>
                   )}
@@ -5702,10 +5833,10 @@ export default function Page() {
                 ) : null}
 
                 {supportsKanban && viewMode === "kanban" ? (
-                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-start">
+                  <div className="flex flex-row gap-4 overflow-x-auto pb-2 items-start">
                     {kanbanColumns.length === 0 ? (
                       <div
-                        className={`col-span-full py-8 text-center text-xs ${theme.textMuted}`}
+                        className={`w-full py-8 text-center text-xs ${theme.textMuted}`}
                       >
                         No hay registros para mostrar en Kanban.
                       </div>
@@ -5714,7 +5845,7 @@ export default function Page() {
                         <div
                           key={colStatus}
                           style={{ backgroundColor: theme.surfaceSoftBg }}
-                          className={`rounded-xl border ${theme.borderClass} p-3.5 space-y-3`}
+                          className={`min-w-[340px] max-w-[380px] shrink-0 rounded-xl border ${theme.borderClass} p-3.5 space-y-3`}
                         >
                           <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200/80">
                             <span
@@ -5736,12 +5867,18 @@ export default function Page() {
                                 "ID Paciente",
                                 "Paciente ID",
                               ]);
-                              const rowPacName = pickField(row, [
+                              const firstName = pickField(row, [
                                 "Nombre Paciente",
                                 "Paciente",
                                 "Nombre",
                                 "Médico",
                               ]);
+                              const lastName = pickField(row, ["Apellido"]);
+                              const rowPacName = [firstName, lastName]
+                                .filter((x) => x && x !== "—")
+                                .join(" ")
+                                .trim();
+
                               const matchedPatient =
                                 patientOptions.find(
                                   (p) =>
@@ -5756,33 +5893,28 @@ export default function Page() {
                                   style={{ backgroundColor: theme.surfaceBg }}
                                   className={`rounded-xl border ${theme.borderClass} p-3.5 shadow-2xs space-y-2 text-xs`}
                                 >
-                                  <div className="flex items-start justify-between gap-2">
-                                    <div>
-                                      <span
-                                        style={{ color: theme.accentHex }}
-                                        className="text-[11px] font-extrabold"
-                                      >
-                                        {rowId}
-                                      </span>
-                                      <h3 className="font-bold text-sm leading-snug">
-                                        {rowPacName || `Registro #${idx + 1}`}
-                                      </h3>
-                                    </div>
+                                  <div>
+                                    <span
+                                      style={{ color: theme.accentHex }}
+                                      className="text-[11px] font-extrabold"
+                                    >
+                                      {rowId}
+                                    </span>
+                                    <h3 className="font-bold text-sm leading-snug">
+                                      {rowPacName || `Registro #${idx + 1}`}
+                                    </h3>
                                   </div>
 
-                                  <div className="space-y-1 text-[11px] border-t border-slate-100 pt-2">
+                                  <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] border-t border-slate-100 pt-2">
                                     {effectiveHeaders.map((col) => {
                                       const val = String(row[col] ?? "").trim();
-                                      if (!val) return null;
+                                      if (!val || val === "—") return null;
                                       return (
-                                        <div
-                                          key={col}
-                                          className="flex flex-col gap-0.5"
-                                        >
+                                        <div key={col} className="min-w-0">
                                           <span
-                                            className={`font-semibold ${theme.textMuted}`}
+                                            className={`font-semibold ${theme.textMuted} block truncate`}
                                           >
-                                            {col}:
+                                            {col}
                                           </span>
                                           <span className="font-medium break-words">
                                             {val}
@@ -5999,10 +6131,18 @@ export default function Page() {
                                   const isBadge =
                                     col.toLowerCase().includes("estado") ||
                                     col.toLowerCase() === "cie10";
+                                  const isPrimaryName =
+                                    col.toLowerCase().includes("nombre") ||
+                                    col.toLowerCase() === "paciente" ||
+                                    col.toLowerCase() === "médico";
                                   return (
                                     <td
                                       key={col}
-                                      className="py-2.5 px-3.5 whitespace-nowrap max-w-xs truncate"
+                                      className={`py-2.5 px-3.5 whitespace-nowrap max-w-xs truncate ${
+                                        isPrimaryName
+                                          ? "font-bold text-slate-900"
+                                          : ""
+                                      }`}
                                       title={val}
                                     >
                                       {isBadge && val !== "—" ? (
@@ -6545,7 +6685,7 @@ export default function Page() {
               <button
                 type="button"
                 onClick={() => setReceiptBilling(null)}
-                className="rounded-xl bg-sky-600 px-4 py-1.5 font-bold text-white"
+                className="rounded-xl bg-sky-600 px-3.5 py-1.5 font-bold text-white"
               >
                 Cerrar
               </button>
@@ -6559,13 +6699,13 @@ export default function Page() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
           <form
             onSubmit={handleSaveInventoryItem}
-            className="w-full max-w-lg rounded-2xl bg-white text-slate-900 border border-slate-200 p-5 shadow-2xl space-y-3 text-xs"
+            className="w-full max-w-lg rounded-2xl bg-white text-slate-900 border border-slate-200 p-5 shadow-2xl space-y-3.5 text-xs"
           >
             <div className="flex items-center justify-between">
               <h2 className="text-base font-bold">
                 {editingInventoryId
-                  ? `Editar / Movimiento · ${editingInventoryId}`
-                  : "+ Nuevo Ítem de Inventario"}
+                  ? `Editar Ítem (${editingInventoryId})`
+                  : "+ Nuevo Ítem / Movimiento de Inventario"}
               </h2>
               <button
                 type="button"
@@ -6575,21 +6715,27 @@ export default function Page() {
                 ✕
               </button>
             </div>
+
             <div>
               <label className="block font-semibold mb-1">
-                Producto / Vacuna / Insumo
+                Nombre de Vacuna o Insumo
               </label>
               <input
                 type="text"
+                required
                 value={inventoryForm.name}
                 onChange={(e) =>
-                  setInventoryForm((prev) => ({ ...prev, name: e.target.value }))
+                  setInventoryForm((prev) => ({
+                    ...prev,
+                    name: e.target.value,
+                  }))
                 }
+                placeholder="Ej. Vacuna Pentavalente (DPThbHib)"
                 className="w-full rounded-lg border border-slate-300 px-3 py-2"
-                required
               />
             </div>
-            <div className="grid grid-cols-3 gap-2.5">
+
+            <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block font-semibold mb-1">Categoría</label>
                 <select
@@ -6601,7 +6747,7 @@ export default function Page() {
                         .value as InventoryItemRecord["category"],
                     }))
                   }
-                  className="w-full rounded-lg border border-slate-300 px-2 py-2"
+                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2"
                 >
                   <option value="Biológicos / Vacunas">
                     Biológicos / Vacunas
@@ -6615,29 +6761,21 @@ export default function Page() {
                   type="text"
                   value={inventoryForm.lot}
                   onChange={(e) =>
-                    setInventoryForm((prev) => ({ ...prev, lot: e.target.value }))
-                  }
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2"
-                />
-              </div>
-              <div>
-                <label className="block font-semibold mb-1">Vencimiento</label>
-                <input
-                  type="text"
-                  value={inventoryForm.expiryDate}
-                  onChange={(e) =>
                     setInventoryForm((prev) => ({
                       ...prev,
-                      expiryDate: e.target.value,
+                      lot: e.target.value,
                     }))
                   }
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2"
                 />
               </div>
             </div>
-            <div className="grid grid-cols-4 gap-2">
+
+            <div className="grid grid-cols-3 gap-2.5">
               <div>
-                <label className="block font-semibold mb-1">Inicial</label>
+                <label className="block font-semibold mb-1">
+                  Stock Inicial
+                </label>
                 <input
                   type="number"
                   value={inventoryForm.initialStock}
@@ -6647,7 +6785,7 @@ export default function Page() {
                       initialStock: e.target.value,
                     }))
                   }
-                  className="w-full rounded-lg border border-slate-300 px-2 py-1.5"
+                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2"
                 />
               </div>
               <div>
@@ -6661,7 +6799,7 @@ export default function Page() {
                       inQty: e.target.value,
                     }))
                   }
-                  className="w-full rounded-lg border border-slate-300 px-2 py-1.5"
+                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2"
                 />
               </div>
               <div>
@@ -6675,11 +6813,14 @@ export default function Page() {
                       outQty: e.target.value,
                     }))
                   }
-                  className="w-full rounded-lg border border-slate-300 px-2 py-1.5"
+                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2"
                 />
               </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2.5">
               <div>
-                <label className="block font-semibold mb-1">Mínimo</label>
+                <label className="block font-semibold mb-1">Stock Mínimo</label>
                 <input
                   type="number"
                   value={inventoryForm.minStock}
@@ -6689,15 +6830,11 @@ export default function Page() {
                       minStock: e.target.value,
                     }))
                   }
-                  className="w-full rounded-lg border border-slate-300 px-2 py-1.5"
+                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2"
                 />
               </div>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block font-semibold mb-1">
-                  Costo Unitario USD ($)
-                </label>
+                <label className="block font-semibold mb-1">Costo USD ($)</label>
                 <input
                   type="number"
                   step="0.01"
@@ -6708,13 +6845,11 @@ export default function Page() {
                       costUsd: e.target.value,
                     }))
                   }
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2"
+                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2"
                 />
               </div>
               <div>
-                <label className="block font-semibold mb-1">
-                  Precio Venta USD ($)
-                </label>
+                <label className="block font-semibold mb-1">Venta USD ($)</label>
                 <input
                   type="number"
                   step="0.01"
@@ -6725,10 +6860,11 @@ export default function Page() {
                       salePriceUsd: e.target.value,
                     }))
                   }
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2"
+                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2"
                 />
               </div>
             </div>
+
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
@@ -6741,13 +6877,14 @@ export default function Page() {
                 type="submit"
                 className="rounded-xl bg-sky-600 px-4 py-2 font-bold text-white"
               >
-                Guardar
+                Guardar Ítem
               </button>
             </div>
           </form>
         </div>
       )}
 
+      {/* Modal unificado de Órdenes Clínicas, Récipes, Constancias y PDF */}
       <ClinicalDocumentsModal
         open={docsModalOpen}
         onClose={() => setDocsModalOpen(false)}
