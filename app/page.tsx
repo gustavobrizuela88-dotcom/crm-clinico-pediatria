@@ -2,7 +2,10 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 
-type OwnerMenuKey = "Métricas y Resumen" | "Clientes SaaS" | "Módulos por Cliente";
+type OwnerMenuKey =
+  | "Métricas y Resumen"
+  | "Clientes SaaS"
+  | "Módulos por Cliente";
 
 type ThemePresetId =
   | "zafiro_suave"
@@ -33,6 +36,7 @@ interface SaasModuleSpec {
   name: string;
   priceUsd: number;
   maxUsers: number;
+  summary: string;
   dataAndPermissions: string;
 }
 
@@ -93,6 +97,7 @@ interface PatientSummaryOption {
   heightCm: string;
   headCircCm: string;
   lastDiagnosis: string;
+  status: string;
 }
 
 interface ConsultationOption {
@@ -207,6 +212,15 @@ const DELETABLE_MODULES = new Set([
   "Farmacia y Órdenes",
 ]);
 
+const KANBAN_ENABLED_MODULES = new Set([
+  "Agenda",
+  "Pacientes",
+  "Consultas",
+  "Vacunación",
+  "Farmacia y Órdenes",
+  "Médicos",
+]);
+
 const DEFAULT_MODULE_FIELDS: Record<string, string[]> = {
   Agenda: [
     "ID Cita",
@@ -215,6 +229,8 @@ const DEFAULT_MODULE_FIELDS: Record<string, string[]> = {
     "Paciente",
     "Apellido",
     "Cédula",
+    "Representante",
+    "Teléfono",
     "Motivo",
     "Médico",
     "Estado",
@@ -266,6 +282,7 @@ const DEFAULT_MODULE_FIELDS: Record<string, string[]> = {
     "ID Vacuna",
     "ID Paciente",
     "Nombre Paciente",
+    "Representante",
     "Vacuna (PAI / SVPP)",
     "Precio Vacuna USD",
     "Dosis",
@@ -279,6 +296,7 @@ const DEFAULT_MODULE_FIELDS: Record<string, string[]> = {
     "Fecha",
     "ID Paciente",
     "Nombre Paciente",
+    "Representante",
     "Tipo de Documento",
     "Diagnóstico",
     "Medicamentos / Solicitudes",
@@ -336,6 +354,7 @@ const INITIAL_PATIENTS: PatientSummaryOption[] = [
     headCircCm: "42.5",
     lastDiagnosis:
       "Z00.1 - Control de salud de rutina del niño (Puericultura / Niño Sano)",
+    status: "Activo",
   },
   {
     id: "PAC-002",
@@ -351,6 +370,7 @@ const INITIAL_PATIENTS: PatientSummaryOption[] = [
     heightCm: "91.0",
     headCircCm: "49.0",
     lastDiagnosis: "J02.9 - Faringitis aguda, no especificada",
+    status: "En seguimiento",
   },
   {
     id: "PAC-003",
@@ -366,6 +386,7 @@ const INITIAL_PATIENTS: PatientSummaryOption[] = [
     heightCm: "54.0",
     headCircCm: "36.5",
     lastDiagnosis: "Z00.1 - Control de Recién Nacido (1 mes)",
+    status: "Activo",
   },
 ];
 
@@ -428,6 +449,196 @@ const INITIAL_CONSULTATIONS: ConsultationOption[] = [
     doctor: "Dr. Gustavo Brizuela (Pediatra Puericultor)",
   },
 ];
+
+const INITIAL_SEED_RECORDS: Record<string, Record<string, string>[]> = {
+  Agenda: [
+    {
+      "ID Cita": "CIT-001",
+      Fecha: "13/12/2026",
+      Hora: "09:00 AM",
+      Paciente: "Camila Sofía Mendoza Ramos",
+      Apellido: "Mendoza Ramos",
+      Cédula: "V-34.812.901",
+      Representante: "María Elena Ramos",
+      Teléfono: "(0414) 521-8890",
+      Motivo: "Control Niño Sano / Puericultura",
+      Médico: "Dr. Gustavo Brizuela (Pediatra Puericultor)",
+      Estado: "Confirmada",
+    },
+    {
+      "ID Cita": "CIT-002",
+      Fecha: "13/12/2026",
+      Hora: "10:15 AM",
+      Paciente: "Santiago Andrés Colmenares Ruiz",
+      Apellido: "Colmenares Ruiz",
+      Cédula: "V-33.409.118",
+      Representante: "Carlos Colmenares",
+      Teléfono: "(0424) 410-3392",
+      Motivo: "Reevaluación Faringitis Aguda",
+      Médico: "Dr. Gustavo Brizuela (Pediatra Puericultor)",
+      Estado: "Pendiente",
+    },
+    {
+      "ID Cita": "CIT-003",
+      Fecha: "13/12/2026",
+      Hora: "11:30 AM",
+      Paciente: "Valentina Victoria Brizuela Gómez",
+      Apellido: "Brizuela Gómez",
+      Cédula: "V-35.002.441",
+      Representante: "Patricia Gómez",
+      Teléfono: "(0412) 890-4411",
+      Motivo: "Control Recién Nacido y Vacuna",
+      Médico: "Dra. Valentina Rojas",
+      Estado: "Atendida",
+    },
+  ],
+  Pacientes: INITIAL_PATIENTS.map((p) => ({
+    "ID Paciente": p.id,
+    Nombre: p.name,
+    Apellido: p.name.split(" ").slice(-2).join(" "),
+    Cédula: p.cedula,
+    "Fecha Nacimiento": p.birthDate,
+    Edad: p.age,
+    Sexo: p.sex,
+    "Peso (kg)": p.weightKg,
+    "Talla (cm)": p.heightCm,
+    Representante: p.representative,
+    Teléfono: p.phone,
+    Alergias: p.allergies,
+    Estado: p.status,
+  })),
+  Consultas: INITIAL_CONSULTATIONS.map((c) => ({
+    "ID Consulta": c.id,
+    Fecha: c.date || "12/12/2026",
+    "ID Paciente": c.patientId || "",
+    "Nombre Paciente": c.patientName || "",
+    Cédula:
+      INITIAL_PATIENTS.find((p) => p.id === c.patientId)?.cedula || "—",
+    "Edad en Consulta":
+      INITIAL_PATIENTS.find((p) => p.id === c.patientId)?.age || "—",
+    "Tipo de Consulta": c.cie10 === "J02.9" ? "Patológica" : "Puericultura",
+    "Médico Tratante": c.doctor || "Dr. Gustavo Brizuela",
+    "Peso (kg)": c.weightKg || "",
+    "Talla (cm)": c.heightCm || "",
+    "Perímetro Cefálico (cm)": c.headCircCm || "",
+    "IMC Automático": "16.7",
+    "Signos Vitales (T°/FC/FR/SatO2)": c.vitals || "",
+    "Tipo de Alimentación": "Lactancia materna + complementaria",
+    "Hitos Desarrollo Psicomotor": "Acorde a edad cronológica",
+    "Estado Nutricional (OMS)": "Eutrófico",
+    Representante:
+      INITIAL_PATIENTS.find((p) => p.id === c.patientId)?.representative ||
+      "—",
+    Teléfono:
+      INITIAL_PATIENTS.find((p) => p.id === c.patientId)?.phone || "—",
+    Alergias:
+      INITIAL_PATIENTS.find((p) => p.id === c.patientId)?.allergies ||
+      "Sin alergias registradas",
+    "Motivo y Anamnesis": c.anamnesis || "",
+    "Examen Físico por Sistemas": c.physicalExam || "",
+    "Código CIE-10": c.cie10 || "",
+    "Diagnóstico CIE-10": c.diagnosis || "",
+    "Plan Terapéutico e Indicaciones": c.plan || "",
+    "Próximo Control": c.nextControl || "",
+    Estado: "Atendida",
+  })),
+  Vacunación: [
+    {
+      "ID Vacuna": "VAC-001",
+      "ID Paciente": "PAC-001",
+      "Nombre Paciente": "Camila Sofía Mendoza Ramos",
+      Representante: "María Elena Ramos",
+      "Vacuna (PAI / SVPP)": "Vacuna Pentavalente (DPThbHib)",
+      "Precio Vacuna USD": "$45.00",
+      Dosis: "1ra Dosis",
+      "Fecha Aplicación": "12/12/2026",
+      "Lote / Laboratorio": "L-PENT-204",
+      "Fecha Próxima Dosis": "10/02/2027",
+      "Estado Inmunización": "Esquema al día",
+    },
+    {
+      "ID Vacuna": "VAC-002",
+      "ID Paciente": "PAC-002",
+      "Nombre Paciente": "Santiago Andrés Colmenares Ruiz",
+      Representante: "Carlos Colmenares",
+      "Vacuna (PAI / SVPP)": "Vacuna Influenza Pediátrica Tetravalente",
+      "Precio Vacuna USD": "$35.00",
+      Dosis: "Dosis Anual",
+      "Fecha Aplicación": "12/12/2026",
+      "Lote / Laboratorio": "L-INF-2026",
+      "Fecha Próxima Dosis": "11/01/2027",
+      "Estado Inmunización": "Pendiente refuerzo",
+    },
+  ],
+  "Farmacia y Órdenes": [
+    {
+      "ID Orden": "ORD-001",
+      Fecha: "12/12/2026",
+      "ID Paciente": "PAC-001",
+      "Nombre Paciente": "Camila Sofía Mendoza Ramos",
+      Representante: "María Elena Ramos",
+      "Tipo de Documento": "Récipe Médico",
+      Diagnóstico: "Z00.1 - Control de salud de rutina del niño",
+      "Medicamentos / Solicitudes": "Vitamina D3 gotas pediátricas",
+      "Posología / Indicaciones": "400 UI vía oral cada 24 horas",
+      "Médico Emisor": "Dr. Gustavo Brizuela (Pediatra Puericultor)",
+      Estado: "Emitido",
+    },
+    {
+      "ID Orden": "ORD-002",
+      Fecha: "12/12/2026",
+      "ID Paciente": "PAC-002",
+      "Nombre Paciente": "Santiago Andrés Colmenares Ruiz",
+      Representante: "Carlos Colmenares",
+      "Tipo de Documento": "Orden de Laboratorio",
+      Diagnóstico: "J02.9 - Faringitis aguda",
+      "Medicamentos / Solicitudes": "Hematología Completa + PCR",
+      "Posología / Indicaciones": "Traer resultado a control médico",
+      "Médico Emisor": "Dr. Gustavo Brizuela (Pediatra Puericultor)",
+      Estado: "Pendiente",
+    },
+  ],
+  Médicos: [
+    {
+      "ID Médico": "MED-001",
+      Médico: "Dr. Gustavo Brizuela (Pediatra Puericultor)",
+      Especialidad: "Pediatría Médica y Puericultura",
+      MPPS: "98.412",
+      "Colegio Médico": "14.205",
+      Teléfono: "(0414) 555-0190",
+      Estado: "Habilitado",
+    },
+    {
+      "ID Médico": "MED-002",
+      Médico: "Dra. Valentina Rojas",
+      Especialidad: "Pediatría y Neonatología",
+      MPPS: "104.882",
+      "Colegio Médico": "16.880",
+      Teléfono: "(0424) 555-0144",
+      Estado: "Habilitado",
+    },
+  ],
+  CIE10: [
+    {
+      "Código CIE-10": "Z00.1",
+      Descripción: "Control de salud de rutina del niño (Puericultura / Niño Sano)",
+      Categoría: "Puericultura",
+      Estado: "Activo",
+    },
+    {
+      "Código CIE-10": "J02.9",
+      Descripción: "Faringitis aguda, no especificada",
+      Categoría: "Respiratorio",
+      Estado: "Activo",
+    },
+    {
+      "Código CIE-10": "J00",
+      Descripción: "Rinofaringitis aguda (resfriado común)",
+      Categoría: "Respiratorio",
+      Estado: "Activo",
+    },
+  ],
+};
 
 const VACCINE_CATALOG: VaccineCatalogItem[] = [
   {
@@ -762,6 +973,8 @@ const SAAS_MODULES: SaasModuleSpec[] = [
     name: "Módulo Esencial Clínico",
     priceUsd: 25,
     maxUsers: 2,
+    summary:
+      "Base operativa para consultorio o clínica: agenda, registro de pacientes y fichas esenciales.",
     dataAndPermissions:
       "Información permitida: agenda y ficha base de registro. Permisos: lectura y escritura operativa para hasta 2 usuarios sin administración de equipo.",
   },
@@ -770,6 +983,8 @@ const SAAS_MODULES: SaasModuleSpec[] = [
     name: "Módulo Pediátrico Integral",
     priceUsd: 45,
     maxUsers: 3,
+    summary:
+      "Gestión pediátrica completa: consultas, crecimiento/antropometría, vacunación, órdenes/PDF y caja.",
     dataAndPermissions:
       "Información permitida: historial clínico, vacunación, órdenes y caja. Permisos: gestión multi-usuario (hasta 3 cuentas) con control por rol.",
   },
@@ -778,6 +993,8 @@ const SAAS_MODULES: SaasModuleSpec[] = [
     name: "Módulo Multi-Consultorio Pro",
     priceUsd: 75,
     maxUsers: 5,
+    summary:
+      "Operación avanzada con inventario de vacunas/insumos, múltiples médicos y hasta 5 usuarios activos.",
     dataAndPermissions:
       "Información permitida: operación completa, inventario, reportes y multi-sede. Permisos: creación y administración de hasta 5 usuarios del cliente.",
   },
@@ -811,6 +1028,13 @@ const INITIAL_SAAS_CLIENTS: SaasClientAccount[] = [
         roleLabel: "Recepción",
         active: true,
       },
+      {
+        id: "USR-103",
+        name: "Dr. Gustavo Brizuela",
+        username: "gbrizuela.pediatra",
+        roleLabel: "Médico Pediatra",
+        active: true,
+      },
     ],
   },
   {
@@ -819,11 +1043,11 @@ const INITIAL_SAAS_CLIENTS: SaasClientAccount[] = [
     ownerName: "Dr. Carlos Rivas",
     email: "direccion@infantilnaguanagua.com",
     spreadsheetId: DEFAULT_SPREADSHEET_ID,
-    planName: "Módulo Pediátrico Integral",
-    monthlyPriceUsd: 45,
+    planName: "Módulo Esencial Clínico",
+    monthlyPriceUsd: 25,
     status: "Por vencer",
     dueDate: "22/12/2026",
-    moduleIds: ["MOD-1", "MOD-2", "MOD-3"],
+    moduleIds: ["MOD-1", "MOD-2"],
     userLimit: 3,
     users: [
       {
@@ -831,6 +1055,35 @@ const INITIAL_SAAS_CLIENTS: SaasClientAccount[] = [
         name: "Dr. Carlos Rivas",
         username: "crivas.titular",
         roleLabel: "Administrador Clínica",
+        active: true,
+      },
+      {
+        id: "USR-202",
+        name: "Enf. Luisa Pérez",
+        username: "lperez.vacunas",
+        roleLabel: "Enfermería",
+        active: true,
+      },
+    ],
+  },
+  {
+    id: "CTA-003",
+    clientName: "Centro Médico Infantil Valencia",
+    ownerName: "Dra. Mariela Torres",
+    email: "coordinacion@cmivalencia.com",
+    spreadsheetId: DEFAULT_SPREADSHEET_ID,
+    planName: "Módulo Multi-Consultorio Pro",
+    monthlyPriceUsd: 75,
+    status: "Activo",
+    dueDate: "28/01/2027",
+    moduleIds: ["MOD-1", "MOD-2", "MOD-3"],
+    userLimit: 5,
+    users: [
+      {
+        id: "USR-301",
+        name: "Dra. Mariela Torres",
+        username: "mtorres.directora",
+        roleLabel: "Dirección Médica",
         active: true,
       },
     ],
@@ -1091,7 +1344,9 @@ function badgeStyle(status: string): string {
     s.includes("pendiente") ||
     s.includes("presupuesto") ||
     s.includes("espera") ||
-    s.includes("seguim")
+    s.includes("seguim") ||
+    s.includes("crítico") ||
+    s.includes("critico")
   ) {
     return "bg-amber-100 text-amber-800 border-amber-200";
   }
@@ -1218,9 +1473,13 @@ function buildContentForDocumentType(
     if (selectedChecks.length > 0) {
       chunks.push(selectedChecks.map((item) => `• ${item}`).join("\n"));
     } else if (targetType === "Orden de Laboratorio") {
-      chunks.push("• Hematología Completa + Plaquetas\n• Examen General de Orina");
+      chunks.push(
+        "• Hematología Completa + Plaquetas\n• Examen General de Orina"
+      );
     } else {
-      chunks.push("• Evaluación imagenológica pediátrica según criterio clínico");
+      chunks.push(
+        "• Evaluación imagenológica pediátrica según criterio clínico"
+      );
     }
     if (extraStudyText.trim()) {
       chunks.push(
@@ -1380,9 +1639,11 @@ function ClinicalDocumentsModal({
           cons.physicalExam ? `Examen Físico: ${cons.physicalExam}` : "",
           cons.vitals ? `Signos Vitales: ${cons.vitals}` : "",
           patient?.heightCm
-            ? `Antropometría: Peso ${cons.weightKg || patient.weightKg || "—"} kg · Talla ${
-                cons.heightCm || patient.heightCm
-              } cm · PC ${cons.headCircCm || patient.headCircCm || "—"} cm`
+            ? `Antropometría: Peso ${
+                cons.weightKg || patient.weightKg || "—"
+              } kg · Talla ${cons.heightCm || patient.heightCm} cm · PC ${
+                cons.headCircCm || patient.headCircCm || "—"
+              } cm`
             : "",
         ]
           .filter(Boolean)
@@ -1723,7 +1984,9 @@ function ClinicalDocumentsModal({
       border-radius: 8px;
     }
     .header h1 { margin: 0; font-size: ${isHalf ? "15px" : "18px"}; }
-    .header p { margin: 3px 0 0; font-size: ${isHalf ? "10px" : "11px"}; color: #cbd5e1; }
+    .header p { margin: 3px 0 0; font-size: ${
+      isHalf ? "10px" : "11px"
+    }; color: #cbd5e1; }
     .doc-title {
       margin: 14px 0 8px;
       font-size: ${isHalf ? "14px" : "16px"};
@@ -1775,7 +2038,9 @@ function ClinicalDocumentsModal({
 <body>
   <div class="header">
     <h1>${escapeHtml(clinicHeader.clinicName)}</h1>
-    <p>${escapeHtml(clinicHeader.specialty)} · ${escapeHtml(clinicHeader.mpps)}</p>
+    <p>${escapeHtml(clinicHeader.specialty)} · ${escapeHtml(
+      clinicHeader.mpps
+    )}</p>
     <p>${escapeHtml(clinicHeader.addressPhone)}</p>
   </div>
 
@@ -1790,13 +2055,17 @@ function ClinicalDocumentsModal({
       currentPatient?.cedula || "—"
     )} &nbsp;|&nbsp; <strong>Edad:</strong> ${escapeHtml(
       currentPatient?.age || "—"
-    )} &nbsp;|&nbsp; <strong>Peso:</strong> ${escapeHtml(weightKg || "—")} kg</div>
+    )} &nbsp;|&nbsp; <strong>Peso:</strong> ${escapeHtml(
+      weightKg || "—"
+    )} kg</div>
     <div><strong>Representante:</strong> ${escapeHtml(
       currentPatient?.representative || "—"
     )} · <strong>Teléfono:</strong> ${escapeHtml(
       currentPatient?.phone || "—"
     )}</div>
-    <div><strong>Diagnóstico:</strong> ${escapeHtml(diagnosisField || "—")}</div>
+    <div><strong>Diagnóstico:</strong> ${escapeHtml(
+      diagnosisField || "—"
+    )}</div>
   </div>
 
   <div class="allergy-box">
@@ -1907,7 +2176,6 @@ function ClinicalDocumentsModal({
         </div>
 
         <div className="p-6 space-y-4 max-h-[76vh] overflow-y-auto text-xs">
-          {/* Selección múltiple para emitir varias órdenes en una sola acción */}
           <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="font-bold text-slate-800">
@@ -2371,9 +2639,14 @@ export default function Page() {
   const [actionFeedback, setActionFeedback] = useState<string>("");
 
   const [clinicalTab, setClinicalTab] = useState<string>("Consultas");
+  const [viewMode, setViewMode] = useState<"kanban" | "table">("kanban");
   const [searchTerm, setSearchTerm] = useState<string>("");
-  const [headers, setHeaders] = useState<string[]>([]);
-  const [records, setRecords] = useState<Record<string, string>[]>([]);
+  const [headers, setHeaders] = useState<string[]>(
+    DEFAULT_MODULE_FIELDS.Consultas
+  );
+  const [records, setRecords] = useState<Record<string, string>[]>(
+    INITIAL_SEED_RECORDS.Consultas
+  );
   const [patientOptions, setPatientOptions] =
     useState<PatientSummaryOption[]>(INITIAL_PATIENTS);
   const [consultationOptions, setConsultationOptions] = useState<
@@ -2566,6 +2839,13 @@ export default function Page() {
 
   const loadClinicalSheet = useCallback(
     async (tabName: string, signal?: AbortSignal) => {
+      const fallbackHeaders = DEFAULT_MODULE_FIELDS[tabName] || [
+        "ID",
+        "Paciente",
+        "Estado",
+      ];
+      const fallbackRows = INITIAL_SEED_RECORDS[tabName] || [];
+
       if (
         tabName === "Configuracion" ||
         tabName === "Presupuestos y Caja" ||
@@ -2576,6 +2856,8 @@ export default function Page() {
         return;
       }
 
+      setHeaders(fallbackHeaders);
+      setRecords(fallbackRows);
       setLoadingSheet(true);
       setSheetError("");
 
@@ -2604,10 +2886,12 @@ export default function Page() {
             ? data.headers
             : rawRecords.length > 0
             ? Object.keys(rawRecords[0])
-            : DEFAULT_MODULE_FIELDS[tabName] || [];
+            : fallbackHeaders;
 
         setHeaders(inferredHeaders);
-        setRecords(rawRecords);
+        if (rawRecords.length > 0) {
+          setRecords(rawRecords);
+        }
 
         if (tabName === "Pacientes" && rawRecords.length > 0) {
           setPatientOptions(
@@ -2648,6 +2932,7 @@ export default function Page() {
                   "Diagnóstico CIE-10",
                   "Diagnóstico",
                 ]),
+                status: pickField(r, ["Estado"]) || "Activo",
               };
             })
           );
@@ -2707,11 +2992,9 @@ export default function Page() {
         if (err instanceof Error && err.name === "AbortError") return;
         setSheetError(
           err instanceof Error
-            ? err.message
+            ? `${err.message} (Mostrando datos locales cargados en el sistema)`
             : "Error al consultar /api/sheets."
         );
-        setHeaders(DEFAULT_MODULE_FIELDS[tabName] || []);
-        setRecords([]);
       } finally {
         setLoadingSheet(false);
       }
@@ -2734,9 +3017,7 @@ export default function Page() {
     ];
     if (headers.length === 0) return defaults;
     if (clinicalTab === "Farmacia y Órdenes") {
-      return headers.filter(
-        (h) => !h.toLowerCase().includes("enlace pdf")
-      );
+      return headers.filter((h) => !h.toLowerCase().includes("enlace pdf"));
     }
     return headers;
   }, [headers, clinicalTab]);
@@ -2946,14 +3227,28 @@ export default function Page() {
         effectiveHeaders[0] ||
         "ID";
 
-      const payload: Record<string, string> = { ...formValues };
+      const newId =
+        editingRowId ||
+        `${clinicalTab.slice(0, 3).toUpperCase()}-${Date.now()
+          .toString()
+          .slice(-4)}`;
+      const payload: Record<string, string> = {
+        [idCol]: newId,
+        ...formValues,
+      };
       if (isEditing && editingRowId) {
         payload[idCol] = editingRowId;
       }
 
+      setRecords((prev) =>
+        isEditing
+          ? prev.map((r, i) =>
+              getRecordId(r, i) === editingRowId ? payload : r
+            )
+          : [payload, ...prev]
+      );
+
       if (clinicalTab === "Consultas") {
-        const newId =
-          editingRowId || `CON-${Date.now().toString().slice(-4)}`;
         const pId = pickField(payload, ["ID Paciente"]) || "PAC-001";
         const pName =
           pickField(payload, ["Nombre Paciente", "Paciente"]) ||
@@ -2968,14 +3263,6 @@ export default function Page() {
           pickField(payload, ["Médico Tratante", "Médico"]) ||
           doctorOptions[0];
 
-        const rowWithId = { [idCol]: newId, ...payload };
-        setRecords((prev) =>
-          isEditing
-            ? prev.map((r, i) =>
-                getRecordId(r, i) === editingRowId ? rowWithId : r
-              )
-            : [rowWithId, ...prev]
-        );
         setConsultationOptions((prev) => [
           {
             id: newId,
@@ -3000,19 +3287,6 @@ export default function Page() {
         ]);
       }
 
-      if (clinicalTab === "Vacunación") {
-        const newId =
-          editingRowId || `VAC-${Date.now().toString().slice(-4)}`;
-        const rowWithId = { [idCol]: newId, ...payload };
-        setRecords((prev) =>
-          isEditing
-            ? prev.map((r, i) =>
-                getRecordId(r, i) === editingRowId ? rowWithId : r
-              )
-            : [rowWithId, ...prev]
-        );
-      }
-
       const activeSheetId =
         spreadsheetId.trim() ||
         selectedClient?.spreadsheetId ||
@@ -3030,7 +3304,7 @@ export default function Page() {
           }),
         });
       } catch {
-        // Continúa con actualización local si la red no está conectada
+        // Continúa con actualización local
       }
 
       setRecordModalOpen(false);
@@ -3056,6 +3330,7 @@ export default function Page() {
       Fecha: doc.createdAt,
       "ID Paciente": doc.patientId,
       "Nombre Paciente": doc.patientName,
+      Representante: doc.representative || "—",
       "Tipo de Documento": doc.docType,
       Diagnóstico: `${doc.cie10Code} - ${doc.diagnosisText}`,
       "Medicamentos / Solicitudes": doc.contentText,
@@ -3837,7 +4112,7 @@ export default function Page() {
                     style={{ color: theme.accentHex }}
                     className="text-[11px] font-bold uppercase tracking-wider block"
                   >
-                    Panel Propietario SaaS
+                    Panel Propietario SaaS · Dashboard General
                   </span>
                   <h1 className="text-lg md:text-xl font-bold">{ownerMenu}</h1>
                 </div>
@@ -3883,7 +4158,14 @@ export default function Page() {
                       MRR Recurrente Mensual
                     </p>
                     <p className="text-2xl font-extrabold mt-1">${totalMrr}</p>
+                    <p className={`text-[11px] mt-1 ${theme.textMuted}`}>
+                      Tasa referencia BCV: Bs.{" "}
+                      {(totalMrr * BCV_RATE).toLocaleString("es-VE", {
+                        minimumFractionDigits: 2,
+                      })}
+                    </p>
                   </div>
+
                   <div
                     style={{ backgroundColor: theme.surfaceBg }}
                     className={`border ${theme.borderClass} rounded-xl p-4 shadow-2xs`}
@@ -3898,6 +4180,7 @@ export default function Page() {
                       {dueSoonOrSuspendedCount} por vencer o suspendidas
                     </p>
                   </div>
+
                   <div
                     style={{ backgroundColor: theme.surfaceBg }}
                     className={`border ${theme.borderClass} rounded-xl p-4 shadow-2xs`}
@@ -3908,7 +4191,11 @@ export default function Page() {
                     <p className="text-2xl font-extrabold mt-1">
                       {totalRegisteredUsers}
                     </p>
+                    <p className={`text-[11px] mt-1 ${theme.textMuted}`}>
+                      Distribuidos en {clients.length} cuentas
+                    </p>
                   </div>
+
                   <div
                     style={{ backgroundColor: theme.surfaceBg }}
                     className={`border ${theme.borderClass} rounded-xl p-4 shadow-2xs`}
@@ -3919,123 +4206,468 @@ export default function Page() {
                     <p className="text-2xl font-extrabold mt-1">
                       {SAAS_MODULES.length}
                     </p>
+                    <p className={`text-[11px] mt-1 ${theme.textMuted}`}>
+                      Esencial ($25) · Pediátrico ($45) · Pro ($75)
+                    </p>
+                  </div>
+                </section>
+
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                  <section
+                    style={{ backgroundColor: theme.surfaceBg }}
+                    className={`lg:col-span-7 border ${theme.borderClass} rounded-xl p-5 shadow-2xs space-y-3`}
+                  >
+                    <h2 className="text-sm font-bold">
+                      Estado de Clientes y Facturación Mensual
+                    </h2>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs text-left border-collapse">
+                        <thead>
+                          <tr className="border-b border-slate-200 text-slate-500 uppercase text-[11px]">
+                            <th className="py-2 px-2.5">Cliente</th>
+                            <th className="py-2 px-2.5">Módulo</th>
+                            <th className="py-2 px-2.5">Usuarios</th>
+                            <th className="py-2 px-2.5">Mensualidad</th>
+                            <th className="py-2 px-2.5">Estado</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {clients.map((acc) => (
+                            <tr key={acc.id} className="hover:bg-slate-50">
+                              <td className="py-2.5 px-2.5">
+                                <div className="font-bold">{acc.clientName}</div>
+                                <div className="text-[11px] text-slate-500">
+                                  {acc.id} · {acc.ownerName}
+                                </div>
+                              </td>
+                              <td className="py-2.5 px-2.5">{acc.planName}</td>
+                              <td className="py-2.5 px-2.5">
+                                {acc.users.length} / {acc.userLimit}
+                              </td>
+                              <td className="py-2.5 px-2.5 font-bold">
+                                ${acc.monthlyPriceUsd}/mes
+                              </td>
+                              <td className="py-2.5 px-2.5">
+                                <span
+                                  className={`px-2 py-0.5 rounded-full border text-[11px] font-semibold ${badgeStyle(
+                                    acc.status
+                                  )}`}
+                                >
+                                  {acc.status} · {acc.dueDate}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+
+                  <section
+                    style={{ backgroundColor: theme.surfaceBg }}
+                    className={`lg:col-span-5 border ${theme.borderClass} rounded-xl p-5 shadow-2xs space-y-3`}
+                  >
+                    <h2 className="text-sm font-bold">
+                      Resumen de Módulos Generales
+                    </h2>
+                    <div className="space-y-2.5">
+                      {SAAS_MODULES.map((m) => (
+                        <div
+                          key={m.id}
+                          className="rounded-xl border border-slate-200 p-3 space-y-1"
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="font-bold text-xs">
+                              {m.id} · {m.name}
+                            </span>
+                            <span className="font-extrabold text-xs text-sky-700">
+                              ${m.priceUsd}/mes · Hasta {m.maxUsers} usuarios
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-600">
+                            {m.summary}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                </div>
+              </div>
+            )}
+
+            {ownerMenu === "Clientes SaaS" && (
+              <div className="space-y-5">
+                <form
+                  onSubmit={handleSaveSaasClient}
+                  style={{ backgroundColor: theme.surfaceBg }}
+                  className={`border ${theme.borderClass} rounded-xl p-5 shadow-2xs space-y-4`}
+                >
+                  <h2 className="text-sm font-bold">
+                    {editingClientId
+                      ? `Editar Cliente (${editingClientId})`
+                      : "Registrar Nuevo Cliente SaaS"}
+                  </h2>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold mb-1">
+                        Nombre del Cliente / Clínica
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Ej. Clínica Pediátrica San José"
+                        value={clientName}
+                        onChange={(e) => setClientName(e.target.value)}
+                        className={inputBaseClass}
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold mb-1">
+                        Responsable / Titular
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Ej. Dra. Valentina Rojas"
+                        value={ownerName}
+                        onChange={(e) => setOwnerName(e.target.value)}
+                        className={inputBaseClass}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold mb-1">
+                        Correo Electrónico
+                      </label>
+                      <input
+                        type="email"
+                        placeholder="admin@clinica.com"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        className={inputBaseClass}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold mb-1">
+                        Módulo Asignado
+                      </label>
+                      <select
+                        value={selectedFormModuleId}
+                        onChange={(e) =>
+                          setSelectedFormModuleId(e.target.value)
+                        }
+                        className={inputBaseClass}
+                      >
+                        {SAAS_MODULES.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.name} (${m.priceUsd}/mes)
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold mb-1">
+                        Estado de Cuenta
+                      </label>
+                      <select
+                        value={status}
+                        onChange={(e) =>
+                          setStatus(
+                            e.target.value as SaasClientAccount["status"]
+                          )
+                        }
+                        className={inputBaseClass}
+                      >
+                        <option value="Activo">Activo</option>
+                        <option value="Por vencer">Por vencer</option>
+                        <option value="Suspendido">Suspendido</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold mb-1">
+                        Próximo Vencimiento
+                      </label>
+                      <input
+                        type="text"
+                        value={dueDate}
+                        onChange={(e) => setDueDate(e.target.value)}
+                        className={inputBaseClass}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold mb-1">
+                        Límite de Usuarios (1-5)
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={5}
+                        value={userLimit}
+                        onChange={(e) =>
+                          setUserLimit(parseInt(e.target.value, 10) || 1)
+                        }
+                        className={inputBaseClass}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end gap-2">
+                    {editingClientId && (
+                      <button
+                        type="button"
+                        onClick={resetClientForm}
+                        className={`rounded-xl border ${theme.borderClass} px-4 py-2 text-xs font-semibold`}
+                      >
+                        Cancelar edición
+                      </button>
+                    )}
+                    <button
+                      type="submit"
+                      style={{ backgroundColor: theme.accentHex }}
+                      className="rounded-xl px-4 py-2 text-xs font-bold text-white"
+                    >
+                      {editingClientId ? "Guardar Cambios" : "Guardar Cliente"}
+                    </button>
+                  </div>
+                </form>
+
+                <section
+                  style={{ backgroundColor: theme.surfaceBg }}
+                  className={`border ${theme.borderClass} rounded-xl p-5 shadow-2xs space-y-3`}
+                >
+                  <h2 className="text-sm font-bold">
+                    Clientes Registrados ({clients.length})
+                  </h2>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    {clients.map((acc) => (
+                      <div
+                        key={acc.id}
+                        className="rounded-xl border border-slate-200 p-4 space-y-2.5 text-xs"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <span className="text-[11px] font-bold text-sky-700">
+                              {acc.id}
+                            </span>
+                            <h3 className="font-bold text-sm">
+                              {acc.clientName}
+                            </h3>
+                          </div>
+                          <span
+                            className={`px-2 py-0.5 rounded-full border text-[11px] font-semibold ${badgeStyle(
+                              acc.status
+                            )}`}
+                          >
+                            {acc.status}
+                          </span>
+                        </div>
+                        <div className="space-y-1 text-slate-600">
+                          <p>
+                            <strong>Titular:</strong> {acc.ownerName}
+                          </p>
+                          <p>
+                            <strong>Correo:</strong> {acc.email}
+                          </p>
+                          <p>
+                            <strong>Módulo:</strong> {acc.planName} ($
+                            {acc.monthlyPriceUsd}/mes)
+                          </p>
+                          <p>
+                            <strong>Vencimiento:</strong> {acc.dueDate}
+                          </p>
+                          <p>
+                            <strong>Usuarios:</strong> {acc.users.length} /{" "}
+                            {acc.userLimit} (
+                            {acc.users.map((u) => u.username).join(", ")})
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2 pt-2 border-t border-slate-100">
+                          <button
+                            type="button"
+                            onClick={() => openEditClient(acc)}
+                            className="rounded-lg border border-slate-300 px-3 py-1.5 text-[11px] font-semibold"
+                          >
+                            Editar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleEnterClientModule(acc)}
+                            style={{ backgroundColor: theme.accentHex }}
+                            className="rounded-lg px-3 py-1.5 text-[11px] font-bold text-white"
+                          >
+                            Gestionar Módulos
+                          </button>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 </section>
               </div>
             )}
 
-            {ownerMenu === "Clientes SaaS" && (
-              <form
-                onSubmit={handleSaveSaasClient}
-                style={{ backgroundColor: theme.surfaceBg }}
-                className={`border ${theme.borderClass} rounded-xl p-5 shadow-2xs space-y-4`}
-              >
-                <h2 className="text-sm font-bold">
-                  {editingClientId
-                    ? `Editar Cliente (${editingClientId})`
-                    : "Registrar Cliente SaaS"}
-                </h2>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  <input
-                    type="text"
-                    placeholder="Nombre del Cliente / Clínica"
-                    value={clientName}
-                    onChange={(e) => setClientName(e.target.value)}
-                    className={inputBaseClass}
-                    required
-                  />
-                  <input
-                    type="text"
-                    placeholder="Responsable / Titular"
-                    value={ownerName}
-                    onChange={(e) => setOwnerName(e.target.value)}
-                    className={inputBaseClass}
-                  />
-                  <input
-                    type="email"
-                    placeholder="Correo"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className={inputBaseClass}
-                  />
-                </div>
-                <div className="flex justify-end">
-                  <button
-                    type="submit"
-                    style={{ backgroundColor: theme.accentHex }}
-                    className="rounded-xl px-4 py-2 text-xs font-bold text-white"
-                  >
-                    Guardar Cliente
-                  </button>
-                </div>
-              </form>
-            )}
-
             {ownerMenu === "Módulos por Cliente" && selectedClient && (
-              <div
-                style={{ backgroundColor: theme.surfaceBg }}
-                className={`border ${theme.borderClass} rounded-xl p-5 shadow-2xs space-y-4`}
-              >
-                <h2 className="text-base font-bold">
-                  {selectedClient.clientName} — {selectedClient.planName}
-                </h2>
-                <form
-                  onSubmit={handleCreateUserForClient}
-                  className="grid grid-cols-1 sm:grid-cols-3 gap-2.5"
+              <div className="space-y-5">
+                <section
+                  style={{ backgroundColor: theme.surfaceBg }}
+                  className={`border ${theme.borderClass} rounded-xl p-5 shadow-2xs space-y-4`}
                 >
-                  <input
-                    type="text"
-                    placeholder="Nombre usuario"
-                    value={newUserName}
-                    onChange={(e) => setNewUserName(e.target.value)}
-                    className={inputBaseClass}
-                    required
-                  />
-                  <input
-                    type="text"
-                    placeholder="Usuario login"
-                    value={newUsername}
-                    onChange={(e) => setNewUsername(e.target.value)}
-                    className={inputBaseClass}
-                    required
-                  />
-                  <button
-                    type="submit"
-                    style={{ backgroundColor: theme.accentHex }}
-                    className="rounded-xl px-4 py-2 text-xs font-bold text-white"
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-base font-bold">
+                        {selectedClient.clientName} — {selectedClient.planName}
+                      </h2>
+                      <p className={`text-xs ${theme.textMuted}`}>
+                        Titular: {selectedClient.ownerName} · Correo:{" "}
+                        {selectedClient.email} · Usuarios:{" "}
+                        {selectedClient.users.length} de{" "}
+                        {selectedClient.userLimit}
+                      </p>
+                    </div>
+                    <select
+                      value={selectedClient.id}
+                      onChange={(e) => persistSelectedClient(e.target.value)}
+                      className={`${inputBaseClass} sm:w-64`}
+                    >
+                      {clients.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.clientName} ({c.users.length} usuarios)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Los 3 Módulos Generales */}
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    {SAAS_MODULES.map((mod) => {
+                      const activeMod = mod.id === selectedModule.id;
+                      return (
+                        <div
+                          key={mod.id}
+                          onClick={() => setSelectedModuleId(mod.id)}
+                          className={`cursor-pointer rounded-xl border p-4 space-y-2 text-xs transition ${
+                            activeMod
+                              ? "border-sky-600 bg-sky-50/40 ring-1 ring-sky-600"
+                              : "border-slate-200 hover:bg-slate-50"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="font-bold text-sky-700">
+                              {mod.id}
+                            </span>
+                            <span className="font-extrabold">
+                              ${mod.priceUsd}/mes
+                            </span>
+                          </div>
+                          <h3 className="font-bold text-sm">{mod.name}</h3>
+                          <p className="text-slate-600">{mod.summary}</p>
+                          <p className="text-[11px] text-slate-500">
+                            {mod.dataAndPermissions}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Listado completo de usuarios del cliente */}
+                  <div className="pt-3 border-t border-slate-200 space-y-2.5">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                      Usuarios Registrados en {selectedClient.clientName} (
+                      {selectedClient.users.length})
+                    </h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      {selectedClient.users.map((u) => (
+                        <div
+                          key={u.id}
+                          className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs flex items-center justify-between gap-2"
+                        >
+                          <div>
+                            <div className="font-bold text-slate-900">
+                              {u.name}
+                            </div>
+                            <div className="text-[11px] text-slate-600">
+                              @{u.username} · {u.roleLabel}
+                            </div>
+                          </div>
+                          <span className="px-2 py-0.5 rounded-full border text-[10px] font-semibold bg-emerald-100 text-emerald-800 border-emerald-200">
+                            {u.active ? "Activo" : "Inactivo"}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <form
+                    onSubmit={handleCreateUserForClient}
+                    className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 pt-3 border-t border-slate-200"
                   >
-                    Crear Usuario
-                  </button>
-                </form>
-                <form
-                  onSubmit={handleChangeUserPassword}
-                  className="flex flex-wrap gap-2 pt-3 border-t border-slate-200"
-                >
-                  <select
-                    value={passwordTargetUserId}
-                    onChange={(e) => setPasswordTargetUserId(e.target.value)}
-                    className={`${inputBaseClass} max-w-xs`}
-                  >
-                    {selectedClient.users.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.name} (@{u.username})
+                    <input
+                      type="text"
+                      placeholder="Nombre completo del usuario"
+                      value={newUserName}
+                      onChange={(e) => setNewUserName(e.target.value)}
+                      className={inputBaseClass}
+                      required
+                    />
+                    <input
+                      type="text"
+                      placeholder="Usuario login (ej. jperez.medico)"
+                      value={newUsername}
+                      onChange={(e) => setNewUsername(e.target.value)}
+                      className={inputBaseClass}
+                      required
+                    />
+                    <select
+                      value={newUserRole}
+                      onChange={(e) => setNewUserRole(e.target.value)}
+                      className={inputBaseClass}
+                    >
+                      <option value="Médico">Médico</option>
+                      <option value="Recepción">Recepción</option>
+                      <option value="Enfermería">Enfermería</option>
+                      <option value="Administrador Clínica">
+                        Administrador Clínica
                       </option>
-                    ))}
-                  </select>
-                  <input
-                    type="password"
-                    placeholder="Nueva clave"
-                    value={nextPasswordValue}
-                    onChange={(e) => setNextPasswordValue(e.target.value)}
-                    className={`${inputBaseClass} max-w-xs`}
-                  />
-                  <button
-                    type="submit"
-                    className={`rounded-xl border ${theme.borderClass} px-4 py-2 text-xs font-bold`}
+                    </select>
+                    <button
+                      type="submit"
+                      style={{ backgroundColor: theme.accentHex }}
+                      className="rounded-xl px-4 py-2 text-xs font-bold text-white"
+                    >
+                      + Crear Usuario
+                    </button>
+                  </form>
+
+                  <form
+                    onSubmit={handleChangeUserPassword}
+                    className="flex flex-wrap gap-2 pt-3 border-t border-slate-200"
                   >
-                    Actualizar Clave
-                  </button>
-                </form>
+                    <select
+                      value={passwordTargetUserId}
+                      onChange={(e) => setPasswordTargetUserId(e.target.value)}
+                      className={`${inputBaseClass} max-w-xs`}
+                    >
+                      {selectedClient.users.map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.name} (@{u.username})
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="password"
+                      placeholder="Nueva clave de acceso"
+                      value={nextPasswordValue}
+                      onChange={(e) => setNextPasswordValue(e.target.value)}
+                      className={`${inputBaseClass} max-w-xs`}
+                    />
+                    <button
+                      type="submit"
+                      className={`rounded-xl border ${theme.borderClass} px-4 py-2 text-xs font-bold`}
+                    >
+                      Actualizar Clave
+                    </button>
+                  </form>
+                </section>
               </div>
             )}
           </main>
@@ -4046,6 +4678,7 @@ export default function Page() {
 
   const canEditCurrentModule = EDITABLE_MODULES.has(clinicalTab);
   const canDeleteCurrentModule = DELETABLE_MODULES.has(clinicalTab);
+  const supportsKanban = KANBAN_ENABLED_MODULES.has(clinicalTab);
   const activeClientName =
     selectedClient?.clientName || "CLÍNICA PEDIÁTRICA SAN JOSÉ";
   const currentTabMeta = CLINICAL_NAV.find((n) => n.name === clinicalTab);
@@ -4059,6 +4692,22 @@ export default function Page() {
         .includes(q)
     );
   });
+
+  const kanbanColumns = useMemo(() => {
+    const groups: Record<string, { row: Record<string, string>; idx: number }[]> =
+      {};
+    filteredStandardRecords.forEach((row, idx) => {
+      const statusVal =
+        pickField(row, [
+          "Estado",
+          "Estado Inmunización",
+          "Especialidad",
+        ]) || "General";
+      if (!groups[statusVal]) groups[statusVal] = [];
+      groups[statusVal].push({ row, idx });
+    });
+    return Object.entries(groups);
+  }, [filteredStandardRecords]);
 
   return (
     <div
@@ -4224,7 +4873,6 @@ export default function Page() {
                 </div>
               </section>
 
-              {/* Desglose explícito de origen de montos: Consultas vs Otros Servicios */}
               <section
                 style={{ backgroundColor: theme.surfaceBg }}
                 className={`border ${theme.borderClass} rounded-xl p-4 shadow-2xs space-y-3`}
@@ -4379,7 +5027,9 @@ export default function Page() {
                               key={row.id}
                               onClick={() => setActiveBillingId(row.id)}
                               className={`cursor-pointer transition ${
-                                isSelected ? "bg-sky-50/70" : "hover:bg-slate-50"
+                                isSelected
+                                  ? "bg-sky-50/70"
+                                  : "hover:bg-slate-50"
                               }`}
                             >
                               <td className="py-2.5 px-2.5">
@@ -4930,6 +5580,33 @@ export default function Page() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                  {supportsKanban && (
+                    <div className="inline-flex rounded-xl border border-slate-200 overflow-hidden bg-slate-50">
+                      <button
+                        type="button"
+                        onClick={() => setViewMode("kanban")}
+                        className={`px-3 py-1.5 text-xs font-semibold ${
+                          viewMode === "kanban"
+                            ? "bg-sky-600 text-white"
+                            : "text-slate-700 hover:bg-slate-100"
+                        }`}
+                      >
+                        Kanban
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setViewMode("table")}
+                        className={`px-3 py-1.5 text-xs font-semibold ${
+                          viewMode === "table"
+                            ? "bg-sky-600 text-white"
+                            : "text-slate-700 hover:bg-slate-100"
+                        }`}
+                      >
+                        Tabla
+                      </button>
+                    </div>
+                  )}
+
                   {(clinicalTab === "Consultas" ||
                     clinicalTab === "Farmacia y Órdenes") && (
                     <button
@@ -4986,6 +5663,12 @@ export default function Page() {
                 </div>
               )}
 
+              {sheetError && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
+                  {sheetError}
+                </div>
+              )}
+
               <section
                 style={{ backgroundColor: theme.surfaceBg }}
                 className={`border ${theme.borderClass} rounded-xl p-5 shadow-2xs space-y-4`}
@@ -5003,17 +5686,228 @@ export default function Page() {
                   <span className={`text-xs ${theme.textMuted}`}>
                     Mostrando {filteredStandardRecords.length} de{" "}
                     {records.length} registro(s) · {effectiveHeaders.length}{" "}
-                    columnas activas
+                    campos completos
                   </span>
                 </div>
 
                 {loadingSheet ? (
-                  <p className={`py-8 text-center text-xs ${theme.textMuted}`}>
-                    Sincronizando datos de {clinicalTab} desde Google Sheets...
+                  <p className={`py-4 text-center text-xs ${theme.textMuted}`}>
+                    Sincronizando datos de {clinicalTab} con Google Sheets...
                   </p>
-                ) : sheetError ? (
-                  <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800 space-y-1">
-                    <p className="font-bold">{sheetError}</p>
+                ) : null}
+
+                {supportsKanban && viewMode === "kanban" ? (
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-start">
+                    {kanbanColumns.length === 0 ? (
+                      <div
+                        className={`col-span-full py-8 text-center text-xs ${theme.textMuted}`}
+                      >
+                        No hay registros para mostrar en Kanban.
+                      </div>
+                    ) : (
+                      kanbanColumns.map(([colStatus, items]) => (
+                        <div
+                          key={colStatus}
+                          style={{ backgroundColor: theme.surfaceSoftBg }}
+                          className={`rounded-xl border ${theme.borderClass} p-3.5 space-y-3`}
+                        >
+                          <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200/80">
+                            <span
+                              className={`px-2.5 py-0.5 rounded-full border text-xs font-bold ${badgeStyle(
+                                colStatus
+                              )}`}
+                            >
+                              {colStatus}
+                            </span>
+                            <span className={`text-xs font-bold ${theme.textMuted}`}>
+                              {items.length}
+                            </span>
+                          </div>
+
+                          <div className="space-y-3">
+                            {items.map(({ row, idx }) => {
+                              const rowId = getRecordId(row, idx);
+                              const matchedPatId = pickField(row, [
+                                "ID Paciente",
+                                "Paciente ID",
+                              ]);
+                              const rowPacName = pickField(row, [
+                                "Nombre Paciente",
+                                "Paciente",
+                                "Nombre",
+                                "Médico",
+                              ]);
+                              const matchedPatient =
+                                patientOptions.find(
+                                  (p) =>
+                                    p.id === matchedPatId ||
+                                    p.name.toLowerCase() ===
+                                      rowPacName.toLowerCase()
+                                ) || patientOptions[0];
+
+                              return (
+                                <div
+                                  key={rowId}
+                                  style={{ backgroundColor: theme.surfaceBg }}
+                                  className={`rounded-xl border ${theme.borderClass} p-3.5 shadow-2xs space-y-2 text-xs`}
+                                >
+                                  <div className="flex items-start justify-between gap-2">
+                                    <div>
+                                      <span
+                                        style={{ color: theme.accentHex }}
+                                        className="text-[11px] font-extrabold"
+                                      >
+                                        {rowId}
+                                      </span>
+                                      <h3 className="font-bold text-sm leading-snug">
+                                        {rowPacName || `Registro #${idx + 1}`}
+                                      </h3>
+                                    </div>
+                                  </div>
+
+                                  <div className="space-y-1 text-[11px] border-t border-slate-100 pt-2">
+                                    {effectiveHeaders.map((col) => {
+                                      const val = String(row[col] ?? "").trim();
+                                      if (!val) return null;
+                                      return (
+                                        <div
+                                          key={col}
+                                          className="flex flex-col gap-0.5"
+                                        >
+                                          <span
+                                            className={`font-semibold ${theme.textMuted}`}
+                                          >
+                                            {col}:
+                                          </span>
+                                          <span className="font-medium break-words">
+                                            {val}
+                                          </span>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+
+                                  <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">
+                                    {canEditCurrentModule && (
+                                      <button
+                                        type="button"
+                                        onClick={() => openEditModal(row, idx)}
+                                        className={`rounded-lg border ${theme.borderClass} px-2.5 py-1 text-[11px] font-semibold`}
+                                      >
+                                        Editar
+                                      </button>
+                                    )}
+
+                                    {clinicalTab === "Consultas" && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const cie = pickField(row, [
+                                            "Código CIE-10",
+                                            "CIE10",
+                                            "CIE-10",
+                                          ]);
+                                          const diag = pickField(row, [
+                                            "Diagnóstico CIE-10",
+                                            "Diagnóstico",
+                                          ]);
+                                          const w = pickField(row, [
+                                            "Peso (kg)",
+                                            "Peso",
+                                          ]);
+                                          setDocsInitialType("Récipe Médico");
+                                          setDocsInitialPatientId(
+                                            matchedPatient?.id
+                                          );
+                                          setDocsInitialConsultationId(rowId);
+                                          setDocsInitialDiagnosisText(
+                                            [cie, diag]
+                                              .filter(Boolean)
+                                              .join(" - ") || undefined
+                                          );
+                                          setDocsInitialWeightKg(
+                                            w || undefined
+                                          );
+                                          setDocsInitialContentText(undefined);
+                                          setDocsModalOpen(true);
+                                        }}
+                                        style={{
+                                          backgroundColor: theme.accentHex,
+                                        }}
+                                        className="rounded-lg px-2.5 py-1 text-[11px] font-bold text-white"
+                                      >
+                                        Crear Orden
+                                      </button>
+                                    )}
+
+                                    {clinicalTab === "Farmacia y Órdenes" && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const rawType = pickField(row, [
+                                            "Tipo de Documento",
+                                            "Tipo",
+                                          ]);
+                                          const matchedType =
+                                            MODAL_DOCUMENT_TYPES.find((t) =>
+                                              rawType
+                                                .toLowerCase()
+                                                .includes(
+                                                  t.toLowerCase().slice(0, 6)
+                                                )
+                                            ) || "Récipe Médico";
+                                          const diag = pickField(row, [
+                                            "Diagnóstico",
+                                            "CIE10",
+                                          ]);
+                                          const content = pickField(row, [
+                                            "Medicamentos / Solicitudes",
+                                            "Posología / Indicaciones",
+                                          ]);
+                                          setDocsInitialType(matchedType);
+                                          setDocsInitialPatientId(
+                                            matchedPatient?.id
+                                          );
+                                          setDocsInitialConsultationId(
+                                            undefined
+                                          );
+                                          setDocsInitialDiagnosisText(
+                                            diag || undefined
+                                          );
+                                          setDocsInitialWeightKg(undefined);
+                                          setDocsInitialContentText(
+                                            content || undefined
+                                          );
+                                          setDocsModalOpen(true);
+                                        }}
+                                        style={{
+                                          backgroundColor: theme.accentHex,
+                                        }}
+                                        className="rounded-lg px-2.5 py-1 text-[11px] font-bold text-white"
+                                      >
+                                        Ver / Generar PDF
+                                      </button>
+                                    )}
+
+                                    {canDeleteCurrentModule && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          void handleDeleteRow(row, idx)
+                                        }
+                                        className="rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 px-2.5 py-1 text-[11px] font-semibold"
+                                      >
+                                        Eliminar
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ))
+                    )}
                   </div>
                 ) : (
                   <div className="overflow-x-auto rounded-lg border border-slate-200/70">
@@ -5794,10 +6688,10 @@ export default function Page() {
                 />
               </div>
             </div>
-            <div className="grid grid-cols-1 gap-2.5">
+            <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block font-semibold mb-1">
-                  Costo Unitario USD
+                  Costo Unitario USD ($)
                 </label>
                 <input
                   type="number"
@@ -5809,7 +6703,24 @@ export default function Page() {
                       costUsd: e.target.value,
                     }))
                   }
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold mb-1">
+                  Precio Venta USD ($)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={inventoryForm.salePriceUsd}
+                  onChange={(e) =>
+                    setInventoryForm((prev) => ({
+                      ...prev,
+                      salePriceUsd: e.target.value,
+                    }))
+                  }
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2"
                 />
               </div>
             </div>
@@ -5832,7 +6743,6 @@ export default function Page() {
         </div>
       )}
 
-      {/* Modal de Órdenes / Informe Médico / PDF */}
       <ClinicalDocumentsModal
         open={docsModalOpen}
         onClose={() => setDocsModalOpen(false)}
