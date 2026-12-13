@@ -1314,7 +1314,7 @@ function NavVectorIcon({ name }: { name: string }) {
           strokeWidth="2"
         >
           <circle cx="12" cy="12" r="3" />
-          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
         </svg>
       );
   }
@@ -3872,6 +3872,37 @@ export default function Page() {
     0
   );
 
+  // Hooks de vista estándar declarados SIEMPRE antes del return condicional de isOwner
+  const filteredStandardRecords = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return records;
+    return records.filter((row) =>
+      Object.values(row).some((val) =>
+        String(val ?? "")
+          .toLowerCase()
+          .includes(q)
+      )
+    );
+  }, [records, searchTerm]);
+
+  const kanbanColumns = useMemo(() => {
+    const groups: Record<
+      string,
+      { row: Record<string, string>; idx: number }[]
+    > = {};
+    filteredStandardRecords.forEach((row, idx) => {
+      const statusVal =
+        pickField(row, [
+          "Estado",
+          "Estado Inmunización",
+          "Especialidad",
+        ]) || "General";
+      if (!groups[statusVal]) groups[statusVal] = [];
+      groups[statusVal].push({ row, idx });
+    });
+    return Object.entries(groups);
+  }, [filteredStandardRecords]);
+
   const inputBaseClass = `w-full rounded-lg border px-3 py-2 text-xs outline-none ${
     theme.borderClass
   } ${
@@ -4682,32 +4713,6 @@ export default function Page() {
   const activeClientName =
     selectedClient?.clientName || "CLÍNICA PEDIÁTRICA SAN JOSÉ";
   const currentTabMeta = CLINICAL_NAV.find((n) => n.name === clinicalTab);
-
-  const filteredStandardRecords = records.filter((row) => {
-    const q = searchTerm.trim().toLowerCase();
-    if (!q) return true;
-    return Object.values(row).some((val) =>
-      String(val ?? "")
-        .toLowerCase()
-        .includes(q)
-    );
-  });
-
-  const kanbanColumns = useMemo(() => {
-    const groups: Record<string, { row: Record<string, string>; idx: number }[]> =
-      {};
-    filteredStandardRecords.forEach((row, idx) => {
-      const statusVal =
-        pickField(row, [
-          "Estado",
-          "Estado Inmunización",
-          "Especialidad",
-        ]) || "General";
-      if (!groups[statusVal]) groups[statusVal] = [];
-      groups[statusVal].push({ row, idx });
-    });
-    return Object.entries(groups);
-  }, [filteredStandardRecords]);
 
   return (
     <div
@@ -6736,7 +6741,7 @@ export default function Page() {
                 type="submit"
                 className="rounded-xl bg-sky-600 px-4 py-2 font-bold text-white"
               >
-                Guardar Ítem
+                Guardar
               </button>
             </div>
           </form>
