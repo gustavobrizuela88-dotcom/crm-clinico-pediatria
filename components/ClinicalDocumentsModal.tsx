@@ -27,6 +27,9 @@ export interface ConsultationOption {
   date?: string;
   cie10?: string;
   diagnosis?: string;
+  plan?: string;
+  nextControl?: string;
+  status?: string;
 }
 
 export interface SavedClinicalDocument {
@@ -89,7 +92,7 @@ function escapeHtmlSafe(value: string): string {
 function openOrderPdfWindow(
   item: FarmaciaOrdenItem,
   clinicHeader = {
-    clinicName: "Unidad de Pediatría y Puericultura",
+    clinicName: "Clínica Pediátrica San José",
     specialty: "Pediatría Médica y Puericultura",
     mpps: "MPPS: 98.412 · CM: 14.205",
     addressPhone: "Valencia, Edo. Carabobo · Tel: (0412) 000-0000",
@@ -430,7 +433,7 @@ export function ClinicalDocumentsModal({
   doctors,
   defaultDoctor,
   clinicHeader = {
-    clinicName: "Unidad de Pediatría y Puericultura",
+    clinicName: "Clínica Pediátrica San José",
     specialty: "Pediatría Médica y Puericultura",
     mpps: "MPPS: 98.412 · CM: 14.205",
     addressPhone: "Valencia, Edo. Carabobo · Tel: (0412) 000-0000",
@@ -711,14 +714,11 @@ export function ClinicalDocumentsModal({
 
   const buildDocumentPayload = (): SavedClinicalDocument | null => {
     const resolvedPatientId: string =
-      currentPatient?.id || currentConsultation?.patientId || "";
+      currentPatient?.id || currentConsultation?.patientId || "PAC-CONSULTA";
     const resolvedPatientName: string =
-      currentPatient?.name || currentConsultation?.patientName || "";
-
-    if (!resolvedPatientId || !resolvedPatientName) {
-      setStatusMessage("Selecciona un paciente antes de continuar.");
-      return null;
-    }
+      currentPatient?.name ||
+      currentConsultation?.patientName ||
+      "Paciente en consulta";
 
     return {
       id: docCode,
@@ -777,7 +777,7 @@ export function ClinicalDocumentsModal({
         await onSaveDocument(payload);
       }
       setStatusMessage(
-        `Orden (${orderPayload.id}) generada desde consulta (${orderPayload.consultationId}) y enviada a Farmacia y Órdenes.`
+        `Orden (${orderPayload.id}) generada y enviada a Farmacia y Órdenes.`
       );
     } catch {
       setStatusMessage(
@@ -1460,109 +1460,6 @@ export function ClinicalDocumentsModal({
           </div>
         </div>
       </div>
-    </div>
-  );
-}
-
-/**
- * Componente enlazado para usar en Consulta:
- * - Botón para crear la orden desde la consulta
- * - Abre ClinicalDocumentsModal vinculada al paciente y consulta
- * - Agrega automáticamente la orden creada a FarmaciaOrdenesSection
- */
-export function ConsultaConFarmaciaOrdenes({
-  patients,
-  consultations,
-  doctors,
-  defaultDoctor,
-  clinicHeader,
-  initialOrdenes = [],
-  onOrderCreated,
-}: {
-  patients: PatientSummaryOption[];
-  consultations: ConsultationOption[];
-  doctors: string[];
-  defaultDoctor?: string;
-  clinicHeader?: {
-    clinicName: string;
-    specialty: string;
-    mpps: string;
-    addressPhone: string;
-  };
-  initialOrdenes?: FarmaciaOrdenItem[];
-  onOrderCreated?: (order: FarmaciaOrdenItem) => Promise<void> | void;
-}) {
-  const [modalOpen, setModalOpen] = useState(false);
-  const [activePatientId, setActivePatientId] = useState<string | undefined>(
-    undefined
-  );
-  const [activeConsultationId, setActiveConsultationId] = useState<
-    string | undefined
-  >(undefined);
-  const [ordenes, setOrdenes] = useState<FarmaciaOrdenItem[]>(initialOrdenes);
-  const [busqueda, setBusqueda] = useState("");
-
-  const abrirCrearOrdenDesdeConsulta = (
-    consultation?: ConsultationOption
-  ) => {
-    setActivePatientId(consultation?.patientId || patients[0]?.id);
-    setActiveConsultationId(consultation?.id || "__NEW_CONSULTATION__");
-    setModalOpen(true);
-  };
-
-  const handleAgregarOrdenAFarmacia = async (order: FarmaciaOrdenItem) => {
-    setOrdenes((prev) => [order, ...prev]);
-    if (onOrderCreated) {
-      await onOrderCreated(order);
-    }
-  };
-
-  const handleEliminarOrden = async (id: string) => {
-    setOrdenes((prev) => prev.filter((item) => item.id !== id));
-  };
-
-  return (
-    <div className="space-y-6">
-      {/* Barra / botón de acción en Consulta para crear la orden */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-3">
-        <span className="text-xs font-semibold text-slate-700">
-          Órdenes Clínicas desde Consulta
-        </span>
-        <button
-          type="button"
-          onClick={() => abrirCrearOrdenDesdeConsulta(consultations[0])}
-          className="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700"
-        >
-          + Crear Orden en Consulta
-        </button>
-      </div>
-
-      {/* Tabla de Farmacia y Órdenes donde aparece automáticamente la orden creada */}
-      <FarmaciaOrdenesSection
-        items={ordenes}
-        busqueda={busqueda}
-        onBusquedaChange={setBusqueda}
-        onDeleteItem={handleEliminarOrden}
-        onOpenConsultation={(consultationId, patientId) => {
-          setActiveConsultationId(consultationId);
-          setActivePatientId(patientId);
-          setModalOpen(true);
-        }}
-        clinicHeader={clinicHeader}
-      />
-
-      <ClinicalDocumentsModal
-        open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        patients={patients}
-        consultations={consultations}
-        doctors={doctors}
-        defaultDoctor={defaultDoctor}
-        clinicHeader={clinicHeader}
-        initialPatientId={activePatientId}
-        initialConsultationId={activeConsultationId}
-        onGenerateOrder={handleAgregarOrdenAFarmacia}
-      />
     </div>
   );
 }
