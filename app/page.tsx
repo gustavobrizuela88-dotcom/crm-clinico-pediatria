@@ -1902,6 +1902,173 @@ function escapeHtml(value: string): string {
     .replace(/"/g, "&quot;");
 }
 
+function sanitizePdfAscii(input: string): string {
+  return input
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^\x20-\x7E]/g, " ")
+    .replace(/\\/g, "\\\\")
+    .replace(/\(/g, "\\(")
+    .replace(/\)/g, "\\)");
+}
+
+function wrapPdfLines(text: string, maxChars: number): string[] {
+  const paragraphs = text.split(/\r?\n/);
+  const lines: string[] = [];
+  for (const para of paragraphs) {
+    const clean = para.trim();
+    if (!clean) {
+      lines.push("");
+      continue;
+    }
+    const words = clean.split(/\s+/);
+    let current = "";
+    for (const word of words) {
+      const next = current ? `${current} ${word}` : word;
+      if (next.length > maxChars) {
+        if (current) lines.push(current);
+        current = word;
+      } else {
+        current = next;
+      }
+    }
+    if (current) lines.push(current);
+  }
+  return lines;
+}
+
+function buildClinicalPdfBlob(params: {
+  pageFormat: "letter" | "half";
+  clinicName: string;
+  specialty: string;
+  mpps: string;
+  addressPhone: string;
+  docType: ClinicalDocumentType;
+  docCode: string;
+  patientName: string;
+  patientId: string;
+  patientCedula: string;
+  patientAge: string;
+  weightKg: string;
+  representative: string;
+  phone: string;
+  diagnosis: string;
+  allergies: string;
+  contentText: string;
+  doctorName: string;
+  dateStr: string;
+}): Blob {
+  const isHalf = params.pageFormat === "half";
+  const pageW = isHalf ? 396 : 612;
+  const pageH = isHalf ? 612 : 792;
+  const marginX = 36;
+  const maxChars = isHalf ? 54 : 84;
+  const fontSize = isHalf ? 9.5 : 10.5;
+  const leading = isHalf ? 13 : 14.5;
+
+  const contentStreamParts: string[] = [];
+
+  // Encabezado institucional
+  contentStreamParts.push(
+    `0.059 0.090 0.165 rg ${marginX} ${pageH - 68} ${
+      pageW - marginX * 2
+    } 38 re f`
+  );
+  contentStreamParts.push("1 1 1 rg BT /F2 12 Tf");
+  contentStreamParts.push(
+    `${marginX + 10} ${pageH - 46} Td (${sanitizePdfAscii(
+      params.clinicName
+    )}) Tj`
+  );
+  contentStreamParts.push("/F1 8.5 Tf");
+  contentStreamParts.push(
+    `0 -13 Td (${sanitizePdfAscii(
+      `${params.specialty} · ${params.mpps}`
+    )}) Tj`
+  );
+  contentStreamParts.push("ET");
+
+  let y = pageH - 92;
+
+  const drawTextLine = (
+    text: string,
+    bold = false,
+    colorRgb = "0.059 0.090 0.165",
+    sizeOverride?: number
+  ) => {
+    const sz = sizeOverride ?? fontSize;
+    contentStreamParts.push(
+      `${colorRgb} rg BT ${bold ? "/F2" : "/F1"} ${sz} Tf ${marginX} ${y} Td (${sanitizePdfAscii(
+        text
+      )}) Tj ET`
+    );
+    y -= leading;
+  };
+
+  drawTextLine(`${params.docType} — Codigo: ${params.docCode}`, true, "0.008 0.518 0.780", fontSize + 1.5);
+  y -= 2;
+  drawTextLine(
+    `Paciente: ${params.patientName} (${params.patientId}) | Cedula: ${params.patientCedula} | Edad: ${params.patientAge} | Peso: ${params.weightKg || "—"} kg`,
+    false
+  );
+  drawTextLine(
+    `Representante: ${params.representative} | Tel: ${params.phone || "—"} | Fecha: ${params.dateStr}`,
+    false
+  );
+  drawTextLine(`Diagnostico: ${params.diagnosis || "—"}`, true);
+  drawTextLine(
+    `ALERGIAS: ${(params.allergies || "Sin alergias registradas").toUpperCase()}`,
+    true,
+    "0.600 0.106 0.106"
+  );
+  y -= 4;
+
+  const bodyLines = wrapPdfLines(
+    params.contentText || "Sin indicaciones registradas.",
+    maxChars
+  );
+  for (const line of bodyLines) {
+    if (y < 76) break;
+    drawTextLine(line, false);
+  }
+
+  y = Math.min(y - 10, 62);
+  drawTextLine(
+    `Medico Tratante: ${params.doctorName || "Medico Tratante"} — Firma y Sello`,
+    true,
+    "0.200 0.255 0.333",
+    9
+  );
+
+  const streamData = contentStreamParts.join("\n");
+
+  const objects: string[] = [
+    "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+    `2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n`,
+    `3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>\nendobj\n`,
+    "4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+    "5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n",
+    `6 0 obj\n<< /Length ${streamData.length} >>\nstream\n${streamData}\nendstream\nendobj\n`,
+  ];
+
+  let pdf = "%PDF-1.4\n";
+  const offsets: number[] = [0];
+  for (const obj of objects) {
+    offsets.push(pdf.length);
+    pdf += obj;
+  }
+
+  const xrefOffset = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n`;
+  pdf += "0000000000 65535 f \n";
+  for (let i = 1; i <= objects.length; i++) {
+    pdf += `${String(offsets[i]).padStart(10, "0")} 00000 n \n`;
+  }
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+
+  return new Blob([pdf], { type: "application/pdf" });
+}
+
 function addDaysToDateStr(baseStr: string, daysToAdd: number): string {
   const parts = baseStr.split("/");
   let dt = new Date();
@@ -2651,9 +2818,53 @@ function ClinicalDocumentsModal({
     printWin.document.close();
   };
 
-  const handleSendWhatsAppOrder = () => {
+  const handleSendWhatsAppOrder = async () => {
+    const docCode = buildDocCode(docType);
+    const dateStr = new Date().toLocaleDateString("es-VE");
+    const safeSlug = `${docType}_${currentPatient?.name || "Paciente"}_${docCode}`
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-zA-Z0-9_-]+/g, "_");
+    const pdfFileName = `${safeSlug}.pdf`;
+
+    const pdfBlob = buildClinicalPdfBlob({
+      pageFormat: pdfPageFormat,
+      clinicName: clinicHeader.clinicName,
+      specialty: clinicHeader.specialty,
+      mpps: clinicHeader.mpps,
+      addressPhone: clinicHeader.addressPhone,
+      docType,
+      docCode,
+      patientName: currentPatient?.name || "Paciente seleccionado",
+      patientId: currentPatient?.id || "—",
+      patientCedula: currentPatient?.cedula || "—",
+      patientAge: currentPatient?.age || "—",
+      weightKg: weightKg || "—",
+      representative: currentPatient?.representative || "—",
+      phone: currentPatient?.phone || "—",
+      diagnosis: diagnosisField || "—",
+      allergies: allergiesText || "Sin alergias registradas",
+      contentText: composedContentText || "Sin indicaciones registradas.",
+      doctorName: doctorName || "Médico Tratante",
+      dateStr,
+    });
+
+    const pdfFile = new File([pdfBlob], pdfFileName, {
+      type: "application/pdf",
+    });
+
+    // Descarga local garantizada del PDF listo para adjuntar o compartir
+    const downloadUrl = URL.createObjectURL(pdfBlob);
+    const anchor = document.createElement("a");
+    anchor.href = downloadUrl;
+    anchor.download = pdfFileName;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(downloadUrl), 4000);
+
     const summaryLines = [
-      `*${clinicHeader.clinicName}* — ${docType}`,
+      `*${clinicHeader.clinicName}* — ${docType} (${docCode})`,
       `Paciente: ${currentPatient?.name || "—"} (${
         currentPatient?.id || "—"
       }) · Edad: ${currentPatient?.age || "—"}`,
@@ -2662,12 +2873,46 @@ function ClinicalDocumentsModal({
       `Alergias: ${allergiesText || "Sin alergias registradas"}`,
       `Detalle:\n${composedContentText || "Sin detalles adicionales."}`,
       `Médico: ${doctorName || "Médico Tratante"}`,
+      `PDF generado: ${pdfFileName}`,
     ].join("\n");
 
-    window.open(
-      `https://wa.me/?text=${encodeURIComponent(summaryLines)}`,
-      "_blank",
-      "noopener,noreferrer"
+    const nav = navigator as Navigator & {
+      canShare?: (data?: ShareData) => boolean;
+      share?: (data?: ShareData) => Promise<void>;
+    };
+
+    if (
+      typeof nav.share === "function" &&
+      (!nav.canShare || nav.canShare({ files: [pdfFile] }))
+    ) {
+      try {
+        await nav.share({
+          title: `${docType} - ${currentPatient?.name || "Paciente"}`,
+          text: summaryLines,
+          files: [pdfFile],
+        });
+        setStatusMessage(
+          `PDF "${pdfFileName}" compartido directamente por WhatsApp / sistema.`
+        );
+        return;
+      } catch (err: unknown) {
+        if (err instanceof Error && err.name === "AbortError") {
+          setStatusMessage(
+            `Compartir cancelado. El PDF "${pdfFileName}" quedó descargado en tu equipo.`
+          );
+          return;
+        }
+      }
+    }
+
+    const cleanPhone = (currentPatient?.phone || "").replace(/\D/g, "");
+    const whatsappUrl = cleanPhone
+      ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(summaryLines)}`
+      : `https://wa.me/?text=${encodeURIComponent(summaryLines)}`;
+
+    window.open(whatsappUrl, "_blank", "noopener,noreferrer");
+    setStatusMessage(
+      `PDF "${pdfFileName}" descargado y WhatsApp abierto. Adjunta el archivo "${pdfFileName}" en el chat.`
     );
   };
 
@@ -3151,7 +3396,7 @@ function ClinicalDocumentsModal({
 
             <button
               type="button"
-              onClick={handleSendWhatsAppOrder}
+              onClick={() => void handleSendWhatsAppOrder()}
               className="rounded-lg bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-700"
             >
               Enviar WhatsApp
@@ -4073,10 +4318,18 @@ export default function Page() {
       spreadsheetId.trim() ||
       selectedClient?.spreadsheetId ||
       DEFAULT_SPREADSHEET_ID;
-    const cacheKey = `${activeSheetId}::${clinicalTab}`;
+
+    if (clinicalTab === "Farmacia y Órdenes") {
+      setSavedDocuments((prev) => {
+        const filteredDocs = prev.filter((d) => d.id !== rowId);
+        savedDocumentsRef.current = filteredDocs;
+        return filteredDocs;
+      });
+    }
 
     setRecords((prev) => {
       const updated = prev.filter((r, i) => getRecordId(r, i) !== rowId);
+      const cacheKey = `${activeSheetId}::${clinicalTab}`;
       if (sheetCacheRef.current[cacheKey]) {
         sheetCacheRef.current[cacheKey] = {
           ...sheetCacheRef.current[cacheKey],
@@ -4085,23 +4338,6 @@ export default function Page() {
       }
       return updated;
     });
-
-    if (clinicalTab === "Farmacia y Órdenes") {
-      setSavedDocuments((prev) => {
-        const nextDocs = prev.filter((d) => d.id !== rowId);
-        savedDocumentsRef.current = nextDocs;
-        return nextDocs;
-      });
-      const ordersCacheKey = `${activeSheetId}::Farmacia y Órdenes`;
-      if (sheetCacheRef.current[ordersCacheKey]) {
-        sheetCacheRef.current[ordersCacheKey] = {
-          ...sheetCacheRef.current[ordersCacheKey],
-          records: sheetCacheRef.current[ordersCacheKey].records.filter(
-            (r, i) => getRecordId(r, i) !== rowId
-          ),
-        };
-      }
-    }
 
     if (clinicalTab === "Pacientes") {
       setPatientOptions((prev) => prev.filter((p) => p.id !== rowId));
@@ -6356,22 +6592,28 @@ export default function Page() {
                   className={`border ${theme.borderClass} rounded-2xl p-4 shadow-xs`}
                 >
                   <p className={`text-xs font-semibold ${theme.textMuted}`}>
-                    Ítems Activos
+                    Ítems registrados
                   </p>
                   <p className="text-2xl font-extrabold mt-1">
-                    {inventoryMetrics.totalItems} Ítems activos
+                    {inventoryMetrics.totalItems}
+                  </p>
+                  <p className={`text-xs mt-1 ${theme.textMuted}`}>
+                    Vacunas e insumos clínicos
                   </p>
                 </div>
 
                 <div
                   style={{ backgroundColor: theme.surfaceBg }}
-                  className="border border-amber-300 bg-amber-50/40 rounded-2xl p-4 shadow-xs"
+                  className={`border ${theme.borderClass} rounded-2xl p-4 shadow-xs`}
                 >
-                  <p className="text-xs font-semibold text-amber-800">
-                    Alerta de Reposición
+                  <p className={`text-xs font-semibold ${theme.textMuted}`}>
+                    Alertas de stock crítico
                   </p>
                   <p className="text-2xl font-extrabold text-amber-700 mt-1">
-                    {inventoryMetrics.criticalCount} Stock crítico
+                    {inventoryMetrics.criticalCount}
+                  </p>
+                  <p className={`text-xs mt-1 ${theme.textMuted}`}>
+                    En o por debajo del mínimo
                   </p>
                 </div>
 
@@ -6380,30 +6622,28 @@ export default function Page() {
                   className={`border ${theme.borderClass} rounded-2xl p-4 shadow-xs`}
                 >
                   <p className={`text-xs font-semibold ${theme.textMuted}`}>
-                    Valor Inventario (Costo)
-                  </p>
-                  <p className="text-2xl font-extrabold mt-1">
-                    Valor costo: $
-                    {inventoryMetrics.costValue.toLocaleString("en-US", {
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2,
-                    })}
-                  </p>
-                </div>
-
-                <div
-                  style={{ backgroundColor: theme.surfaceBg }}
-                  className={`border ${theme.borderClass} rounded-2xl p-4 shadow-xs`}
-                >
-                  <p className={`text-xs font-semibold ${theme.textMuted}`}>
-                    Valor Inventario (Venta)
+                    Valoración a costo
                   </p>
                   <p className="text-2xl font-extrabold text-sky-700 mt-1">
-                    Valor venta: $
-                    {inventoryMetrics.saleValue.toLocaleString("en-US", {
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2,
-                    })}
+                    ${inventoryMetrics.costValue.toFixed(2)}
+                  </p>
+                  <p className={`text-xs mt-1 ${theme.textMuted}`}>
+                    Bs. {formatBs(inventoryMetrics.costValue)}
+                  </p>
+                </div>
+
+                <div
+                  style={{ backgroundColor: theme.surfaceBg }}
+                  className={`border ${theme.borderClass} rounded-2xl p-4 shadow-xs`}
+                >
+                  <p className={`text-xs font-semibold ${theme.textMuted}`}>
+                    Valoración a venta
+                  </p>
+                  <p className="text-2xl font-extrabold text-emerald-700 mt-1">
+                    ${inventoryMetrics.saleValue.toFixed(2)}
+                  </p>
+                  <p className={`text-xs mt-1 ${theme.textMuted}`}>
+                    Bs. {formatBs(inventoryMetrics.saleValue)}
                   </p>
                 </div>
               </section>
@@ -6426,33 +6666,22 @@ export default function Page() {
                         },
                         {
                           key: "Biológicos / Vacunas",
-                          label: `Biológicos / Vacunas (${
-                            computedInventory.filter(
-                              (i) => i.category === "Biológicos / Vacunas"
-                            ).length
-                          })`,
+                          label: "Biológicos / Vacunas",
                         },
-                        {
-                          key: "Descartables",
-                          label: `Descartables (${
-                            computedInventory.filter(
-                              (i) => i.category === "Descartables"
-                            ).length
-                          })`,
-                        },
+                        { key: "Descartables", label: "Descartables" },
                       ] as const
-                    ).map((chip) => (
+                    ).map((f) => (
                       <button
-                        key={chip.key}
+                        key={f.key}
                         type="button"
-                        onClick={() => setInventoryFilter(chip.key)}
+                        onClick={() => setInventoryFilter(f.key)}
                         className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
-                          inventoryFilter === chip.key
+                          inventoryFilter === f.key
                             ? "bg-sky-600 text-white shadow-2xs"
                             : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                         }`}
                       >
-                        {chip.label}
+                        {f.label}
                       </button>
                     ))}
                   </div>
@@ -6461,8 +6690,8 @@ export default function Page() {
                     type="text"
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    placeholder="Buscar vacuna, insumo, código o lote..."
-                    className={`${inputBaseClass} sm:w-72`}
+                    placeholder="Buscar código, vacuna, insumo o lote..."
+                    className={`${inputBaseClass} sm:w-64`}
                   />
                 </div>
 
@@ -6470,192 +6699,166 @@ export default function Page() {
                   <table className="w-full text-xs text-left">
                     <thead className="bg-slate-50/90 border-b border-slate-200/80 text-slate-500 uppercase tracking-wider text-[11px]">
                       <tr>
-                        <th className="py-3 px-3.5">Ítem / Lote</th>
-                        <th className="py-3 px-3.5">Categoría / Vence</th>
-                        <th className="py-3 px-3.5">Cliente / Paciente</th>
-                        <th className="py-3 px-3.5">Stock Actual</th>
+                        <th className="py-3 px-3.5">Código y producto</th>
+                        <th className="py-3 px-3.5">
+                          Paciente / Cliente y Rep.
+                        </th>
+                        <th className="py-3 px-3.5">Lote y vencimiento</th>
+                        <th className="py-3 px-3.5">Stock actual</th>
+                        <th className="py-3 px-3.5">Costo unitario</th>
+                        <th className="py-3 px-3.5">Valor en stock</th>
                         <th className="py-3 px-3.5">Estado</th>
-                        <th className="py-3 px-3.5">Costo (Editable)</th>
                         <th className="py-3 px-3.5 text-right">Acciones</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {filteredInventory.map((item) => (
-                        <tr
-                          key={item.id}
-                          className="hover:bg-sky-50/40 transition-colors"
-                        >
-                          <td className="py-3.5 px-3.5">
-                            <div className="font-bold">
-                              {item.id} · {item.name}
-                            </div>
-                            <div className={`text-[11px] ${theme.textMuted}`}>
-                              Lote {item.lot}
-                            </div>
-                          </td>
-                          <td className="py-3.5 px-3.5">
-                            <div>{item.category}</div>
-                            <div className={`text-[11px] ${theme.textMuted}`}>
-                              Vence {item.expiryDate}
-                            </div>
-                          </td>
-                          <td className="py-3.5 px-3.5">
-                            <div className="font-semibold">
-                              {item.associatedPatientName}
-                            </div>
-                            <div className={`text-[11px] ${theme.textMuted}`}>
-                              Rep.: {item.associatedRepresentative} · Tel:{" "}
-                              {item.associatedPhone}
-                            </div>
-                          </td>
-                          <td className="py-3.5 px-3.5 whitespace-nowrap">
-                            <span className="font-extrabold text-sm">
-                              {item.currentStock}
-                            </span>{" "}
-                            <span className={`text-[11px] ${theme.textMuted}`}>
-                              unidades (Mín. {item.minStock})
-                            </span>
-                          </td>
-                          <td className="py-3.5 px-3.5 whitespace-nowrap">
-                            <span
-                              className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold ${badgeStyle(
-                                item.statusLabel
-                              )}`}
-                            >
-                              {item.statusLabel}
-                            </span>
-                          </td>
-                          <td className="py-3.5 px-3.5 whitespace-nowrap">
-                            {editingCostId === item.id ? (
-                              <input
-                                type="number"
-                                step="0.01"
-                                autoFocus
-                                value={editingCostValue}
-                                onChange={(e) =>
-                                  setEditingCostValue(e.target.value)
-                                }
-                                onBlur={() => commitInlineCostPrice(item.id)}
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter") {
-                                    commitInlineCostPrice(item.id);
+                      {filteredInventory.map((item) => {
+                        const totalVal = item.currentStock * item.costUsd;
+                        const isEditingThisCost = editingCostId === item.id;
+                        return (
+                          <tr
+                            key={item.id}
+                            className="hover:bg-sky-50/40 transition-colors"
+                          >
+                            <td className="py-3.5 px-3.5">
+                              <div className="text-[11px] font-bold text-sky-700">
+                                {item.id}
+                              </div>
+                              <div className="font-bold">{item.name}</div>
+                              <div className={`text-[11px] ${theme.textMuted}`}>
+                                {item.category}
+                              </div>
+                            </td>
+                            <td className="py-3.5 px-3.5">
+                              <div className="font-bold">
+                                {item.associatedPatientName}
+                              </div>
+                              <div className={`text-[11px] ${theme.textMuted}`}>
+                                Rep.: {item.associatedRepresentative} · Tel:{" "}
+                                {item.associatedPhone}
+                              </div>
+                            </td>
+                            <td className="py-3.5 px-3.5">
+                              <div className="font-semibold">
+                                Lote: {item.lot}
+                              </div>
+                              <div className={`text-[11px] ${theme.textMuted}`}>
+                                Vence: {item.expiryDate}
+                              </div>
+                            </td>
+                            <td className="py-3.5 px-3.5 whitespace-nowrap">
+                              <div className="font-bold">
+                                {item.currentStock} und.
+                              </div>
+                              <div className={`text-[11px] ${theme.textMuted}`}>
+                                Mínimo: {item.minStock}
+                              </div>
+                            </td>
+                            <td className="py-3.5 px-3.5 whitespace-nowrap">
+                              {isEditingThisCost ? (
+                                <div className="flex items-center gap-1">
+                                  <input
+                                    type="number"
+                                    step="0.01"
+                                    value={editingCostValue}
+                                    onChange={(e) =>
+                                      setEditingCostValue(e.target.value)
+                                    }
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Enter") {
+                                        e.preventDefault();
+                                        commitInlineCostPrice(item.id);
+                                      }
+                                      if (e.key === "Escape") {
+                                        setEditingCostId(null);
+                                      }
+                                    }}
+                                    className="w-20 rounded-md border border-sky-500 bg-white px-2 py-0.5 text-xs font-bold text-slate-900"
+                                    autoFocus
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => commitInlineCostPrice(item.id)}
+                                    className="rounded-md bg-sky-600 px-2 py-0.5 text-[11px] font-bold text-white"
+                                  >
+                                    OK
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingCostId(item.id);
+                                    setEditingCostValue(String(item.costUsd));
+                                  }}
+                                  title="Clic para editar costo unitario"
+                                  className="text-left hover:underline"
+                                >
+                                  <div className="font-semibold">
+                                    ${item.costUsd.toFixed(2)}
+                                  </div>
+                                  <div
+                                    className={`text-[11px] ${theme.textMuted}`}
+                                  >
+                                    Bs. {formatBs(item.costUsd)}
+                                  </div>
+                                </button>
+                              )}
+                            </td>
+                            <td className="py-3.5 px-3.5 whitespace-nowrap">
+                              <div className="font-bold">
+                                ${totalVal.toFixed(2)}
+                              </div>
+                              <div className={`text-[11px] ${theme.textMuted}`}>
+                                Bs. {formatBs(totalVal)}
+                              </div>
+                            </td>
+                            <td className="py-3.5 px-3.5 whitespace-nowrap">
+                              <span
+                                className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold ${badgeStyle(
+                                  item.statusLabel
+                                )}`}
+                              >
+                                {item.statusLabel}
+                              </span>
+                            </td>
+                            <td className="py-3.5 px-3.5 whitespace-nowrap text-right">
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleAdjustStock(item.id, 1, 0)
                                   }
-                                }}
-                                className="w-24 rounded-lg border border-sky-500 bg-white px-2 py-1 text-xs font-bold text-slate-900"
-                              />
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingCostId(item.id);
-                                  setEditingCostValue(String(item.costUsd));
-                                }}
-                                title="Clic para editar costo"
-                                className="inline-flex items-center gap-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 px-2.5 py-1 text-xs font-bold text-slate-900"
-                              >
-                                ${item.costUsd.toFixed(2)} ✎
-                              </button>
-                            )}
-                          </td>
-                          <td className="py-3.5 px-3.5 whitespace-nowrap text-right">
-                            <div className="inline-flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => handleAdjustStock(item.id, 1, 0)}
-                                title="Sumar stock (+)"
-                                className="rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-bold px-2.5 py-1 text-[11px]"
-                              >
-                                +
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleAdjustStock(item.id, 0, 1)}
-                                title="Restar stock (-)"
-                                className="rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold px-2.5 py-1 text-[11px]"
-                              >
-                                -
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => openEditInventoryModal(item)}
-                                className="rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-semibold px-2.5 py-1 text-[11px]"
-                              >
-                                Editar
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
+                                  className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-bold text-slate-800 hover:bg-slate-100"
+                                >
+                                  +
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleAdjustStock(item.id, 0, 1)
+                                  }
+                                  className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-bold text-slate-800 hover:bg-slate-100"
+                                >
+                                  -
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openEditInventoryModal(item)}
+                                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+                                >
+                                  Editar
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
               </section>
             </>
-          ) : clinicalTab === "Configuracion" ? (
-            <section
-              style={{ backgroundColor: theme.surfaceBg }}
-              className={`border ${theme.borderClass} rounded-2xl p-5 shadow-xs space-y-5`}
-            >
-              <div>
-                <h2 className="text-base font-bold">
-                  Configuración — {activeClientName}
-                </h2>
-                <p className={`text-xs ${theme.textMuted}`}>
-                  Personaliza la apariencia ejecutiva del CRM y la conexión con
-                  Google Sheets.
-                </p>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                {Object.values(THEME_PRESETS).map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => persistTheme(preset.id)}
-                    className={`rounded-xl border p-3.5 text-left transition ${
-                      themeId === preset.id
-                        ? "border-sky-600 ring-2 ring-sky-500/20"
-                        : theme.borderClass
-                    }`}
-                  >
-                    <div className="flex items-center gap-2 mb-2">
-                      <span
-                        style={{ backgroundColor: preset.sidebarBg }}
-                        className="w-5 h-5 rounded-md inline-block"
-                      />
-                      <span
-                        style={{ backgroundColor: preset.accentHex }}
-                        className="w-5 h-5 rounded-md inline-block"
-                      />
-                    </div>
-                    <p className="text-xs font-bold">{preset.name}</p>
-                  </button>
-                ))}
-              </div>
-              <div className="space-y-2 pt-3 border-t border-slate-200/80">
-                <label className="block text-xs font-semibold">
-                  ID de Hoja de Cálculo (Google Sheets)
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  <input
-                    type="text"
-                    value={spreadsheetId}
-                    onChange={(e) => persistSpreadsheetId(e.target.value)}
-                    className={`${inputBaseClass} max-w-lg`}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void loadClinicalSheet("Pacientes", undefined, true);
-                      setClinicalTab("Pacientes");
-                    }}
-                    style={{ backgroundColor: theme.accentHex }}
-                    className="rounded-xl px-4 py-2 text-xs font-bold text-white"
-                  >
-                    Recargar Pacientes desde Sheets
-                  </button>
-                </div>
-              </div>
-            </section>
           ) : (
             <>
               <header
@@ -6664,7 +6867,7 @@ export default function Page() {
               >
                 <div className="flex items-center gap-3 min-w-0">
                   {!sidebarOpen && renderHamburgerButton(false)}
-                  <div>
+                  <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span
                         style={{ color: theme.accentHex }}
@@ -6679,68 +6882,75 @@ export default function Page() {
                           "Módulo Pediátrico Integral"}
                       </span>
                     </div>
-                    <h1 className="text-lg md:text-xl font-bold mt-0.5">
+                    <h1 className="text-lg md:text-xl font-bold mt-0.5 truncate">
                       {clinicalTab}
                     </h1>
-                    <p className={`text-xs ${theme.textMuted}`}>
-                      {currentTabMeta?.subtitle ||
-                        "Gestión operativa de la clínica"}
-                    </p>
+                    {currentTabMeta?.subtitle && (
+                      <p className={`text-xs ${theme.textMuted}`}>
+                        {currentTabMeta.subtitle} ·{" "}
+                        {filteredStandardRecords.length} registro(s)
+                      </p>
+                    )}
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void loadClinicalSheet(clinicalTab, undefined, true)
-                    }
-                    className={`rounded-xl border ${theme.borderClass} px-3.5 py-2 text-xs font-semibold hover:bg-slate-50`}
-                  >
-                    Actualizar
-                  </button>
-
-                  {canEditCurrentModule && (
+                {clinicalTab !== "Configuracion" && (
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      onClick={openCreateModal}
-                      style={{ backgroundColor: theme.accentHex }}
-                      className="rounded-xl px-4 py-2 text-xs font-bold text-white hover:opacity-95"
+                      onClick={() => {
+                        sheetCacheRef.current = {};
+                        void loadClinicalSheet(clinicalTab, undefined, true);
+                      }}
+                      className={`rounded-xl border ${theme.borderClass} px-3.5 py-2 text-xs font-semibold hover:bg-slate-50 transition`}
                     >
-                      + Nuevo Registro
+                      Actualizar
                     </button>
-                  )}
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const matchedPatient =
-                        patientOptions.find(
-                          (p) =>
-                            p.name.toLowerCase() ===
-                            searchTerm.trim().toLowerCase()
-                        ) || patientOptions[0];
+                    {(clinicalTab === "Consultas" ||
+                      clinicalTab === "Farmacia y Órdenes") && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDocsInitialType(
+                            clinicalTab === "Farmacia y Órdenes"
+                              ? "Récipe Médico"
+                              : "Constancia Niño Sano"
+                          );
+                          setDocsInitialPatientId(patientOptions[0]?.id);
+                          setDocsInitialConsultationId(
+                            consultationOptions[0]?.id
+                          );
+                          setDocsInitialDiagnosisText(
+                            consultationOptions[0]?.diagnosis
+                          );
+                          setDocsInitialWeightKg(
+                            consultationOptions[0]?.weightKg ||
+                              patientOptions[0]?.weightKg
+                          );
+                          setDocsInitialContentText(
+                            consultationOptions[0]?.plan
+                          );
+                          setDocsModalOpen(true);
+                        }}
+                        className="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 transition"
+                      >
+                        Récipes y Órdenes
+                      </button>
+                    )}
 
-                      const initialType: ClinicalDocumentType =
-                        clinicalTab === "Farmacia y Órdenes"
-                          ? "Orden de Laboratorio"
-                          : "Récipe Médico";
-
-                      setDocsInitialType(initialType);
-                      setDocsInitialPatientId(matchedPatient?.id);
-                      setDocsInitialConsultationId(undefined);
-                      setDocsInitialDiagnosisText(
-                        matchedPatient?.lastDiagnosis
-                      );
-                      setDocsInitialWeightKg(matchedPatient?.weightKg);
-                      setDocsInitialContentText(undefined);
-                      setDocsModalOpen(true);
-                    }}
-                    className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-900 hover:bg-slate-50"
-                  >
-                    Récipes y Órdenes (PDF)
-                  </button>
-                </div>
+                    {canEditCurrentModule && (
+                      <button
+                        type="button"
+                        onClick={openCreateModal}
+                        style={{ backgroundColor: theme.accentHex }}
+                        className="rounded-xl px-4 py-2 text-xs font-bold text-white hover:opacity-95 transition"
+                      >
+                        + Nuevo Registro
+                      </button>
+                    )}
+                  </div>
+                )}
               </header>
 
               {actionFeedback && (
@@ -6759,165 +6969,271 @@ export default function Page() {
                 </div>
               )}
 
-              <section
-                style={{ backgroundColor: theme.surfaceBg }}
-                className={`border ${theme.borderClass} rounded-2xl p-5 shadow-xs space-y-4`}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-sm font-bold">{clinicalTab}</h2>
-                    <span className="rounded-full bg-sky-50 border border-sky-200 px-2.5 py-0.5 text-[11px] font-bold text-sky-700">
-                      {filteredStandardRecords.length} registro(s)
+              {sheetError && (
+                <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-900">
+                  {sheetError}
+                </div>
+              )}
+
+              {clinicalTab === "Configuracion" ? (
+                <section
+                  style={{ backgroundColor: theme.surfaceBg }}
+                  className={`border ${theme.borderClass} rounded-2xl p-6 shadow-xs space-y-6 max-w-3xl`}
+                >
+                  <div>
+                    <h2 className="text-base font-bold">
+                      Apariencia, Cliente Activo y Conexión con Google Sheets
+                    </h2>
+                    <p className={`text-xs mt-1 ${theme.textMuted}`}>
+                      Personaliza la paleta de colores del CRM clínico y gestiona
+                      la conexión del libro de Google Sheets.
+                    </p>
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className="block text-xs font-bold">
+                      Paleta de Apariencia del CRM
+                    </label>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {Object.values(THEME_PRESETS).map((preset) => {
+                        const selected = theme.id === preset.id;
+                        return (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            onClick={() => persistTheme(preset.id)}
+                            className={`rounded-xl border p-3.5 text-left transition flex items-center justify-between gap-3 ${
+                              selected
+                                ? "border-sky-600 ring-2 ring-sky-500/30"
+                                : theme.borderClass
+                            }`}
+                          >
+                            <div>
+                              <div className="text-xs font-bold">
+                                {preset.name}
+                              </div>
+                              <div className={`text-[11px] ${theme.textMuted}`}>
+                                {preset.isDark
+                                  ? "Modo oscuro"
+                                  : "Modo claro profesional"}
+                              </div>
+                            </div>
+                            <span
+                              style={{ backgroundColor: preset.accentHex }}
+                              className="w-5 h-5 rounded-full shrink-0"
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className="block text-xs font-bold">
+                      ID del Libro de Google Sheets (Spreadsheet ID)
+                    </label>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="text"
+                        value={spreadsheetId}
+                        onChange={(e) => persistSpreadsheetId(e.target.value)}
+                        className={inputBaseClass}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          persistSpreadsheetId(DEFAULT_SPREADSHEET_ID);
+                          setActionFeedback(
+                            "ID de Google Sheets restaurado al valor por defecto."
+                          );
+                        }}
+                        className={`rounded-xl border ${theme.borderClass} px-3.5 py-2 text-xs font-semibold shrink-0`}
+                      >
+                        Restaurar ID
+                      </button>
+                    </div>
+                  </div>
+                </section>
+              ) : (
+                <section
+                  style={{ backgroundColor: theme.surfaceBg }}
+                  className={`border ${theme.borderClass} rounded-2xl p-5 shadow-xs space-y-4`}
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <input
+                      type="text"
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                      placeholder={`Buscar en ${clinicalTab} por nombre, representante, teléfono o código...`}
+                      className={`${inputBaseClass} sm:max-w-md`}
+                    />
+                    <span className={`text-xs font-medium ${theme.textMuted}`}>
+                      {loadingSheet
+                        ? "Sincronizando con Google Sheets..."
+                        : `${filteredStandardRecords.length} registro(s) en ${clinicalTab}`}
                     </span>
                   </div>
 
-                  <input
-                    type="text"
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    placeholder={`Buscar en ${clinicalTab}...`}
-                    className={`${inputBaseClass} sm:w-72`}
-                  />
-                </div>
-
-                {loadingSheet && filteredStandardRecords.length === 0 && (
-                  <p className={`text-xs ${theme.textMuted}`}>
-                    Cargando registros de {clinicalTab}...
-                  </p>
-                )}
-
-                {sheetError && (
-                  <p className="text-xs font-medium text-amber-700">
-                    {sheetError}
-                  </p>
-                )}
-
-                {!loadingSheet && filteredStandardRecords.length === 0 ? (
-                  <p className={`text-xs ${theme.textMuted}`}>
-                    No hay registros en "{clinicalTab}".
-                  </p>
-                ) : (
                   <div className="overflow-x-auto rounded-xl border border-slate-200/80">
                     <table className="w-full text-xs text-left">
                       <thead className="bg-slate-50/90 border-b border-slate-200/80 text-slate-500 uppercase tracking-wider text-[11px]">
                         <tr>
-                          {effectiveHeaders.map((h) => (
+                          {effectiveHeaders.map((col) => (
                             <th
-                              key={h}
+                              key={col}
                               className="py-3 px-3.5 whitespace-nowrap"
                             >
-                              {h}
+                              {col}
                             </th>
                           ))}
-                          {(canEditCurrentModule ||
-                            canDeleteCurrentModule ||
-                            clinicalTab === "Consultas") && (
-                            <th className="py-3 px-3.5 text-right whitespace-nowrap">
-                              Acciones
-                            </th>
-                          )}
+                          <th className="py-3 px-3.5 text-right whitespace-nowrap">
+                            Acciones
+                          </th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {filteredStandardRecords.map((row, rIdx) => {
-                          const rowId = getRecordId(row, rIdx);
-                          return (
-                            <tr
-                              key={`${rowId}-${rIdx}`}
-                              onClick={() => openDetailModal(row, rIdx)}
-                              className="cursor-pointer hover:bg-sky-50/40 transition-colors"
+                        {filteredStandardRecords.length === 0 ? (
+                          <tr>
+                            <td
+                              colSpan={effectiveHeaders.length + 1}
+                              className={`py-8 px-4 text-center ${theme.textMuted}`}
                             >
-                              {effectiveHeaders.map((col, cIdx) => {
-                                const val = resolveCellValue(row, col);
-                                const lowerCol = col.toLowerCase();
-                                const isStatusCol =
-                                  lowerCol.includes("estado") ||
-                                  lowerCol.includes("inmunización") ||
-                                  lowerCol.includes("alergia");
-                                const isPrimaryPatientCol =
-                                  cIdx === 1 ||
-                                  lowerCol.includes("nombres y apellidos") ||
-                                  lowerCol.includes("nombre paciente") ||
-                                  lowerCol === "paciente";
+                              No se encontraron registros en {clinicalTab}.
+                            </td>
+                          </tr>
+                        ) : (
+                          filteredStandardRecords.map((row, rIdx) => {
+                            const rowId = getRecordId(row, rIdx);
+                            const rowPatientName = pickField(row, [
+                              "Nombres y Apellidos (Niño/a)",
+                              "Nombre Paciente",
+                              "Paciente",
+                              "Nombre",
+                            ]);
+                            const rowPatientId = pickField(row, [
+                              "ID Paciente",
+                              "Paciente ID",
+                            ]);
+                            const matchedPat =
+                              patientOptions.find(
+                                (p) =>
+                                  (rowPatientId &&
+                                    p.id.toLowerCase() ===
+                                      rowPatientId.toLowerCase()) ||
+                                  (rowPatientName &&
+                                    p.name.toLowerCase() ===
+                                      rowPatientName.toLowerCase())
+                              ) || null;
 
-                                return (
-                                  <td
-                                    key={`${rowId}-${col}-${cIdx}`}
-                                    className="py-3.5 px-3.5 align-top max-w-xs"
-                                  >
-                                    {isStatusCol && val !== "—" ? (
-                                      <span
-                                        className={`inline-block px-2.5 py-0.5 rounded-full border text-[11px] font-semibold whitespace-nowrap ${badgeStyle(
-                                          val
-                                        )}`}
+                            return (
+                              <tr
+                                key={`${rowId}-${rIdx}`}
+                                className="hover:bg-sky-50/40 transition-colors"
+                              >
+                                {effectiveHeaders.map((col) => {
+                                  const rawVal = resolveCellValue(row, col);
+                                  const lowerCol = col.toLowerCase();
+
+                                  if (
+                                    lowerCol.includes("estado") ||
+                                    lowerCol.includes("inmunización") ||
+                                    lowerCol.includes("inmunizacion") ||
+                                    lowerCol.includes("alergia")
+                                  ) {
+                                    return (
+                                      <td
+                                        key={col}
+                                        className="py-3 px-3.5 whitespace-nowrap"
                                       >
-                                        {val}
-                                      </span>
-                                    ) : isPrimaryPatientCol ? (
-                                      <span className="font-bold text-slate-900">
-                                        {val}
-                                      </span>
-                                    ) : (
-                                      <span className="line-clamp-2">
-                                        {val}
-                                      </span>
-                                    )}
-                                  </td>
-                                );
-                              })}
+                                        <span
+                                          className={`px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${badgeStyle(
+                                            rawVal
+                                          )}`}
+                                        >
+                                          {rawVal}
+                                        </span>
+                                      </td>
+                                    );
+                                  }
 
-                              {(canEditCurrentModule ||
-                                canDeleteCurrentModule ||
-                                clinicalTab === "Consultas") && (
-                                <td
-                                  className="py-3.5 px-3.5 whitespace-nowrap text-right align-top"
-                                  onClick={(e) => e.stopPropagation()}
-                                >
+                                  return (
+                                    <td
+                                      key={col}
+                                      className="py-3 px-3.5 max-w-[260px] truncate"
+                                      title={rawVal}
+                                    >
+                                      {rawVal}
+                                    </td>
+                                  );
+                                })}
+
+                                <td className="py-3 px-3.5 whitespace-nowrap text-right">
                                   <div className="inline-flex items-center gap-1.5">
-                                    {clinicalTab === "Consultas" && (
+                                    <button
+                                      type="button"
+                                      onClick={() => openDetailModal(row, rIdx)}
+                                      className="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700 hover:bg-sky-100"
+                                    >
+                                      Ver ficha
+                                    </button>
+
+                                    {(clinicalTab === "Consultas" ||
+                                      clinicalTab === "Farmacia y Órdenes") && (
                                       <button
                                         type="button"
                                         onClick={() => {
-                                          const consId = getRecordId(row, rIdx);
-                                          const patId = pickField(row, [
-                                            "ID Paciente",
-                                            "Paciente ID",
-                                          ]);
-                                          const cie = pickField(row, [
-                                            "Código CIE-10",
-                                            "CIE10",
-                                            "CIE-10",
-                                          ]);
-                                          const diagText = pickField(row, [
-                                            "Diagnóstico CIE-10",
-                                            "Diagnóstico",
-                                          ]);
-                                          const diagCombined = [cie, diagText]
-                                            .filter(Boolean)
-                                            .join(" - ");
-                                          const weight = pickField(row, [
-                                            "Peso (kg)",
-                                            "Peso",
-                                          ]);
+                                          const docTypeFromRow =
+                                            (pickField(row, [
+                                              "Tipo de Documento",
+                                            ]) as ClinicalDocumentType) ||
+                                            (clinicalTab ===
+                                            "Farmacia y Órdenes"
+                                              ? "Récipe Médico"
+                                              : "Constancia Niño Sano");
 
-                                          setDocsInitialType("Récipe Médico");
-                                          setDocsInitialPatientId(
-                                            patId || undefined
+                                          setDocsInitialType(
+                                            MODAL_DOCUMENT_TYPES.includes(
+                                              docTypeFromRow
+                                            )
+                                              ? docTypeFromRow
+                                              : "Récipe Médico"
                                           );
-                                          setDocsInitialConsultationId(consId);
+                                          setDocsInitialPatientId(
+                                            matchedPat?.id ||
+                                              rowPatientId ||
+                                              patientOptions[0]?.id
+                                          );
+                                          setDocsInitialConsultationId(
+                                            clinicalTab === "Consultas"
+                                              ? rowId
+                                              : undefined
+                                          );
                                           setDocsInitialDiagnosisText(
-                                            diagCombined || undefined
+                                            pickField(row, [
+                                              "Diagnóstico CIE-10",
+                                              "Diagnóstico",
+                                            ]) || matchedPat?.lastDiagnosis
                                           );
                                           setDocsInitialWeightKg(
-                                            weight || undefined
+                                            pickField(row, [
+                                              "Peso (kg)",
+                                              "Peso Actual (kg)",
+                                            ]) || matchedPat?.weightKg
+                                          );
+                                          setDocsInitialContentText(
+                                            pickField(row, [
+                                              "Medicamentos / Solicitudes",
+                                              "Plan Terapéutico e Indicaciones",
+                                            ])
                                           );
                                           setDocsModalOpen(true);
                                         }}
-                                        className="rounded-lg bg-sky-50 border border-sky-200 px-2.5 py-1 text-[11px] font-semibold text-sky-700 hover:bg-sky-100"
+                                        className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
                                       >
-                                        + Orden
+                                        Orden / PDF
                                       </button>
                                     )}
+
                                     {canEditCurrentModule && (
                                       <button
                                         type="button"
@@ -6927,42 +7243,45 @@ export default function Page() {
                                         Editar
                                       </button>
                                     )}
+
                                     {canDeleteCurrentModule && (
                                       <button
                                         type="button"
                                         onClick={() =>
                                           void handleDeleteRow(row, rIdx)
                                         }
-                                        className="rounded-lg bg-rose-50 border border-rose-200 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+                                        className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
                                       >
                                         Eliminar
                                       </button>
                                     )}
                                   </div>
                                 </td>
-                              )}
-                            </tr>
-                          );
-                        })}
+                              </tr>
+                            );
+                          })
+                        )}
                       </tbody>
                     </table>
                   </div>
-                )}
-              </section>
+                </section>
+              )}
             </>
           )}
         </main>
       </div>
 
       {detailRowModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-          <div className="w-full max-w-2xl rounded-2xl bg-white text-slate-900 border border-slate-200 shadow-2xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 overflow-y-auto">
+          <div className="w-full max-w-2xl rounded-2xl bg-white text-slate-900 border border-slate-200 shadow-2xl overflow-hidden my-auto">
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
               <div>
                 <span className="text-[11px] font-bold uppercase tracking-wider text-sky-700">
                   Ficha Completa · {detailRowModal.rowId}
                 </span>
-                <h2 className="text-base font-bold">{detailRowModal.title}</h2>
+                <h2 className="text-base font-bold text-slate-900">
+                  {detailRowModal.title}
+                </h2>
               </div>
               <button
                 type="button"
@@ -6972,46 +7291,28 @@ export default function Page() {
                 ✕
               </button>
             </div>
+
             <div className="p-6 max-h-[70vh] overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               {detailRowModal.entries.map((entry) => (
                 <div
                   key={entry.label}
-                  className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3"
+                  className="rounded-xl border border-slate-200 bg-slate-50/70 p-3"
                 >
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
                     {entry.label}
-                  </p>
-                  <p className="mt-1 font-medium text-slate-900 break-words">
+                  </div>
+                  <div className="mt-1 font-semibold text-slate-900 break-words">
                     {entry.value}
-                  </p>
+                  </div>
                 </div>
               ))}
             </div>
-            <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
-              {clinicalTab === "Pacientes" && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDocsInitialType("Récipe Médico");
-                    setDocsInitialPatientId(detailRowModal.rowId);
-                    setDocsInitialConsultationId(undefined);
-                    const pat = patientOptions.find(
-                      (p) => p.id === detailRowModal.rowId
-                    );
-                    setDocsInitialDiagnosisText(pat?.lastDiagnosis);
-                    setDocsInitialWeightKg(pat?.weightKg);
-                    setDetailRowModal(null);
-                    setDocsModalOpen(true);
-                  }}
-                  className="rounded-xl bg-sky-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-sky-700"
-                >
-                  Emitir Récipe / Orden
-                </button>
-              )}
+
+            <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end">
               <button
                 type="button"
                 onClick={() => setDetailRowModal(null)}
-                className="rounded-xl border border-slate-300 bg-white px-4 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                className="rounded-xl bg-sky-600 px-4 py-2 text-xs font-bold text-white hover:bg-sky-700"
               >
                 Cerrar
               </button>
@@ -7022,73 +7323,81 @@ export default function Page() {
 
       {recordModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 overflow-y-auto">
-          <div className="w-full max-w-xl rounded-2xl bg-white text-slate-900 border border-slate-200 shadow-2xl overflow-hidden my-auto">
-            <form onSubmit={(e) => void handleSubmitRecord(e)}>
-              <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-                <h2 className="text-base font-bold">
+          <form
+            onSubmit={(e) => void handleSubmitRecord(e)}
+            className="w-full max-w-2xl rounded-2xl bg-white text-slate-900 border border-slate-200 shadow-2xl overflow-hidden my-auto"
+          >
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+              <div>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-sky-700">
+                  {clinicalTab}
+                </span>
+                <h2 className="text-base font-bold text-slate-900">
                   {editingRowId
-                    ? `Editar Registro (${editingRowId}) · ${clinicalTab}`
-                    : `Nuevo Registro · ${clinicalTab}`}
+                    ? `Editar Registro (${editingRowId})`
+                    : `Nuevo Registro en ${clinicalTab}`}
                 </h2>
-                <button
-                  type="button"
-                  onClick={() => setRecordModalOpen(false)}
-                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                >
-                  ✕
-                </button>
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setRecordModalOpen(false);
+                  setEditingRowId(null);
+                }}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                ✕
+              </button>
+            </div>
 
-              <div className="p-6 space-y-3 max-h-[70vh] overflow-y-auto text-xs">
-                {clinicalTab !== "Pacientes" &&
-                  clinicalTab !== "Médicos" &&
-                  clinicalTab !== "CIE10" &&
-                  patientOptions.length > 0 && (
-                    <div className="rounded-xl bg-sky-50 border border-sky-200 p-3">
-                      <label className="block font-bold text-sky-900 mb-1">
-                        Seleccionar Paciente (autocompleta datos y cálculo)
-                      </label>
-                      <select
-                        value={
-                          editableColumns.find((c) =>
-                            c.toLowerCase().includes("id paciente")
-                          )
-                            ? formValues[
-                                editableColumns.find((c) =>
-                                  c.toLowerCase().includes("id paciente")
-                                ) || ""
-                              ] || ""
-                            : ""
-                        }
-                        onChange={(e) =>
-                          setFormValues((prev) =>
-                            applyPatientToRecordForm(e.target.value, prev)
-                          )
-                        }
-                        className="w-full rounded-lg border border-sky-400 bg-white px-3 py-2 text-xs font-semibold text-slate-900"
-                      >
-                        {patientOptions.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name} ({p.id}) · {p.weightKg || "—"} kg
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
+            <div className="p-6 max-h-[70vh] overflow-y-auto space-y-4 text-xs">
+              {clinicalTab !== "Pacientes" && (
+                <div className="rounded-xl bg-sky-50 border border-sky-200 p-3.5">
+                  <label className="block font-bold text-sky-950 mb-1">
+                    Seleccionar Paciente (Autocompleta datos clínicos y
+                    representante)
+                  </label>
+                  <select
+                    value={
+                      editableColumns.find((c) =>
+                        c.toLowerCase().includes("id paciente")
+                      )
+                        ? formValues[
+                            editableColumns.find((c) =>
+                              c.toLowerCase().includes("id paciente")
+                            ) || ""
+                          ] || ""
+                        : ""
+                    }
+                    onChange={(e) =>
+                      setFormValues((prev) =>
+                        applyPatientToRecordForm(e.target.value, prev)
+                      )
+                    }
+                    className="w-full rounded-lg border border-sky-300 bg-white px-3 py-2 text-xs font-semibold text-slate-900"
+                  >
+                    <option value="">-- Seleccionar paciente --</option>
+                    {patientOptions.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} ({p.id}) · Rep.: {p.representative}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {editableColumns.map((col) => {
                   const lower = col.toLowerCase();
-                  const isVaccineSelect =
-                    clinicalTab === "Vacunación" && lower.includes("vacuna");
 
-                  return (
-                    <div key={col}>
-                      <label className="block font-semibold text-slate-700 mb-1">
-                        {col}
-                      </label>
-                      {isVaccineSelect ? (
+                  if (clinicalTab === "Vacunación" && lower.includes("vacuna")) {
+                    return (
+                      <div key={col} className="sm:col-span-2">
+                        <label className="block font-semibold text-slate-700 mb-1">
+                          {col}
+                        </label>
                         <select
-                          value={formValues[col] || VACCINE_CATALOG[0].name}
+                          value={formValues[col] || ""}
                           onChange={(e) =>
                             handleVaccineSelectInModal(e.target.value)
                           }
@@ -7096,362 +7405,348 @@ export default function Page() {
                         >
                           {VACCINE_CATALOG.map((v) => (
                             <option key={v.id} value={v.name}>
-                              {v.name} — ${v.priceUsd} (Próx.{" "}
-                              {v.nextDoseInterval})
+                              {v.name} — ${v.priceUsd} (Bs.{" "}
+                              {formatBs(v.priceUsd)})
                             </option>
                           ))}
                         </select>
-                      ) : (
-                        <input
-                          type="text"
-                          value={formValues[col] || ""}
-                          onChange={(e) =>
-                            setFormValues((prev) => ({
-                              ...prev,
-                              [col]: e.target.value,
-                            }))
-                          }
-                          placeholder={col}
-                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder-slate-400 outline-none focus:border-sky-500"
-                        />
-                      )}
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div key={col}>
+                      <label className="block font-semibold text-slate-700 mb-1">
+                        {col}
+                      </label>
+                      <input
+                        type="text"
+                        value={formValues[col] || ""}
+                        onChange={(e) =>
+                          setFormValues((prev) => ({
+                            ...prev,
+                            [col]: e.target.value,
+                          }))
+                        }
+                        className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-900 focus:bg-white focus:border-sky-500 outline-none"
+                      />
                     </div>
                   );
                 })}
-              </div>
-
-              <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2 text-xs">
-                <button
-                  type="button"
-                  onClick={() => setRecordModalOpen(false)}
-                  className="rounded-xl border border-slate-300 bg-white px-4 py-1.5 font-semibold text-slate-700 hover:bg-slate-100"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={submittingRecord}
-                  style={{ backgroundColor: theme.accentHex }}
-                  className="rounded-xl px-4 py-1.5 font-bold text-white hover:opacity-95 disabled:opacity-60"
-                >
-                  {submittingRecord ? "Guardando..." : "Guardar Registro"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {billingModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 overflow-y-auto">
-          <div className="w-full max-w-lg rounded-2xl bg-white text-slate-900 border border-slate-200 shadow-2xl overflow-hidden my-auto">
-            <form onSubmit={handleSaveBillingRecord}>
-              <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-                <h2 className="text-base font-bold">
-                  {editingBillingId
-                    ? `Editar Cobro / Presupuesto (${editingBillingId})`
-                    : "Registrar Cobro o Presupuesto"}
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => setBillingModalOpen(false)}
-                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                >
-                  ✕
-                </button>
-              </div>
-
-              <div className="p-6 space-y-3 text-xs">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Paciente
-                  </label>
-                  <select
-                    value={billingForm.patientId}
-                    onChange={(e) => {
-                      const pat = patientOptions.find(
-                        (p) => p.id === e.target.value
-                      );
-                      setBillingForm((prev) => ({
-                        ...prev,
-                        patientId: e.target.value,
-                        representative: pat?.representative || "",
-                        phone: pat?.phone || "",
-                      }));
-                    }}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
-                  >
-                    {patientOptions.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name} ({p.id})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">
-                      Representante
-                    </label>
-                    <input
-                      type="text"
-                      value={billingForm.representative}
-                      onChange={(e) =>
-                        setBillingForm((prev) => ({
-                          ...prev,
-                          representative: e.target.value,
-                        }))
-                      }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">
-                      Teléfono / WhatsApp
-                    </label>
-                    <input
-                      type="text"
-                      value={billingForm.phone}
-                      onChange={(e) =>
-                        setBillingForm((prev) => ({
-                          ...prev,
-                          phone: e.target.value,
-                        }))
-                      }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">
-                      Tipo
-                    </label>
-                    <select
-                      value={billingForm.category}
-                      onChange={(e) =>
-                        setBillingForm((prev) => ({
-                          ...prev,
-                          category: e.target.value as BillingRecord["category"],
-                        }))
-                      }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
-                    >
-                      <option value="Consulta">Consulta</option>
-                      <option value="Otro Servicio">Otro Servicio</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">
-                      Estado
-                    </label>
-                    <select
-                      value={billingForm.status}
-                      onChange={(e) =>
-                        setBillingForm((prev) => ({
-                          ...prev,
-                          status: e.target.value as BillingRecord["status"],
-                        }))
-                      }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
-                    >
-                      <option value="Pagado">Pagado</option>
-                      <option value="Presupuesto">Presupuesto</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Concepto / Servicio
-                  </label>
-                  <input
-                    type="text"
-                    value={billingForm.concept}
-                    onChange={(e) =>
-                      setBillingForm((prev) => ({
-                        ...prev,
-                        concept: e.target.value,
-                      }))
-                    }
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
-                    required
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">
-                      Monto USD ($)
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={billingForm.amountUsd}
-                      onChange={(e) =>
-                        setBillingForm((prev) => ({
-                          ...prev,
-                          amountUsd: e.target.value,
-                        }))
-                      }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">
-                      Método Pago
-                    </label>
-                    <select
-                      value={billingForm.method}
-                      onChange={(e) =>
-                        setBillingForm((prev) => ({
-                          ...prev,
-                          method: e.target.value as BillingRecord["method"],
-                        }))
-                      }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
-                    >
-                      <option value="Pago Móvil">Pago Móvil</option>
-                      <option value="Zelle">Zelle</option>
-                      <option value="Efectivo USD">Efectivo USD</option>
-                      <option value="Pendiente">Pendiente</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">
-                      Referencia
-                    </label>
-                    <input
-                      type="text"
-                      value={billingForm.reference}
-                      onChange={(e) =>
-                        setBillingForm((prev) => ({
-                          ...prev,
-                          reference: e.target.value,
-                        }))
-                      }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Nota de seguimiento
-                  </label>
-                  <input
-                    type="text"
-                    value={billingForm.followUpNote}
-                    onChange={(e) =>
-                      setBillingForm((prev) => ({
-                        ...prev,
-                        followUpNote: e.target.value,
-                      }))
-                    }
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
-                  />
-                </div>
-              </div>
-
-              <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 text-xs">
-                <div>
-                  {editingBillingId && (
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteBillingRecord(editingBillingId)}
-                      className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-1.5 font-semibold text-rose-700 hover:bg-rose-100"
-                    >
-                      Eliminar
-                    </button>
-                  )}
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setBillingModalOpen(false)}
-                    className="rounded-xl border border-slate-300 bg-white px-4 py-1.5 font-semibold text-slate-700 hover:bg-slate-100"
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    type="submit"
-                    style={{ backgroundColor: theme.accentHex }}
-                    className="rounded-xl px-4 py-1.5 font-bold text-white hover:opacity-95"
-                  >
-                    Guardar
-                  </button>
-                </div>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {receiptBilling && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white text-slate-900 border border-slate-200 shadow-2xl overflow-hidden">
-            <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
-              <div>
-                <p className="text-[10px] uppercase tracking-wider text-sky-300 font-bold">
-                  {activeClientName}
-                </p>
-                <h2 className="text-base font-bold">
-                  Comprobante · {receiptBilling.id}
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setReceiptBilling(null)}
-                className="text-slate-300 hover:text-white"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="p-6 space-y-2.5 text-xs">
-              <div className="flex justify-between">
-                <span className="text-slate-500">Paciente:</span>
-                <strong>{receiptBilling.patientName}</strong>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Representante:</span>
-                <span>{receiptBilling.representative}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Concepto:</span>
-                <span>{receiptBilling.concept}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Método / Ref.:</span>
-                <span>
-                  {receiptBilling.method} · {receiptBilling.reference}
-                </span>
-              </div>
-              <div className="flex justify-between pt-2 border-t border-slate-200 text-sm">
-                <span className="font-bold">Total:</span>
-                <strong className="text-emerald-700">
-                  ${receiptBilling.amountUsd.toFixed(2)} (Bs.{" "}
-                  {formatBs(receiptBilling.amountUsd)})
-                </strong>
               </div>
             </div>
 
             <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2 text-xs">
               <button
                 type="button"
+                onClick={() => {
+                  setRecordModalOpen(false);
+                  setEditingRowId(null);
+                }}
+                className="rounded-xl border border-slate-300 bg-white px-4 py-2 font-semibold text-slate-700 hover:bg-slate-100"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={submittingRecord}
+                style={{ backgroundColor: theme.accentHex }}
+                className="rounded-xl px-4 py-2 font-bold text-white hover:opacity-95 disabled:opacity-60"
+              >
+                {submittingRecord ? "Guardando..." : "Guardar Registro"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {billingModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 overflow-y-auto">
+          <form
+            onSubmit={handleSaveBillingRecord}
+            className="w-full max-w-lg rounded-2xl bg-white text-slate-900 border border-slate-200 shadow-2xl overflow-hidden my-auto"
+          >
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+              <h2 className="text-base font-bold">
+                {editingBillingId
+                  ? `Editar Cobro / Presupuesto (${editingBillingId})`
+                  : "Registrar Cobro o Presupuesto"}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setBillingModalOpen(false)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="p-6 space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  Paciente
+                </label>
+                <select
+                  value={billingForm.patientId}
+                  onChange={(e) => {
+                    const p = patientOptions.find(
+                      (item) => item.id === e.target.value
+                    );
+                    setBillingForm((prev) => ({
+                      ...prev,
+                      patientId: e.target.value,
+                      representative: p?.representative || prev.representative,
+                      phone: p?.phone || prev.phone,
+                    }));
+                  }}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
+                >
+                  {patientOptions.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({p.id})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Representante
+                  </label>
+                  <input
+                    type="text"
+                    value={billingForm.representative}
+                    onChange={(e) =>
+                      setBillingForm((prev) => ({
+                        ...prev,
+                        representative: e.target.value,
+                      }))
+                    }
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Teléfono / WhatsApp
+                  </label>
+                  <input
+                    type="text"
+                    value={billingForm.phone}
+                    onChange={(e) =>
+                      setBillingForm((prev) => ({
+                        ...prev,
+                        phone: e.target.value,
+                      }))
+                    }
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  Concepto / Servicio
+                </label>
+                <input
+                  type="text"
+                  value={billingForm.concept}
+                  onChange={(e) =>
+                    setBillingForm((prev) => ({
+                      ...prev,
+                      concept: e.target.value,
+                    }))
+                  }
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
+                  required
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Monto USD ($)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={billingForm.amountUsd}
+                    onChange={(e) =>
+                      setBillingForm((prev) => ({
+                        ...prev,
+                        amountUsd: e.target.value,
+                      }))
+                    }
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Método de Pago
+                  </label>
+                  <select
+                    value={billingForm.method}
+                    onChange={(e) =>
+                      setBillingForm((prev) => ({
+                        ...prev,
+                        method: e.target.value as BillingRecord["method"],
+                      }))
+                    }
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
+                  >
+                    <option value="Pago Móvil">Pago Móvil</option>
+                    <option value="Zelle">Zelle</option>
+                    <option value="Efectivo USD">Efectivo USD</option>
+                    <option value="Pendiente">Pendiente</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Estado
+                  </label>
+                  <select
+                    value={billingForm.status}
+                    onChange={(e) =>
+                      setBillingForm((prev) => ({
+                        ...prev,
+                        status: e.target.value as BillingRecord["status"],
+                      }))
+                    }
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
+                  >
+                    <option value="Pagado">Pagado</option>
+                    <option value="Presupuesto">Presupuesto</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  Referencia / Comprobante
+                </label>
+                <input
+                  type="text"
+                  value={billingForm.reference}
+                  onChange={(e) =>
+                    setBillingForm((prev) => ({
+                      ...prev,
+                      reference: e.target.value,
+                    }))
+                  }
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  Nota de seguimiento
+                </label>
+                <input
+                  type="text"
+                  value={billingForm.followUpNote}
+                  onChange={(e) =>
+                    setBillingForm((prev) => ({
+                      ...prev,
+                      followUpNote: e.target.value,
+                    }))
+                  }
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
+                />
+              </div>
+            </div>
+
+            <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 text-xs">
+              {editingBillingId ? (
+                <button
+                  type="button"
+                  onClick={() => handleDeleteBillingRecord(editingBillingId)}
+                  className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 font-semibold text-rose-700 hover:bg-rose-100"
+                >
+                  Eliminar
+                </button>
+              ) : (
+                <span />
+              )}
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setBillingModalOpen(false)}
+                  className="rounded-xl border border-slate-300 bg-white px-4 py-2 font-semibold text-slate-700"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  style={{ backgroundColor: theme.accentHex }}
+                  className="rounded-xl px-4 py-2 font-bold text-white"
+                >
+                  Guardar
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {receiptBilling && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white text-slate-900 border border-slate-200 shadow-2xl p-6 space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <div>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-sky-700">
+                  {activeClientName}
+                </span>
+                <h3 className="text-base font-bold">
+                  Comprobante · {receiptBilling.id}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReceiptBilling(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              <p>
+                <strong>Paciente:</strong> {receiptBilling.patientName} (
+                {receiptBilling.patientId})
+              </p>
+              <p>
+                <strong>Representante:</strong> {receiptBilling.representative}
+              </p>
+              <p>
+                <strong>Concepto:</strong> {receiptBilling.concept}
+              </p>
+              <p>
+                <strong>Monto:</strong> ${receiptBilling.amountUsd.toFixed(2)}{" "}
+                (Bs. {formatBs(receiptBilling.amountUsd)})
+              </p>
+              <p>
+                <strong>Método / Ref.:</strong> {receiptBilling.method} ·{" "}
+                {receiptBilling.reference}
+              </p>
+              <p>
+                <strong>Estado:</strong> {receiptBilling.status} ·{" "}
+                {receiptBilling.date}
+              </p>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+              <button
+                type="button"
                 onClick={() => window.print()}
-                className="rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-100"
+                className="rounded-xl border border-slate-300 bg-white px-4 py-2 font-semibold text-slate-800 hover:bg-slate-100"
               >
                 Imprimir
               </button>
               <button
                 type="button"
                 onClick={() => setReceiptBilling(null)}
-                className="rounded-xl bg-sky-600 px-4 py-1.5 font-bold text-white hover:bg-sky-700"
+                className="rounded-xl bg-sky-600 px-4 py-2 font-bold text-white"
               >
                 Cerrar
               </button>
@@ -7462,69 +7757,71 @@ export default function Page() {
 
       {inventoryModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 overflow-y-auto">
-          <div className="w-full max-w-lg rounded-2xl bg-white text-slate-900 border border-slate-200 shadow-2xl overflow-hidden my-auto">
-            <form onSubmit={handleSaveInventoryItem}>
-              <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-                <h2 className="text-base font-bold">
-                  {editingInventoryId
-                    ? `Editar Ítem de Inventario (${editingInventoryId})`
-                    : "Nuevo Ítem de Vacunas / Insumos"}
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => setInventoryModalOpen(false)}
-                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                >
-                  ✕
-                </button>
+          <form
+            onSubmit={handleSaveInventoryItem}
+            className="w-full max-w-lg rounded-2xl bg-white text-slate-900 border border-slate-200 shadow-2xl overflow-hidden my-auto"
+          >
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+              <h2 className="text-base font-bold">
+                {editingInventoryId
+                  ? `Editar Ítem (${editingInventoryId})`
+                  : "Nuevo Ítem de Inventario"}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setInventoryModalOpen(false)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="p-6 space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  Nombre de Vacuna o Insumo
+                </label>
+                <input
+                  type="text"
+                  value={inventoryForm.name}
+                  onChange={(e) =>
+                    setInventoryForm((prev) => ({
+                      ...prev,
+                      name: e.target.value,
+                    }))
+                  }
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
+                  required
+                />
               </div>
 
-              <div className="p-6 space-y-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">
-                    Nombre de Vacuna o Insumo
+                    Categoría
                   </label>
-                  <input
-                    type="text"
-                    value={inventoryForm.name}
+                  <select
+                    value={inventoryForm.category}
                     onChange={(e) =>
                       setInventoryForm((prev) => ({
                         ...prev,
-                        name: e.target.value,
+                        category: e.target
+                          .value as InventoryItemRecord["category"],
                       }))
                     }
-                    placeholder="Ej. Vacuna Hexavalente Pediátrica"
                     className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
-                    required
-                  />
+                  >
+                    <option value="Biológicos / Vacunas">
+                      Biológicos / Vacunas
+                    </option>
+                    <option value="Descartables">Descartables</option>
+                  </select>
                 </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">
-                      Categoría
-                    </label>
-                    <select
-                      value={inventoryForm.category}
-                      onChange={(e) =>
-                        setInventoryForm((prev) => ({
-                          ...prev,
-                          category: e.target
-                            .value as InventoryItemRecord["category"],
-                        }))
-                      }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
-                    >
-                      <option value="Biológicos / Vacunas">
-                        Biológicos / Vacunas
-                      </option>
-                      <option value="Descartables">Descartables</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">
-                      Lote
-                    </label>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Lote / Vencimiento
+                  </label>
+                  <div className="flex gap-2">
                     <input
                       type="text"
                       value={inventoryForm.lot}
@@ -7534,13 +7831,8 @@ export default function Page() {
                           lot: e.target.value,
                         }))
                       }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
+                      className="w-1/2 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900"
                     />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">
-                      Vencimiento
-                    </label>
                     <input
                       type="text"
                       value={inventoryForm.expiryDate}
@@ -7550,149 +7842,147 @@ export default function Page() {
                           expiryDate: e.target.value,
                         }))
                       }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">
-                      Stock Inicial
-                    </label>
-                    <input
-                      type="number"
-                      value={inventoryForm.initialStock}
-                      onChange={(e) =>
-                        setInventoryForm((prev) => ({
-                          ...prev,
-                          initialStock: e.target.value,
-                        }))
-                      }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">
-                      Entradas (+)
-                    </label>
-                    <input
-                      type="number"
-                      value={inventoryForm.inQty}
-                      onChange={(e) =>
-                        setInventoryForm((prev) => ({
-                          ...prev,
-                          inQty: e.target.value,
-                        }))
-                      }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">
-                      Salidas (-)
-                    </label>
-                    <input
-                      type="number"
-                      value={inventoryForm.outQty}
-                      onChange={(e) =>
-                        setInventoryForm((prev) => ({
-                          ...prev,
-                          outQty: e.target.value,
-                        }))
-                      }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">
-                      Stock Mínimo
-                    </label>
-                    <input
-                      type="number"
-                      value={inventoryForm.minStock}
-                      onChange={(e) =>
-                        setInventoryForm((prev) => ({
-                          ...prev,
-                          minStock: e.target.value,
-                        }))
-                      }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">
-                      Costo Unitario USD ($)
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={inventoryForm.costUsd}
-                      onChange={(e) =>
-                        setInventoryForm((prev) => ({
-                          ...prev,
-                          costUsd: e.target.value,
-                        }))
-                      }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">
-                      Precio Venta USD ($)
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={inventoryForm.salePriceUsd}
-                      onChange={(e) =>
-                        setInventoryForm((prev) => ({
-                          ...prev,
-                          salePriceUsd: e.target.value,
-                        }))
-                      }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
+                      className="w-1/2 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900"
                     />
                   </div>
                 </div>
               </div>
 
-              <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 text-xs">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 <div>
-                  {editingInventoryId && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleDeleteInventoryItem(editingInventoryId)
-                      }
-                      className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-1.5 font-semibold text-rose-700 hover:bg-rose-100"
-                    >
-                      Eliminar
-                    </button>
-                  )}
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Stock Inicial
+                  </label>
+                  <input
+                    type="number"
+                    value={inventoryForm.initialStock}
+                    onChange={(e) =>
+                      setInventoryForm((prev) => ({
+                        ...prev,
+                        initialStock: e.target.value,
+                      }))
+                    }
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900"
+                  />
                 </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setInventoryModalOpen(false)}
-                    className="rounded-xl border border-slate-300 bg-white px-4 py-1.5 font-semibold text-slate-700 hover:bg-slate-100"
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    type="submit"
-                    style={{ backgroundColor: theme.accentHex }}
-                    className="rounded-xl px-4 py-1.5 font-bold text-white hover:opacity-95"
-                  >
-                    Guardar Ítem
-                  </button>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Entradas (+)
+                  </label>
+                  <input
+                    type="number"
+                    value={inventoryForm.inQty}
+                    onChange={(e) =>
+                      setInventoryForm((prev) => ({
+                        ...prev,
+                        inQty: e.target.value,
+                      }))
+                    }
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Salidas (-)
+                  </label>
+                  <input
+                    type="number"
+                    value={inventoryForm.outQty}
+                    onChange={(e) =>
+                      setInventoryForm((prev) => ({
+                        ...prev,
+                        outQty: e.target.value,
+                      }))
+                    }
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Stock Mínimo
+                  </label>
+                  <input
+                    type="number"
+                    value={inventoryForm.minStock}
+                    onChange={(e) =>
+                      setInventoryForm((prev) => ({
+                        ...prev,
+                        minStock: e.target.value,
+                      }))
+                    }
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900"
+                  />
                 </div>
               </div>
-            </form>
-          </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Costo Unitario USD ($)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={inventoryForm.costUsd}
+                    onChange={(e) =>
+                      setInventoryForm((prev) => ({
+                        ...prev,
+                        costUsd: e.target.value,
+                      }))
+                    }
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Precio Venta USD ($)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={inventoryForm.salePriceUsd}
+                    onChange={(e) =>
+                      setInventoryForm((prev) => ({
+                        ...prev,
+                        salePriceUsd: e.target.value,
+                      }))
+                    }
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 text-xs">
+              {editingInventoryId ? (
+                <button
+                  type="button"
+                  onClick={() => handleDeleteInventoryItem(editingInventoryId)}
+                  className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 font-semibold text-rose-700 hover:bg-rose-100"
+                >
+                  Eliminar
+                </button>
+              ) : (
+                <span />
+              )}
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setInventoryModalOpen(false)}
+                  className="rounded-xl border border-slate-300 bg-white px-4 py-2 font-semibold text-slate-700"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  style={{ backgroundColor: theme.accentHex }}
+                  className="rounded-xl px-4 py-2 font-bold text-white"
+                >
+                  Guardar
+                </button>
+              </div>
+            </div>
+          </form>
         </div>
       )}
 
