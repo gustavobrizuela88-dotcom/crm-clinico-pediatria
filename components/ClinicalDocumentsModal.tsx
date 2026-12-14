@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { CleanRecordsTable, type CleanTableColumn } from "./CleanRecordsTable";
+import { CleanRecordsTable, type TableColumn } from "./CleanRecordsTable";
 
 export type ClinicalDocumentType =
   | "Récipe Médico"
@@ -42,6 +42,101 @@ export interface SavedClinicalDocument {
   weightKg: string;
   contentText: string;
   createdAt: string;
+}
+
+export interface FarmaciaOrdenItem {
+  id: string;
+  indicacionResumen: string;
+  posologiaIndicaciones: string;
+}
+
+export interface FarmaciaOrdenesSectionProps {
+  items: FarmaciaOrdenItem[];
+  busqueda: string;
+  onBusquedaChange: (valor: string) => void;
+  onDeleteItem?: (id: string) => Promise<void> | void;
+}
+
+export function FarmaciaOrdenesSection({
+  items,
+  busqueda,
+  onBusquedaChange,
+  onDeleteItem,
+}: FarmaciaOrdenesSectionProps) {
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  const filtrados = items.filter((item) => {
+    const texto = busqueda.trim().toLowerCase();
+    if (!texto) return true;
+    return (
+      item.indicacionResumen.toLowerCase().includes(texto) ||
+      item.posologiaIndicaciones.toLowerCase().includes(texto)
+    );
+  });
+
+  const handleEliminar = async (id: string) => {
+    if (!onDeleteItem) return;
+    try {
+      setDeletingId(id);
+      await onDeleteItem(id);
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const columnas: TableColumn<FarmaciaOrdenItem>[] = [
+    {
+      key: "indicacionResumen",
+      header: "Ítem / Resumen",
+      headerClassName: "w-48 sm:w-60",
+      cellClassName: "w-48 sm:w-60 font-medium text-slate-800",
+      render: (row) => <span>{row.indicacionResumen}</span>,
+    },
+    {
+      key: "posologiaIndicaciones",
+      header: "POSOLOGÍA / INDICACIONES",
+      headerClassName: "min-w-0",
+      cellClassName: "min-w-0 text-slate-700",
+      render: (row) => (
+        <div className="whitespace-normal break-words leading-relaxed">
+          {row.posologiaIndicaciones}
+        </div>
+      ),
+    },
+    ...(onDeleteItem
+      ? [
+          {
+            key: "acciones",
+            header: "Acciones",
+            headerClassName: "w-28 text-right",
+            cellClassName: "w-28 text-right whitespace-nowrap",
+            render: (row: FarmaciaOrdenItem) => (
+              <button
+                type="button"
+                disabled={deletingId === row.id}
+                onClick={() => void handleEliminar(row.id)}
+                className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 disabled:opacity-50"
+              >
+                {deletingId === row.id ? "Eliminando..." : "Eliminar"}
+              </button>
+            ),
+          } satisfies TableColumn<FarmaciaOrdenItem>,
+        ]
+      : []),
+  ];
+
+  return (
+    <CleanRecordsTable
+      title={`Registros en Farmacia y Órdenes (${filtrados.length})`}
+      searchPlaceholder="Buscar en Farmacia y Órdenes..."
+      searchValue={busqueda}
+      onSearchChange={onBusquedaChange}
+      columns={columnas}
+      data={filtrados}
+      getRowKey={(row) => row.id}
+      emptyMessage="No hay registros en Farmacia y Órdenes."
+    />
+  );
 }
 
 interface PediatricDrugPreset {
