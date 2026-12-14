@@ -1,7 +1,16 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import type { UsuarioCRM } from "@/lib/crmAuthStore";
+
+export interface UsuarioCRM {
+  id: string;
+  clinicaId: string;
+  nombre: string;
+  usuario: string;
+  clave: string;
+  rol: string;
+  estado: "Activo" | "Inactivo";
+}
 
 interface Props {
   clinicaNombre?: string;
