@@ -1,3194 +1,101 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-
-type OwnerMenuKey =
-  | "Métricas y Resumen"
-  | "Clientes SaaS"
-  | "Módulos por Cliente";
-
-type ThemePresetId =
-  | "zafiro_suave"
-  | "menta_clinica"
-  | "lavanda_serena"
-  | "carbon_pro";
-
-interface ThemePreset {
-  id: ThemePresetId;
-  name: string;
-  sidebarBg: string;
-  sidebarBorder: string;
-  sidebarActiveBg: string;
-  sidebarText: string;
-  sidebarMuted: string;
-  canvasBg: string;
-  surfaceBg: string;
-  surfaceSoftBg: string;
-  borderClass: string;
-  textPrimary: string;
-  textMuted: string;
-  accentHex: string;
-  isDark: boolean;
-}
-
-interface SaasModuleSpec {
-  id: string;
-  name: string;
-  priceUsd: number;
-  maxUsers: number;
-  summary: string;
-  dataAndPermissions: string;
-}
-
-interface RegisteredClientUser {
-  id: string;
-  name: string;
-  username: string;
-  roleLabel: string;
-  active: boolean;
-}
-
-interface SaasClientAccount {
-  id: string;
-  clientName: string;
-  ownerName: string;
-  email: string;
-  spreadsheetId: string;
-  planName: string;
-  monthlyPriceUsd: number;
-  status: "Activo" | "Por vencer" | "Suspendido";
-  dueDate: string;
-  moduleIds: string[];
-  userLimit: number;
-  users: RegisteredClientUser[];
-}
-
-interface ClinicalNavItem {
-  name: string;
-  subtitle: string;
-}
-
-interface SheetsApiResponse {
-  headers?: string[];
-  records?: Record<string, string>[];
-  headerRowIndex?: number;
-  error?: string;
-}
-
-type ClinicalDocumentType =
-  | "Récipe Médico"
-  | "Orden de Laboratorio"
-  | "Estudios / Eco / Rx"
-  | "Constancia Niño Sano"
-  | "Justificativo / Reposo"
-  | "Informe Médico";
-
-interface PatientSummaryOption {
-  id: string;
-  name: string;
-  cedula: string;
-  birthDate: string;
-  age: string;
-  ageGroup: string;
-  sex: string;
-  bloodGroup: string;
-  representative: string;
-  representativeIdDoc: string;
-  phone: string;
-  email: string;
-  address: string;
-  gestationalAge: string;
-  birthAnthropometry: string;
-  birthApgarScreening: string;
-  allergies: string;
-  weightKg: string;
-  heightCm: string;
-  headCircCm: string;
-  lastDiagnosis: string;
-  status: string;
-  extraFields?: Record<string, string>;
-}
-
-interface ConsultationOption {
-  id: string;
-  patientId?: string;
-  patientName?: string;
-  date?: string;
-  cie10?: string;
-  diagnosis?: string;
-  weightKg?: string;
-  heightCm?: string;
-  headCircCm?: string;
-  vitals?: string;
-  anamnesis?: string;
-  physicalExam?: string;
-  plan?: string;
-  nextControl?: string;
-  doctor?: string;
-}
-
-interface SavedClinicalDocument {
-  id: string;
-  docType: ClinicalDocumentType;
-  patientId: string;
-  patientName: string;
-  patientCedula?: string;
-  patientAge?: string;
-  representative?: string;
-  consultationId: string;
-  doctorName: string;
-  cie10Code: string;
-  diagnosisText: string;
-  allergies: string;
-  weightKg: string;
-  contentText: string;
-  createdAt: string;
-}
-
-interface PediatricDrugPreset {
-  id: string;
-  label: string;
-  presentation: string;
-  mgPerKgPerDay: number;
-  dosesPerDay: number;
-  mgPer5Ml: number;
-}
-
-interface VaccineCatalogItem {
-  id: string;
-  name: string;
-  priceUsd: number;
-  lot: string;
-  nextDoseInterval: string;
-  defaultDose: string;
-}
-
-interface BillingRecord {
-  id: string;
-  date: string;
-  patientId: string;
-  patientName: string;
-  representative: string;
-  phone?: string;
-  category: "Consulta" | "Otro Servicio";
-  concept: string;
-  amountUsd: number;
-  method: "Pago Móvil" | "Zelle" | "Efectivo USD" | "Pendiente";
-  reference: string;
-  status: "Pagado" | "Presupuesto";
-  followUpNote: string;
-}
-
-interface ServiceCostItem {
-  id: string;
-  serviceName: string;
-  category: "Consulta" | "Otro Servicio";
-  priceUsd: number;
-  notes: string;
-}
-
-interface InventoryItemRecord {
-  id: string;
-  name: string;
-  category: "Biológicos / Vacunas" | "Descartables";
-  lot: string;
-  expiryDate: string;
-  initialStock: number;
-  inQty: number;
-  outQty: number;
-  minStock: number;
-  costUsd: number;
-  salePriceUsd: number;
-}
-
-const DEFAULT_SPREADSHEET_ID = "1J9pMyZ_rF33nqurBxDjCjEhZPb4bfsRouPmyiX7JAu0";
-const BCV_RATE = 48.5;
-
-const formatBs = (usdAmount: number): string =>
-  (usdAmount * BCV_RATE).toLocaleString("es-VE", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-
-const formattedBcvRate = BCV_RATE.toLocaleString("es-VE", {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-
-const EDITABLE_MODULES = new Set([
-  "Pacientes",
-  "Agenda",
-  "Consultas",
-  "Vacunación",
-  "Farmacia y Órdenes",
-  "Presupuestos y Caja",
-  "Inventario Vacunas e Insumos",
-  "Médicos",
-  "CIE10",
-]);
-
-const DELETABLE_MODULES = new Set([
-  "Pacientes",
-  "Agenda",
-  "Consultas",
-  "Vacunación",
-  "Farmacia y Órdenes",
-  "Médicos",
-  "CIE10",
-]);
-
-const DEFAULT_MODULE_FIELDS: Record<string, string[]> = {
-  Agenda: [
-    "ID Cita",
-    "Fecha",
-    "Hora",
-    "Paciente",
-    "Cédula",
-    "Representante",
-    "Cédula Representante",
-    "Teléfono",
-    "Motivo",
-    "Médico",
-    "Estado",
-  ],
-  Pacientes: [
-    "ID Paciente",
-    "Nombres y Apellidos (Niño/a)",
-    "Fecha de Nacimiento",
-    "Edad Exacta Dinámica",
-    "Grupo Etario",
-    "Sexo",
-    "Grupo Sanguíneo",
-    "Cédula / Partida",
-    "Nombre del Representante",
-    "Cédula Representante",
-    "WhatsApp (584...)",
-    "Correo Electrónico",
-    "Dirección / Zona",
-    "EG al Nacer (Sem)",
-    "Peso / Talla al Nacer",
-    "Parto / Apgar / Tamizaje",
-    "Peso Actual (kg)",
-    "Talla Actual (cm)",
-    "PC Actual (cm)",
-    "Último Diagnóstico",
-    "ALERTA ALERGIAS / RIESGO",
-    "Estado",
-  ],
-  Consultas: [
-    "ID Consulta",
-    "Fecha",
-    "ID Paciente",
-    "Nombre Paciente",
-    "Cédula",
-    "Edad en Consulta",
-    "Tipo de Consulta",
-    "Médico Tratante",
-    "Peso (kg)",
-    "Talla (cm)",
-    "Perímetro Cefálico (cm)",
-    "IMC Automático",
-    "Signos Vitales (T°/FC/FR/SatO2)",
-    "Tipo de Alimentación",
-    "Hitos Desarrollo Psicomotor",
-    "Estado Nutricional (OMS)",
-    "Representante",
-    "Teléfono",
-    "Alergias",
-    "Motivo y Anamnesis",
-    "Examen Físico por Sistemas",
-    "Código CIE-10",
-    "Diagnóstico CIE-10",
-    "Plan Terapéutico e Indicaciones",
-    "Próximo Control",
-    "Estado",
-  ],
-  Vacunación: [
-    "ID Vacuna",
-    "ID Paciente",
-    "Nombre Paciente",
-    "Representante",
-    "Teléfono",
-    "Vacuna (PAI / SVPP)",
-    "Precio Vacuna USD",
-    "Dosis",
-    "Fecha Aplicación",
-    "Lote / Laboratorio",
-    "Fecha Próxima Dosis",
-    "Estado Inmunización",
-  ],
-  "Farmacia y Órdenes": [
-    "ID Orden",
-    "Fecha",
-    "ID Paciente",
-    "Nombre Paciente",
-    "Representante",
-    "Teléfono",
-    "Tipo de Documento",
-    "Diagnóstico",
-    "Medicamentos / Solicitudes",
-    "Posología / Indicaciones",
-    "Médico Emisor",
-    "Estado",
-  ],
-  "Presupuestos y Caja": [
-    "ID Cobro",
-    "Fecha",
-    "ID Paciente",
-    "Nombre Paciente",
-    "Representante",
-    "Teléfono",
-    "Concepto / Servicio",
-    "Monto USD ($)",
-    "Tasa BCV",
-    "Método Pago",
-    "Referencia",
-    "Estado",
-  ],
-  "Inventario Vacunas e Insumos": [
-    "Código",
-    "Producto / Vacuna / Insumo",
-    "Categoría",
-    "Lote",
-    "Fecha Vencimiento",
-    "Stock Actual",
-    "Costo Unitario USD",
-    "Paciente / Cliente Asociado",
-    "Representante",
-  ],
-  Médicos: [
-    "ID Médico",
-    "Médico",
-    "Especialidad",
-    "MPPS",
-    "Colegio Médico",
-    "Teléfono",
-    "Cliente / Paciente Asignado",
-    "Representante",
-    "Estado",
-  ],
-  CIE10: [
-    "Código CIE-10",
-    "Descripción",
-    "Categoría",
-    "Paciente / Cliente",
-    "Representante",
-    "Estado",
-  ],
-};
-
-const INITIAL_PATIENTS: PatientSummaryOption[] = [
-  {
-    id: "PAC-001",
-    name: "Camila Sofía Mendoza Ramos",
-    cedula: "V-34.812.901",
-    birthDate: "12/06/2026",
-    age: "0a 6m 0d",
-    ageGroup: "Lactante",
-    sex: "Femenino",
-    bloodGroup: "O+",
-    representative: "María Elena Ramos",
-    representativeIdDoc: "V-18.452.109",
-    phone: "584243191347",
-    email: "maria.ramos@gmail.com",
-    address: "Urb. El Cafetal, Caracas",
-    gestationalAge: "39 sem",
-    birthAnthropometry: "3.200 kg / 50 cm",
-    birthApgarScreening: "Eutócico / Apgar 9-10 / Tamizaje Normal",
-    allergies: "APLV (Sospecha), Niega Alergia a Penicilina",
-    weightKg: "7.4",
-    heightCm: "66.5",
-    headCircCm: "42.5",
-    lastDiagnosis:
-      "Z00.1 - Control de salud de rutina del niño (Puericultura / Niño Sano)",
-    status: "Activo",
-  },
-  {
-    id: "PAC-002",
-    name: "Santiago Andrés Colmenares Ruiz",
-    cedula: "V-33.409.118",
-    birthDate: "18/03/2024",
-    age: "2a 8m 24d",
-    ageGroup: "Preescolar",
-    sex: "Masculino",
-    bloodGroup: "A+",
-    representative: "Carlos Colmenares",
-    representativeIdDoc: "V-16.782.345",
-    phone: "584244103392",
-    email: "carlos.colmenares@gmail.com",
-    address: "Las Mercedes, Caracas",
-    gestationalAge: "38 sem",
-    birthAnthropometry: "3.450 kg / 51 cm",
-    birthApgarScreening: "Cesárea / Apgar 8-9 / Tamizaje Normal",
-    allergies: "ALERGIA A PENICILINA (Exantema severo)",
-    weightKg: "13.8",
-    heightCm: "91.0",
-    headCircCm: "49.0",
-    lastDiagnosis: "J02.9 - Faringitis aguda, no especificada",
-    status: "En seguimiento",
-  },
-  {
-    id: "PAC-003",
-    name: "Valentina Victoria Brizuela Gómez",
-    cedula: "V-35.002.441",
-    birthDate: "12/11/2026",
-    age: "0a 1m 0d",
-    ageGroup: "Neonato",
-    sex: "Femenino",
-    bloodGroup: "O+",
-    representative: "Patricia Gómez",
-    representativeIdDoc: "V-20.145.890",
-    phone: "584245558899",
-    email: "pati.gomez@gmail.com",
-    address: "Chacao, Caracas",
-    gestationalAge: "36 sem (Pretérmino leve)",
-    birthAnthropometry: "2.650 kg / 47 cm",
-    birthApgarScreening: "Cesárea / Apgar 7-9 / Tamizaje Normal",
-    allergies: "Sin alergias conocidas. Antecedente ictericia neonatal.",
-    weightKg: "4.3",
-    heightCm: "54.0",
-    headCircCm: "36.5",
-    lastDiagnosis: "Z00.1 - Control de Recién Nacido (1 mes)",
-    status: "Activo",
-  },
-  {
-    id: "PAC-004",
-    name: "Mateo Alejandro Pérez Linares",
-    cedula: "V-34.910.204",
-    birthDate: "20/08/2025",
-    age: "1a 3m 23d",
-    ageGroup: "Lactante Mayor",
-    sex: "Masculino",
-    bloodGroup: "B+",
-    representative: "Laura Linares",
-    representativeIdDoc: "V-19.320.771",
-    phone: "584145218890",
-    email: "laura.linares@gmail.com",
-    address: "Naguanagua, Carabobo",
-    gestationalAge: "39 sem",
-    birthAnthropometry: "3.100 kg / 49.5 cm",
-    birthApgarScreening: "Eutócico / Apgar 9-9 / Tamizaje Normal",
-    allergies: "Sin alergias registradas",
-    weightKg: "10.6",
-    heightCm: "78.0",
-    headCircCm: "46.8",
-    lastDiagnosis: "J00 - Rinofaringitis aguda",
-    status: "Activo",
-  },
-  {
-    id: "PAC-005",
-    name: "Isabella Valentina Silva Herrera",
-    cedula: "V-33.890.512",
-    birthDate: "05/01/2023",
-    age: "3a 11m 8d",
-    ageGroup: "Preescolar",
-    sex: "Femenino",
-    bloodGroup: "AB+",
-    representative: "Andrés Silva",
-    representativeIdDoc: "V-15.908.412",
-    phone: "584128904411",
-    email: "andres.silva@gmail.com",
-    address: "San Diego, Carabobo",
-    gestationalAge: "38 sem",
-    birthAnthropometry: "3.300 kg / 50.5 cm",
-    birthApgarScreening: "Eutócico / Apgar 9-10 / Tamizaje Normal",
-    allergies: "Sin alergias registradas",
-    weightKg: "15.4",
-    heightCm: "99.5",
-    headCircCm: "50.2",
-    lastDiagnosis: "Z00.1 - Control Niño Sano / Puericultura",
-    status: "Activo",
-  },
-];
-
-const patientToRecordRow = (p: PatientSummaryOption): Record<string, string> => ({
-  "ID Paciente": p.id,
-  "Nombres y Apellidos (Niño/a)": p.name,
-  "Fecha de Nacimiento": p.birthDate,
-  "Edad Exacta Dinámica": p.age,
-  "Grupo Etario": p.ageGroup,
-  Sexo: p.sex,
-  "Grupo Sanguíneo": p.bloodGroup,
-  "Cédula / Partida": p.cedula,
-  "Nombre del Representante": p.representative,
-  "Cédula Representante": p.representativeIdDoc,
-  "WhatsApp (584...)": p.phone,
-  "Correo Electrónico": p.email,
-  "Dirección / Zona": p.address,
-  "EG al Nacer (Sem)": p.gestationalAge,
-  "Peso / Talla al Nacer": p.birthAnthropometry,
-  "Parto / Apgar / Tamizaje": p.birthApgarScreening,
-  "Peso Actual (kg)": p.weightKg,
-  "Talla Actual (cm)": p.heightCm,
-  "PC Actual (cm)": p.headCircCm,
-  "Último Diagnóstico": p.lastDiagnosis,
-  "ALERTA ALERGIAS / RIESGO": p.allergies,
-  Estado: p.status,
-  ...(p.extraFields || {}),
-});
-
-const INITIAL_CONSULTATIONS: ConsultationOption[] = [
-  {
-    id: "CON-001",
-    patientId: "PAC-001",
-    patientName: "Camila Sofía Mendoza Ramos",
-    date: "12/12/2026",
-    cie10: "Z00.1",
-    diagnosis: "Control de salud de rutina del niño (Puericultura / Niño Sano)",
-    weightKg: "7.4",
-    heightCm: "66.5",
-    headCircCm: "42.5",
-    vitals: "T° 36.6°C · FC 118 lpm · FR 28 rpm · SatO2 99%",
-    anamnesis:
-      "Lactante de 6 meses acude a control de niño sano y puericultura. Lactancia materna complementada con alimentación sólida iniciada sin incidencias.",
-    physicalExam:
-      "Activa, reactiva, hidratada, mucosas húmedas, cardiopulmonar sin agregados, abdomen blando no doloroso, desarrollo psicomotor acorde a la edad.",
-    plan: "Continuar lactancia materna, mantener esquema de vacunación al día y promover estimulación temprana.",
-    nextControl: "12/01/2027",
-    doctor: "Dr. Gustavo Brizuela (Pediatra Puericultor)",
-  },
-  {
-    id: "CON-002",
-    patientId: "PAC-002",
-    patientName: "Santiago Andrés Colmenares Ruiz",
-    date: "12/12/2026",
-    cie10: "J02.9",
-    diagnosis: "Consulta Patológica Urgencia / Faringitis aguda",
-    weightKg: "13.8",
-    heightCm: "91.0",
-    headCircCm: "49.0",
-    vitals: "T° 37.8°C · FC 112 lpm · FR 24 rpm · SatO2 98%",
-    anamnesis:
-      "Preescolar de 2 años con odinofagia y febrícula de 24 horas de evolución, tolerando líquidos.",
-    physicalExam:
-      "Orofaringe hiperémica sin exudado purulento, adenopatías cervicales pequeñas móviles, auscultación pulmonar limpia.",
-    plan: "Hidratación oral abundante, antitérmico/analgésico según peso y reevaluación en 48 horas o ante signos de alarma.",
-    nextControl: "14/12/2026",
-    doctor: "Dr. Gustavo Brizuela (Pediatra Puericultor)",
-  },
-  {
-    id: "CON-003",
-    patientId: "PAC-003",
-    patientName: "Valentina Victoria Brizuela Gómez",
-    date: "12/12/2026",
-    cie10: "Z00.1",
-    diagnosis: "Control de Recién Nacido (1 mes)",
-    weightKg: "4.3",
-    heightCm: "54.0",
-    headCircCm: "36.5",
-    vitals: "T° 36.7°C · FC 132 lpm · FR 36 rpm · SatO2 99%",
-    anamnesis:
-      "Control de recién nacido a los 30 días de vida. Alimentación con lactancia materna exclusiva a libre demanda.",
-    physicalExam:
-      "Buen tono muscular, reflejos primitivos presentes, cordón umbilical cicatrizado, fontanela anterior normotensa.",
-    plan: "Mantener lactancia materna exclusiva a libre demanda, higiene diaria y control mensual.",
-    nextControl: "12/01/2027",
-    doctor: "Dr. Gustavo Brizuela (Pediatra Puericultor)",
-  },
-  {
-    id: "CON-004",
-    patientId: "PAC-004",
-    patientName: "Mateo Alejandro Pérez Linares",
-    date: "12/12/2026",
-    cie10: "J00",
-    diagnosis: "Rinofaringitis aguda (resfriado común)",
-    weightKg: "10.6",
-    heightCm: "78.0",
-    headCircCm: "46.8",
-    vitals: "T° 37.1°C · FC 114 lpm · FR 26 rpm · SatO2 99%",
-    anamnesis:
-      "Lactante mayor con rinorrea serosa leve y congestión nasal de 2 días de evolución.",
-    physicalExam:
-      "Mucosa nasal congestiva, faringe levemente eritematosa, auscultación pulmonar limpia.",
-    plan: "Lavados nasales con solución salina fisiológica, hidratación oral y control evolutivo.",
-    nextControl: "16/12/2026",
-    doctor: "Dr. Gustavo Brizuela (Pediatra Puericultor)",
-  },
-  {
-    id: "CON-005",
-    patientId: "PAC-005",
-    patientName: "Isabella Valentina Silva Herrera",
-    date: "12/12/2026",
-    cie10: "Z00.1",
-    diagnosis: "Control Niño Sano / Puericultura",
-    weightKg: "15.4",
-    heightCm: "99.5",
-    headCircCm: "50.2",
-    vitals: "T° 36.5°C · FC 104 lpm · FR 22 rpm · SatO2 99%",
-    anamnesis:
-      "Preescolar en control de crecimiento y desarrollo sin síntomas agudos.",
-    physicalExam:
-      "Eutrófica, buen estado general, desarrollo psicomotor y lenguaje acordes a su edad.",
-    plan: "Mantener alimentación balanceada, higiene bucal y control semestral o según requerimiento.",
-    nextControl: "12/06/2027",
-    doctor: "Dra. Valentina Rojas",
-  },
-];
-
-const INITIAL_SEED_RECORDS: Record<string, Record<string, string>[]> = {
-  Agenda: [
-    {
-      "ID Cita": "CIT-001",
-      Fecha: "13/12/2026",
-      Hora: "09:00 AM",
-      Paciente: "Camila Sofía Mendoza Ramos",
-      Cédula: "V-34.812.901",
-      Representante: "María Elena Ramos",
-      "Cédula Representante": "V-18.452.109",
-      Teléfono: "584243191347",
-      Motivo: "Control Niño Sano / Puericultura",
-      Médico: "Dr. Gustavo Brizuela (Pediatra Puericultor)",
-      Estado: "Confirmada",
-    },
-    {
-      "ID Cita": "CIT-002",
-      Fecha: "13/12/2026",
-      Hora: "10:15 AM",
-      Paciente: "Santiago Andrés Colmenares Ruiz",
-      Cédula: "V-33.409.118",
-      Representante: "Carlos Colmenares",
-      "Cédula Representante": "V-16.782.345",
-      Teléfono: "584244103392",
-      Motivo: "Reevaluación Faringitis Aguda",
-      Médico: "Dr. Gustavo Brizuela (Pediatra Puericultor)",
-      Estado: "Pendiente",
-    },
-    {
-      "ID Cita": "CIT-003",
-      Fecha: "13/12/2026",
-      Hora: "11:30 AM",
-      Paciente: "Valentina Victoria Brizuela Gómez",
-      Cédula: "V-35.002.441",
-      Representante: "Patricia Gómez",
-      "Cédula Representante": "V-20.145.890",
-      Teléfono: "584245558899",
-      Motivo: "Control Recién Nacido y Vacuna",
-      Médico: "Dra. Valentina Rojas",
-      Estado: "Atendida",
-    },
-  ],
-  Pacientes: INITIAL_PATIENTS.map(patientToRecordRow),
-  Consultas: INITIAL_CONSULTATIONS.map((c) => {
-    const p = INITIAL_PATIENTS.find((item) => item.id === c.patientId);
-    return {
-      "ID Consulta": c.id,
-      Fecha: c.date || "12/12/2026",
-      "ID Paciente": c.patientId || "",
-      "Nombre Paciente": c.patientName || "",
-      Cédula: p?.cedula || "—",
-      "Edad en Consulta": p?.age || "—",
-      "Tipo de Consulta": c.cie10 === "J02.9" ? "Patológica" : "Puericultura",
-      "Médico Tratante": c.doctor || "Dr. Gustavo Brizuela",
-      "Peso (kg)": c.weightKg || "",
-      "Talla (cm)": c.heightCm || "",
-      "Perímetro Cefálico (cm)": c.headCircCm || "",
-      "IMC Automático": "16.7",
-      "Signos Vitales (T°/FC/FR/SatO2)": c.vitals || "",
-      "Tipo de Alimentación": "Lactancia materna + complementaria",
-      "Hitos Desarrollo Psicomotor": "Acorde a edad cronológica",
-      "Estado Nutricional (OMS)": "Eutrófico",
-      Representante: p?.representative || "—",
-      Teléfono: p?.phone || "—",
-      Alergias: p?.allergies || "Sin alergias registradas",
-      "Motivo y Anamnesis": c.anamnesis || "",
-      "Examen Físico por Sistemas": c.physicalExam || "",
-      "Código CIE-10": c.cie10 || "",
-      "Diagnóstico CIE-10": c.diagnosis || "",
-      "Plan Terapéutico e Indicaciones": c.plan || "",
-      "Próximo Control": c.nextControl || "",
-      Estado: "Atendida",
-    };
-  }),
-  Vacunación: [
-    {
-      "ID Vacuna": "VAC-001",
-      "ID Paciente": "PAC-001",
-      "Nombre Paciente": "Camila Sofía Mendoza Ramos",
-      Representante: "María Elena Ramos",
-      Teléfono: "584243191347",
-      "Vacuna (PAI / SVPP)": "Vacuna Pentavalente (DPThbHib)",
-      "Precio Vacuna USD": "$45.00",
-      Dosis: "1ra Dosis",
-      "Fecha Aplicación": "12/12/2026",
-      "Lote / Laboratorio": "L-PENT-204",
-      "Fecha Próxima Dosis": "10/02/2027",
-      "Estado Inmunización": "Esquema al día",
-    },
-    {
-      "ID Vacuna": "VAC-002",
-      "ID Paciente": "PAC-002",
-      "Nombre Paciente": "Santiago Andrés Colmenares Ruiz",
-      Representante: "Carlos Colmenares",
-      Teléfono: "584244103392",
-      "Vacuna (PAI / SVPP)": "Vacuna Influenza Pediátrica Tetravalente",
-      "Precio Vacuna USD": "$35.00",
-      Dosis: "Dosis Anual",
-      "Fecha Aplicación": "12/12/2026",
-      "Lote / Laboratorio": "L-INF-2026",
-      "Fecha Próxima Dosis": "11/01/2027",
-      "Estado Inmunización": "Pendiente refuerzo",
-    },
-    {
-      "ID Vacuna": "VAC-003",
-      "ID Paciente": "PAC-003",
-      "Nombre Paciente": "Valentina Victoria Brizuela Gómez",
-      Representante: "Patricia Gómez",
-      Teléfono: "584245558899",
-      "Vacuna (PAI / SVPP)": "Vacuna Neumococo Conjugada (13V)",
-      "Precio Vacuna USD": "$85.00",
-      Dosis: "1ra Dosis",
-      "Fecha Aplicación": "12/12/2026",
-      "Lote / Laboratorio": "L-NEUM-881",
-      "Fecha Próxima Dosis": "10/02/2027",
-      "Estado Inmunización": "Esquema al día",
-    },
-  ],
-  "Farmacia y Órdenes": [
-    {
-      "ID Orden": "ORD-001",
-      Fecha: "12/12/2026",
-      "ID Paciente": "PAC-001",
-      "Nombre Paciente": "Camila Sofía Mendoza Ramos",
-      Representante: "María Elena Ramos",
-      Teléfono: "584243191347",
-      "Tipo de Documento": "Récipe Médico",
-      Diagnóstico: "Z00.1 - Control de salud de rutina del niño",
-      "Medicamentos / Solicitudes": "Vitamina D3 gotas pediátricas",
-      "Posología / Indicaciones": "400 UI vía oral cada 24 horas",
-      "Médico Emisor": "Dr. Gustavo Brizuela (Pediatra Puericultor)",
-      Estado: "Emitido",
-    },
-    {
-      "ID Orden": "ORD-002",
-      Fecha: "12/12/2026",
-      "ID Paciente": "PAC-002",
-      "Nombre Paciente": "Santiago Andrés Colmenares Ruiz",
-      Representante: "Carlos Colmenares",
-      Teléfono: "584244103392",
-      "Tipo de Documento": "Orden de Laboratorio",
-      Diagnóstico: "J02.9 - Faringitis aguda",
-      "Medicamentos / Solicitudes": "Hematología Completa + PCR",
-      "Posología / Indicaciones": "Traer resultado a control médico",
-      "Médico Emisor": "Dr. Gustavo Brizuela (Pediatra Puericultor)",
-      Estado: "Pendiente",
-    },
-    {
-      "ID Orden": "ORD-003",
-      Fecha: "12/12/2026",
-      "ID Paciente": "PAC-003",
-      "Nombre Paciente": "Valentina Victoria Brizuela Gómez",
-      Representante: "Patricia Gómez",
-      Teléfono: "584245558899",
-      "Tipo de Documento": "Constancia Niño Sano",
-      Diagnóstico: "Z00.1 - Control de Recién Nacido (1 mes)",
-      "Medicamentos / Solicitudes":
-        "Constancia de control pediátrico y puericultura",
-      "Posología / Indicaciones": "Control mensual de crecimiento y desarrollo",
-      "Médico Emisor": "Dra. Valentina Rojas",
-      Estado: "Emitido",
-    },
-  ],
-  Médicos: [
-    {
-      "ID Médico": "MED-001",
-      Médico: "Dr. Gustavo Brizuela (Pediatra Puericultor)",
-      Especialidad: "Pediatría Médica y Puericultura",
-      MPPS: "98.412",
-      "Colegio Médico": "14.205",
-      Teléfono: "(0414) 555-0190",
-      "Cliente / Paciente Asignado": "Camila Sofía Mendoza Ramos",
-      Representante: "María Elena Ramos",
-      Estado: "Habilitado",
-    },
-    {
-      "ID Médico": "MED-002",
-      Médico: "Dra. Valentina Rojas",
-      Especialidad: "Pediatría y Neonatología",
-      MPPS: "104.882",
-      "Colegio Médico": "16.880",
-      Teléfono: "(0424) 555-0144",
-      "Cliente / Paciente Asignado": "Valentina Victoria Brizuela Gómez",
-      Representante: "Patricia Gómez",
-      Estado: "Habilitado",
-    },
-  ],
-  CIE10: [
-    {
-      "Código CIE-10": "Z00.1",
-      Descripción: "Control de salud de rutina del niño (Puericultura / Niño Sano)",
-      Categoría: "Puericultura",
-      "Paciente / Cliente": "Camila Sofía Mendoza Ramos",
-      Representante: "María Elena Ramos",
-      Estado: "Activo",
-    },
-    {
-      "Código CIE-10": "J02.9",
-      Descripción: "Faringitis aguda, no especificada",
-      Categoría: "Respiratorio",
-      "Paciente / Cliente": "Santiago Andrés Colmenares Ruiz",
-      Representante: "Carlos Colmenares",
-      Estado: "Activo",
-    },
-    {
-      "Código CIE-10": "J00",
-      Descripción: "Rinofaringitis aguda (resfriado común)",
-      Categoría: "Respiratorio",
-      "Paciente / Cliente": "Mateo Alejandro Pérez Linares",
-      Representante: "Laura Linares",
-      Estado: "Activo",
-    },
-  ],
-};
-
-const VACCINE_CATALOG: VaccineCatalogItem[] = [
-  {
-    id: "VAC-PENT",
-    name: "Vacuna Pentavalente (DPThbHib)",
-    priceUsd: 45,
-    lot: "L-PENT-204",
-    nextDoseInterval: "60 días",
-    defaultDose: "1ra Dosis",
-  },
-  {
-    id: "VAC-NEUM",
-    name: "Vacuna Neumococo Conjugada (13V)",
-    priceUsd: 85,
-    lot: "L-NEUM-881",
-    nextDoseInterval: "60 días",
-    defaultDose: "1ra Dosis",
-  },
-  {
-    id: "VAC-ROTA",
-    name: "Vacuna Rotavirus Monovalente",
-    priceUsd: 50,
-    lot: "L-ROTA-774",
-    nextDoseInterval: "60 días",
-    defaultDose: "1ra Dosis",
-  },
-  {
-    id: "VAC-SRP",
-    name: "Vacuna SRP (Trivalente Viral)",
-    priceUsd: 40,
-    lot: "L-SRP-4402",
-    nextDoseInterval: "180 días",
-    defaultDose: "1ra Dosis",
-  },
-  {
-    id: "VAC-INF",
-    name: "Vacuna Influenza Pediátrica Tetravalente",
-    priceUsd: 35,
-    lot: "L-INF-2026",
-    nextDoseInterval: "30 días",
-    defaultDose: "Dosis Anual",
-  },
-  {
-    id: "VAC-HEPA",
-    name: "Vacuna Hepatitis A Pediátrica (Havrix)",
-    priceUsd: 55,
-    lot: "L-HEPA-302",
-    nextDoseInterval: "180 días",
-    defaultDose: "1ra Dosis",
-  },
-  {
-    id: "VAC-VARI",
-    name: "Vacuna Varicela (Varivax)",
-    priceUsd: 65,
-    lot: "L-VARI-115",
-    nextDoseInterval: "90 días",
-    defaultDose: "1ra Dosis",
-  },
-];
-
-const INITIAL_SERVICE_COSTS: ServiceCostItem[] = [
-  {
-    id: "SRV-01",
-    serviceName: "Consulta Control Niño Sano / Puericultura",
-    category: "Consulta",
-    priceUsd: 50,
-    notes: "Evaluación antropométrica, desarrollo psicomotor y plan.",
-  },
-  {
-    id: "SRV-02",
-    serviceName: "Consulta Patológica / Urgencia Pediátrica",
-    category: "Consulta",
-    priceUsd: 60,
-    notes: "Evaluación clínica aguda, signos vitales y conducta.",
-  },
-  {
-    id: "SRV-03",
-    serviceName: "Aplicación de Vacuna / Inmunización",
-    category: "Otro Servicio",
-    priceUsd: 45,
-    notes: "Incluye biológicos según esquema y registro en ficha.",
-  },
-  {
-    id: "SRV-04",
-    serviceName: "Constancia / Informe Médico / Justificativo",
-    category: "Otro Servicio",
-    priceUsd: 20,
-    notes: "Emisión formal con sello y firma médica.",
-  },
-];
-
-const INITIAL_BILLING_RECORDS: BillingRecord[] = [
-  {
-    id: "COB-001",
-    date: "12/12/2026",
-    patientId: "PAC-001",
-    patientName: "Camila Sofía Mendoza Ramos",
-    representative: "María Elena Ramos",
-    phone: "584243191347",
-    category: "Consulta",
-    concept: "Consulta Control Niño Sano + Inmunización",
-    amountUsd: 50,
-    method: "Pago Móvil",
-    reference: "PM-982341",
-    status: "Pagado",
-    followUpNote: "Control de peso y esquema de vacunación al día.",
-  },
-  {
-    id: "COB-002",
-    date: "12/12/2026",
-    patientId: "PAC-002",
-    patientName: "Santiago Andrés Colmenares Ruiz",
-    representative: "Carlos Colmenares",
-    phone: "584244103392",
-    category: "Consulta",
-    concept: "Consulta Patológica Urgencia",
-    amountUsd: 60,
-    method: "Zelle",
-    reference: "ZL-774019",
-    status: "Pagado",
-    followUpNote: "Evolución clínica favorable en 48-72 horas.",
-  },
-  {
-    id: "COB-003",
-    date: "12/12/2026",
-    patientId: "PAC-003",
-    patientName: "Valentina Victoria Brizuela Gómez",
-    representative: "Patricia Gómez",
-    phone: "584245558899",
-    category: "Consulta",
-    concept: "Control de Recién Nacido (1 mes)",
-    amountUsd: 50,
-    method: "Efectivo USD",
-    reference: "Billete 50 USD S-0912",
-    status: "Pagado",
-    followUpNote: "Lactancia materna exclusiva y control mensual.",
-  },
-  {
-    id: "COB-004",
-    date: "12/12/2026",
-    patientId: "PAC-001",
-    patientName: "Camila Sofía Mendoza Ramos",
-    representative: "María Elena Ramos",
-    phone: "584243191347",
-    category: "Otro Servicio",
-    concept: "Presupuesto Vacuna Antineumocócica y Meningocócica",
-    amountUsd: 120,
-    method: "Pendiente",
-    reference: "Por definir",
-    status: "Presupuesto",
-    followUpNote: "Alta probabilidad para próxima semana",
-  },
-];
-
-const INITIAL_INVENTORY_ITEMS: InventoryItemRecord[] = [
-  {
-    id: "INS-001",
-    name: "Vacuna Pentavalente (DPThbHib)",
-    category: "Biológicos / Vacunas",
-    lot: "L-PENT-204",
-    expiryDate: "20/08/2026",
-    initialStock: 25,
-    inQty: 10,
-    outQty: 12,
-    minStock: 10,
-    costUsd: 28,
-    salePriceUsd: 45,
-  },
-  {
-    id: "INS-002",
-    name: "Vacuna Neumococo Conjugada (13V)",
-    category: "Biológicos / Vacunas",
-    lot: "L-NEUM-881",
-    expiryDate: "15/10/2026",
-    initialStock: 15,
-    inQty: 5,
-    outQty: 16,
-    minStock: 8,
-    costUsd: 55,
-    salePriceUsd: 85,
-  },
-  {
-    id: "INS-003",
-    name: "Vacuna Rotavirus Monovalente",
-    category: "Biológicos / Vacunas",
-    lot: "L-ROTA-774",
-    expiryDate: "30/05/2026",
-    initialStock: 20,
-    inQty: 10,
-    outQty: 15,
-    minStock: 8,
-    costUsd: 32,
-    salePriceUsd: 50,
-  },
-  {
-    id: "INS-004",
-    name: "Vacuna SRP (Trivalente Viral)",
-    category: "Biológicos / Vacunas",
-    lot: "L-SRP-4402",
-    expiryDate: "15/07/2026",
-    initialStock: 18,
-    inQty: 6,
-    outQty: 8,
-    minStock: 6,
-    costUsd: 22,
-    salePriceUsd: 40,
-  },
-  {
-    id: "INS-005",
-    name: "Vacuna Influenza Pediátrica Tetravalente",
-    category: "Biológicos / Vacunas",
-    lot: "L-INF-2026",
-    expiryDate: "30/11/2026",
-    initialStock: 30,
-    inQty: 15,
-    outQty: 28,
-    minStock: 10,
-    costUsd: 18,
-    salePriceUsd: 35,
-  },
-  {
-    id: "INS-006",
-    name: 'Jeringas Descartables 1ml (Aguja 25G x 5/8") Caja x100',
-    category: "Descartables",
-    lot: "J-1009",
-    expiryDate: "01/04/2028",
-    initialStock: 10,
-    inQty: 5,
-    outQty: 12,
-    minStock: 5,
-    costUsd: 12,
-    salePriceUsd: 20,
-  },
-  {
-    id: "INS-007",
-    name: "Vacuna Hepatitis A Pediátrica (Havrix)",
-    category: "Biológicos / Vacunas",
-    lot: "L-HEPA-302",
-    expiryDate: "15/12/2026",
-    initialStock: 12,
-    inQty: 4,
-    outQty: 11,
-    minStock: 6,
-    costUsd: 35,
-    salePriceUsd: 55,
-  },
-  {
-    id: "INS-008",
-    name: "Vacuna Varicela (Varivax)",
-    category: "Biológicos / Vacunas",
-    lot: "L-VARI-115",
-    expiryDate: "20/09/2026",
-    initialStock: 15,
-    inQty: 5,
-    outQty: 7,
-    minStock: 5,
-    costUsd: 42,
-    salePriceUsd: 65,
-  },
-];
-
-const THEME_PRESETS: Record<ThemePresetId, ThemePreset> = {
-  zafiro_suave: {
-    id: "zafiro_suave",
-    name: "Zafiro Ejecutivo (Claro)",
-    sidebarBg: "#0f172a",
-    sidebarBorder: "#1e293b",
-    sidebarActiveBg: "#0284c7",
-    sidebarText: "#f1f5f9",
-    sidebarMuted: "#94a3b8",
-    canvasBg: "#f1f5f9",
-    surfaceBg: "#ffffff",
-    surfaceSoftBg: "#f8fafc",
-    borderClass: "border-slate-200",
-    textPrimary: "text-slate-900",
-    textMuted: "text-slate-500",
-    accentHex: "#0284c7",
-    isDark: false,
-  },
-  menta_clinica: {
-    id: "menta_clinica",
-    name: "Esmeralda Clínico (Claro)",
-    sidebarBg: "#064e3b",
-    sidebarBorder: "#065f46",
-    sidebarActiveBg: "#059669",
-    sidebarText: "#ecfdf5",
-    sidebarMuted: "#a7f3d0",
-    canvasBg: "#ecfdf5",
-    surfaceBg: "#ffffff",
-    surfaceSoftBg: "#f3faf7",
-    borderClass: "border-emerald-200/80",
-    textPrimary: "text-slate-900",
-    textMuted: "text-slate-600",
-    accentHex: "#059669",
-    isDark: false,
-  },
-  lavanda_serena: {
-    id: "lavanda_serena",
-    name: "Índigo Corporativo (Claro)",
-    sidebarBg: "#1e1b4b",
-    sidebarBorder: "#312e81",
-    sidebarActiveBg: "#4f46e5",
-    sidebarText: "#eef2ff",
-    sidebarMuted: "#c7d2fe",
-    canvasBg: "#eef2ff",
-    surfaceBg: "#ffffff",
-    surfaceSoftBg: "#f6f7ff",
-    borderClass: "border-indigo-200/80",
-    textPrimary: "text-slate-900",
-    textMuted: "text-slate-600",
-    accentHex: "#4f46e5",
-    isDark: false,
-  },
-  carbon_pro: {
-    id: "carbon_pro",
-    name: "Carbón Ejecutivo (Oscuro)",
-    sidebarBg: "#090d16",
-    sidebarBorder: "#1e293b",
-    sidebarActiveBg: "#0ea5e9",
-    sidebarText: "#f8fafc",
-    sidebarMuted: "#94a3b8",
-    canvasBg: "#0f172a",
-    surfaceBg: "#162033",
-    surfaceSoftBg: "#1e293b",
-    borderClass: "border-slate-700/80",
-    textPrimary: "text-slate-100",
-    textMuted: "text-slate-400",
-    accentHex: "#0ea5e9",
-    isDark: true,
-  },
-};
-
-const SAAS_MODULES: SaasModuleSpec[] = [
-  {
-    id: "MOD-1",
-    name: "Módulo Esencial Clínico",
-    priceUsd: 25,
-    maxUsers: 2,
-    summary:
-      "Base operativa para consultorio o clínica: agenda, registro de pacientes y fichas esenciales.",
-    dataAndPermissions:
-      "Información permitida: agenda y ficha base de registro. Permisos: lectura y escritura operativa para hasta 2 usuarios sin administración de equipo.",
-  },
-  {
-    id: "MOD-2",
-    name: "Módulo Pediátrico Integral",
-    priceUsd: 45,
-    maxUsers: 3,
-    summary:
-      "Gestión pediátrica completa: consultas, crecimiento/antropometría, vacunación, órdenes/PDF y caja.",
-    dataAndPermissions:
-      "Información permitida: historial clínico, vacunación, órdenes y caja. Permisos: gestión multi-usuario (hasta 3 cuentas) con control por rol.",
-  },
-  {
-    id: "MOD-3",
-    name: "Módulo Multi-Consultorio Pro",
-    priceUsd: 75,
-    maxUsers: 5,
-    summary:
-      "Operación avanzada con inventario de vacunas/insumos, múltiples médicos y hasta 5 usuarios activos.",
-    dataAndPermissions:
-      "Información permitida: operación completa, inventario, reportes y multi-sede. Permisos: creación y administración de hasta 5 usuarios del cliente.",
-  },
-];
-
-const INITIAL_SAAS_CLIENTS: SaasClientAccount[] = [
-  {
-    id: "CTA-001",
-    clientName: "CLÍNICA PEDIÁTRICA SAN JOSÉ",
-    ownerName: "Dra. Valentina Rojas",
-    email: "admin@sanjosepediatria.com",
-    spreadsheetId: DEFAULT_SPREADSHEET_ID,
-    planName: "Módulo Pediátrico Integral",
-    monthlyPriceUsd: 45,
-    status: "Activo",
-    dueDate: "15/01/2027",
-    moduleIds: ["MOD-1", "MOD-2", "MOD-3"],
-    userLimit: 5,
-    users: [
-      {
-        id: "USR-101",
-        name: "Dra. Valentina Rojas",
-        username: "vrojas.admin",
-        roleLabel: "Administrador Clínica",
-        active: true,
-      },
-      {
-        id: "USR-102",
-        name: "Lic. Carmen Silva",
-        username: "csilva.recepcion",
-        roleLabel: "Recepción",
-        active: true,
-      },
-      {
-        id: "USR-103",
-        name: "Dr. Gustavo Brizuela",
-        username: "gbrizuela.pediatra",
-        roleLabel: "Médico Pediatra",
-        active: true,
-      },
-    ],
-  },
-  {
-    id: "CTA-002",
-    clientName: "Consultorio Infantil Naguanagua",
-    ownerName: "Dr. Carlos Rivas",
-    email: "direccion@infantilnaguanagua.com",
-    spreadsheetId: DEFAULT_SPREADSHEET_ID,
-    planName: "Módulo Esencial Clínico",
-    monthlyPriceUsd: 25,
-    status: "Por vencer",
-    dueDate: "22/12/2026",
-    moduleIds: ["MOD-1", "MOD-2"],
-    userLimit: 3,
-    users: [
-      {
-        id: "USR-201",
-        name: "Dr. Carlos Rivas",
-        username: "crivas.titular",
-        roleLabel: "Administrador Clínica",
-        active: true,
-      },
-      {
-        id: "USR-202",
-        name: "Enf. Luisa Pérez",
-        username: "lperez.vacunas",
-        roleLabel: "Enfermería",
-        active: true,
-      },
-    ],
-  },
-  {
-    id: "CTA-003",
-    clientName: "Centro Médico Infantil Valencia",
-    ownerName: "Dra. Mariela Torres",
-    email: "coordinacion@cmivalencia.com",
-    spreadsheetId: DEFAULT_SPREADSHEET_ID,
-    planName: "Módulo Multi-Consultorio Pro",
-    monthlyPriceUsd: 75,
-    status: "Activo",
-    dueDate: "28/01/2027",
-    moduleIds: ["MOD-1", "MOD-2", "MOD-3"],
-    userLimit: 5,
-    users: [
-      {
-        id: "USR-301",
-        name: "Dra. Mariela Torres",
-        username: "mtorres.directora",
-        roleLabel: "Dirección Médica",
-        active: true,
-      },
-    ],
-  },
-];
-
-const CLINICAL_NAV: ClinicalNavItem[] = [
-  { name: "Agenda", subtitle: "Citas programadas y horarios" },
-  {
-    name: "Pacientes",
-    subtitle: "Expedientes completos, representantes y alertas",
-  },
-  { name: "Consultas", subtitle: "Evoluciones, antropometría y CIE-10" },
-  { name: "Vacunación", subtitle: "Inmunizaciones y refuerzos" },
-  { name: "Farmacia y Órdenes", subtitle: "Récipes, posología y órdenes" },
-  { name: "Presupuestos y Caja", subtitle: "Cobros y movimiento de caja" },
-  {
-    name: "Inventario Vacunas e Insumos",
-    subtitle: "Existencias, lotes e insumos",
-  },
-  { name: "Médicos", subtitle: "Equipo médico habilitado" },
-  { name: "CIE10", subtitle: "Catálogo de diagnósticos" },
-  {
-    name: "Configuracion",
-    subtitle: "Apariencia del CRM, cliente activo y conexión Sheets",
-  },
-];
-
-const MODAL_DOCUMENT_TYPES: ClinicalDocumentType[] = [
-  "Récipe Médico",
-  "Orden de Laboratorio",
-  "Estudios / Eco / Rx",
-  "Constancia Niño Sano",
-  "Justificativo / Reposo",
-  "Informe Médico",
-];
-
-const MODAL_PEDIATRIC_DRUGS: PediatricDrugPreset[] = [
-  {
-    id: "acetaminofen",
-    label: "Paracetamol (Acetaminofén) Jarabe 120 mg / 5 mL",
-    presentation: "Jarabe 120 mg / 5 mL",
-    mgPerKgPerDay: 45,
-    dosesPerDay: 3,
-    mgPer5Ml: 120,
-  },
-  {
-    id: "ibuprofeno",
-    label: "Ibuprofeno Pediátrico Suspensión 100 mg / 5 mL",
-    presentation: "Suspensión 100 mg / 5 mL",
-    mgPerKgPerDay: 30,
-    dosesPerDay: 3,
-    mgPer5Ml: 100,
-  },
-  {
-    id: "amoxicilina",
-    label: "Amoxicilina Suspensión 250 mg / 5 mL",
-    presentation: "Suspensión 250 mg / 5 mL",
-    mgPerKgPerDay: 50,
-    dosesPerDay: 3,
-    mgPer5Ml: 250,
-  },
-  {
-    id: "cetirizina",
-    label: "Cetirizina Jarabe 5 mg / 5 mL",
-    presentation: "Jarabe 5 mg / 5 mL",
-    mgPerKgPerDay: 0.25,
-    dosesPerDay: 1,
-    mgPer5Ml: 5,
-  },
-];
-
-const MODAL_LAB_ITEMS = [
-  "Hematología Completa + Plaquetas",
-  "Proteína C Reactiva (PCR) Cuantitativa",
-  "Velocidad de Sedimentación Globular (VSG)",
-  "Examen General de Orina (Uroanálisis)",
-  "Urocultivo y Antibiograma",
-  "Coproanálisis y Sangre Oculta",
-  "Perfil Tiroideo (TSH, T4 Libre)",
-  "Glicemia, Urea y Creatinina",
-];
-
-const MODAL_IMAGING_ITEMS = [
-  "Radiografía de Tórax (PA y Lateral Pediátrica)",
-  "Radiografía de Cavum Faríngeo",
-  "Radiografía de Senos Paranasales",
-  "Radiografía de Pelvis / Caderas (Despistaje displasia)",
-  "Eco Renal y Vías Urinarias",
-  "Eco Abdominal Pediátrico",
-];
-
-const MODAL_CIE10_OPTIONS = [
-  {
-    code: "Z00.1",
-    label: "Control de salud de rutina del niño (Puericultura / Niño Sano)",
-  },
-  { code: "J00", label: "Rinofaringitis aguda (resfriado común)" },
-  { code: "J02.9", label: "Faringitis aguda, no especificada" },
-  { code: "J20.9", label: "Bronquitis aguda, no especificada" },
-  { code: "K59.1", label: "Diarrea de origen funcional / infecciosa leve" },
-  { code: "R50.9", label: "Fiebre, no especificada" },
-];
+import {
+  BillingView,
+  InventoryView,
+} from "@/components/BillingAndInventoryViews";
+import { ClinicalDocumentsModal } from "@/components/ClinicalDocumentsModal";
+import { ClinicalKanbanBoard, ViewModeToggle } from "@/components/KanbanBoard";
+import { NavVectorIcon } from "@/components/NavVectorIcon";
+import { OwnerWorkspace } from "@/components/OwnerWorkspace";
+import {
+  ALL_CLINICAL_TABS,
+  badgeStyle,
+  CLINICAL_NAV,
+  computeNextDoseDate,
+  DEFAULT_BCV_RATE,
+  DEFAULT_MODULE_FIELDS,
+  DEFAULT_SAAS_MODULES,
+  DEFAULT_SPREADSHEET_ID,
+  DELETABLE_MODULES,
+  EDITABLE_MODULES,
+  enrichRowWithClientInfo,
+  formatBcvRate,
+  getRecordId,
+  INITIAL_BILLING_RECORDS,
+  INITIAL_CONSULTATIONS,
+  INITIAL_INVENTORY_ITEMS,
+  INITIAL_OWNER_CASH_MOVEMENTS,
+  INITIAL_PATIENTS,
+  INITIAL_SAAS_CLIENTS,
+  INITIAL_SEED_RECORDS,
+  INITIAL_SERVICE_COSTS,
+  isBannerHeaderName,
+  isBannerOrHeaderNoiseRow,
+  isValidPatientName,
+  normalizeKey,
+  normalizeRole,
+  normalizeSheetRow,
+  parseNumericValue,
+  patientToRecordRow,
+  pickField,
+  resolveCellValue,
+  THEME_PRESETS,
+  VACCINE_CATALOG,
+} from "@/lib/crm-data";
+import {
+  BillingRecord,
+  ClinicConfigSettings,
+  ClinicalDocumentType,
+  ConsultationOption,
+  DoctorProfile,
+  InventoryItemRecord,
+  OwnerCashMovement,
+  OwnerMenuKey,
+  PatientSummaryOption,
+  SaasClientAccount,
+  SaasModuleSpec,
+  SavedClinicalDocument,
+  ServiceCostItem,
+  SheetsApiResponse,
+  ThemePresetId,
+  ViewMode,
+} from "@/lib/types";
 
 const ROLE_STORAGE_KEY = "crm_role_mode";
 const THEME_STORAGE_KEY = "crm_theme_preset";
 const SHEET_ID_STORAGE_KEY = "crm_spreadsheet_id";
 const CLIENT_ID_STORAGE_KEY = "crm_active_client_id";
+const CLIENTS_STORAGE_KEY = "crm_saas_clients_v2";
+const MODULES_STORAGE_KEY = "crm_saas_modules_v2";
+const CASH_STORAGE_KEY = "crm_owner_cash_v2";
+const BCV_STORAGE_KEY = "crm_bcv_rate_v2";
 
-function NavVectorIcon({ name }: { name: string }) {
-  const cls = "w-4 h-4 shrink-0";
-  switch (name) {
-    case "Métricas y Resumen":
-    case "Presupuestos y Caja":
-      return (
-        <svg
-          className={cls}
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-        >
-          <path d="M3 3v18h18" />
-          <path d="M7 15l4-4 4 3 5-6" />
-        </svg>
-      );
-    case "Clientes SaaS":
-    case "Médicos":
-      return (
-        <svg
-          className={cls}
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-        >
-          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-          <circle cx="9" cy="7" r="4" />
-          <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-        </svg>
-      );
-    case "Módulos por Cliente":
-    case "Inventario Vacunas e Insumos":
-      return (
-        <svg
-          className={cls}
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-        >
-          <rect x="3" y="3" width="7" height="7" rx="1" />
-          <rect x="14" y="3" width="7" height="7" rx="1" />
-          <rect x="14" y="14" width="7" height="7" rx="1" />
-          <rect x="3" y="14" width="7" height="7" rx="1" />
-        </svg>
-      );
-    case "Agenda":
-      return (
-        <svg
-          className={cls}
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-        >
-          <rect x="3" y="4" width="18" height="18" rx="2" />
-          <path d="M16 2v4M8 2v4M3 10h18" />
-        </svg>
-      );
-    case "Pacientes":
-      return (
-        <svg
-          className={cls}
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-        >
-          <circle cx="12" cy="8" r="4" />
-          <path d="M4 20c1.5-4 5-6 8-6s6.5 2 8 6" />
-        </svg>
-      );
-    case "Consultas":
-      return (
-        <svg
-          className={cls}
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-        >
-          <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
-        </svg>
-      );
-    case "Vacunación":
-      return (
-        <svg
-          className={cls}
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-        >
-          <path d="m18 2 4 4M17 7l3-3M19 9 8.7 19.3c-1 1-2.5 1-3.4 0l-.6-.6c-1-1-1-2.5 0-3.4L15 5" />
-          <path d="m9 11 4 4M5 19l-3 3" />
-        </svg>
-      );
-    case "Farmacia y Órdenes":
-    case "CIE10":
-      return (
-        <svg
-          className={cls}
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-        >
-          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-          <path d="M14 2v6h6M8 13h8M8 17h5" />
-        </svg>
-      );
-    default:
-      return (
-        <svg
-          className={cls}
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-        >
-          <circle cx="12" cy="12" r="3" />
-          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-        </svg>
-      );
+function safeReadLocalJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return parsed ?? fallback;
+  } catch {
+    return fallback;
   }
 }
 
-function normalizeRole(raw: string | null | undefined): string {
-  return (raw || "").trim().toLowerCase();
-}
-
-function normalizeKey(str: string): string {
-  return str
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, "");
-}
-
-function isBannerHeaderName(header: string): boolean {
-  const lower = header.trim().toLowerCase();
-  return (
-    lower.includes("—") ||
-    lower.startsWith("control de ") ||
-    lower.startsWith("emisión de ") ||
-    lower.startsWith("emision de ") ||
-    lower.startsWith("catálogo ") ||
-    lower.startsWith("catalogo ") ||
-    lower.startsWith("historia clínica") ||
-    lower.startsWith("esquema de inmunización") ||
-    lower.startsWith("registro maestro")
-  );
-}
-
-function isBannerOrHeaderNoiseRow(row: Record<string, string>): boolean {
-  const nonEmptyValues = Object.values(row)
-    .map((v) => String(v ?? "").trim())
-    .filter(Boolean);
-
-  if (nonEmptyValues.length === 0) return true;
-
-  const firstVal = nonEmptyValues[0].toLowerCase();
-  const joinedVal = nonEmptyValues.join(" ").toLowerCase();
-
-  const exactNoisePhrases = [
-    "registro maestro de pacientes · edad calculada",
-    "directorio y ficha clínica pediátrica",
-    "directorio y ficha clinica pediatrica",
-  ];
-
-  if (exactNoisePhrases.some((phrase) => joinedVal.includes(phrase))) {
-    return true;
+function safeWriteLocalJson<T>(key: string, data: T): void {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(data));
+  } catch {
+    // Ignore storage errors
   }
-
-  const noisePrefixes = [
-    "control de ",
-    "emisión de ",
-    "emision de ",
-    "códigos diagnósticos",
-    "codigos diagnosticos",
-    "id consulta",
-    "id vacuna",
-    "id orden",
-    "id cita",
-    "id paciente",
-    "id médico",
-    "id medico",
-    "id cobro",
-    "código cie-10",
-    "codigo cie-10",
-    "nombres y apellidos",
-    "registro maestro",
-  ];
-
-  if (
-    nonEmptyValues.length <= 2 &&
-    noisePrefixes.some((prefix) => firstVal.startsWith(prefix))
-  ) {
-    return true;
-  }
-
-  return false;
-}
-
-function isValidPatientName(name: string): boolean {
-  const clean = name.trim();
-  if (!clean || clean === "—") return false;
-  const lower = clean.toLowerCase();
-
-  if (
-    /^(pac|ped|con|vac|ord|cit|med|cob|ins)-?\d+$/i.test(clean) ||
-    lower.includes("registro maestro") ||
-    lower.includes("directorio y ficha") ||
-    lower.startsWith("id paciente") ||
-    lower.startsWith("nombres y apellidos")
-  ) {
-    return false;
-  }
-
-  return /[a-záéíóúñ]/i.test(clean);
-}
-
-function badgeStyle(status: string): string {
-  const s = status.trim().toLowerCase();
-  if (
-    s.includes("activo") ||
-    s.includes("confirmada") ||
-    s.includes("atendida") ||
-    s.includes("complet") ||
-    s.includes("pagad") ||
-    s.includes("disponible") ||
-    s.includes("al día") ||
-    s.includes("al dia") ||
-    s.includes("habilitado")
-  ) {
-    return "bg-emerald-50 text-emerald-700 border-emerald-200";
-  }
-  if (
-    s.includes("vencer") ||
-    s.includes("pendiente") ||
-    s.includes("presupuesto") ||
-    s.includes("espera") ||
-    s.includes("seguim") ||
-    s.includes("crítico") ||
-    s.includes("critico") ||
-    s.includes("aplv") ||
-    s.includes("sospecha")
-  ) {
-    return "bg-amber-50 text-amber-800 border-amber-200";
-  }
-  if (s.includes("vacun") || s.includes("control") || s.includes("emitid")) {
-    return "bg-sky-50 text-sky-700 border-sky-200";
-  }
-  return "bg-rose-50 text-rose-700 border-rose-200";
-}
-
-function getRecordId(row: Record<string, string>, fallbackIdx: number): string {
-  const idEntry = Object.entries(row).find(([k, v]) => {
-    const key = normalizeKey(k);
-    return (
-      (key === "id" ||
-        key.startsWith("id") ||
-        key === "codigo" ||
-        key.startsWith("codigo")) &&
-      String(v || "").trim() !== ""
-    );
-  });
-  if (idEntry) return String(idEntry[1]).trim();
-
-  const firstVal = Object.values(row)
-    .map((v) => String(v ?? "").trim())
-    .find(Boolean);
-  return firstVal || `REG-${fallbackIdx + 1}`;
-}
-
-function pickField(row: Record<string, string>, candidates: string[]): string {
-  const entries = Object.entries(row).map(([k, v]) => ({
-    rawKey: k,
-    normKey: normalizeKey(k),
-    val: String(v ?? "").trim(),
-  }));
-
-  for (const cand of candidates) {
-    const target = normalizeKey(cand);
-    const exact = entries.find((e) => e.normKey === target && e.val !== "");
-    if (exact) return exact.val;
-  }
-
-  for (const cand of candidates) {
-    const target = normalizeKey(cand);
-    const partial = entries.find(
-      (e) =>
-        e.val !== "" &&
-        (e.normKey.includes(target) || target.includes(e.normKey))
-    );
-    if (partial) return partial.val;
-  }
-
-  return "";
-}
-
-function resolveCellValue(
-  row: Record<string, string>,
-  columnName: string
-): string {
-  if (
-    row[columnName] !== undefined &&
-    String(row[columnName] ?? "").trim() !== ""
-  ) {
-    return String(row[columnName]).trim();
-  }
-
-  const targetNorm = normalizeKey(columnName);
-  const foundEntry = Object.entries(row).find(([k, v]) => {
-    const kNorm = normalizeKey(k);
-    return (
-      String(v ?? "").trim() !== "" &&
-      (kNorm === targetNorm ||
-        (kNorm.length > 3 &&
-          targetNorm.length > 3 &&
-          (kNorm.includes(targetNorm) || targetNorm.includes(kNorm))))
-    );
-  });
-
-  return foundEntry ? String(foundEntry[1]).trim() : "—";
-}
-
-function normalizeSheetRow(
-  rawRow: Record<string, string>,
-  tabName: string
-): Record<string, string> {
-  const expectedCols = DEFAULT_MODULE_FIELDS[tabName] || [];
-  const entries = Object.entries(rawRow);
-  const hasBannerOrGenericKeys =
-    entries.length > 0 &&
-    entries.every(
-      ([k]) =>
-        isBannerHeaderName(k) ||
-        /^col_?\d+$/i.test(k.trim()) ||
-        /^empty/i.test(k.trim()) ||
-        normalizeKey(k) === ""
-    );
-
-  const normalized: Record<string, string> = {};
-
-  if (hasBannerOrGenericKeys && expectedCols.length > 0) {
-    entries.forEach(([, val], idx) => {
-      const colName = expectedCols[idx] || `Columna ${idx + 1}`;
-      normalized[colName] = String(val ?? "").trim();
-    });
-  } else {
-    entries.forEach(([k, val], idx) => {
-      if (isBannerHeaderName(k) && expectedCols[idx]) {
-        normalized[expectedCols[idx]] = String(val ?? "").trim();
-      } else {
-        normalized[k] = String(val ?? "").trim();
-      }
-    });
-  }
-
-  return normalized;
-}
-
-function enrichRowWithClientInfo(
-  rawRow: Record<string, string>,
-  rowIdx: number,
-  patients: PatientSummaryOption[],
-  tabName: string
-): Record<string, string> {
-  const row = normalizeSheetRow(rawRow, tabName);
-  const seedRows = INITIAL_SEED_RECORDS[tabName] || [];
-  const rowId = getRecordId(row, rowIdx);
-
-  const matchedSeed =
-    seedRows.find(
-      (s, i) => getRecordId(s, i).toLowerCase() === rowId.toLowerCase()
-    ) || (seedRows.length > 0 ? seedRows[rowIdx % seedRows.length] : {});
-
-  const pid =
-    pickField(row, ["ID Paciente", "Paciente ID"]) ||
-    pickField(matchedSeed, ["ID Paciente", "Paciente ID"]);
-  const pname = (
-    pickField(row, [
-      "Nombres y Apellidos (Niño/a)",
-      "Nombre Paciente",
-      "Paciente",
-      "Nombre",
-    ]) ||
-    pickField(matchedSeed, [
-      "Nombres y Apellidos (Niño/a)",
-      "Nombre Paciente",
-      "Paciente",
-      "Nombre",
-    ])
-  ).toLowerCase();
-
-  const matchedPatient =
-    patients.find(
-      (p) =>
-        (pid && p.id.toLowerCase() === pid.toLowerCase()) ||
-        (pname && p.name.toLowerCase() === pname)
-    ) || null;
-
-  const clientRow = matchedPatient
-    ? patientToRecordRow(matchedPatient)
-    : ({} as Record<string, string>);
-
-  const merged: Record<string, string> = {
-    ...clientRow,
-    ...matchedSeed,
-    ...row,
-  };
-
-  const fieldsToEnsure = DEFAULT_MODULE_FIELDS[tabName] || [];
-  fieldsToEnsure.forEach((col) => {
-    const fromRaw = resolveCellValue(row, col);
-    if (fromRaw !== "—") {
-      merged[col] = fromRaw;
-      return;
-    }
-    const fromSeed = resolveCellValue(matchedSeed, col);
-    if (fromSeed !== "—") {
-      merged[col] = fromSeed;
-      return;
-    }
-    const fromClient = resolveCellValue(clientRow, col);
-    merged[col] = fromClient !== "—" ? fromClient : "—";
-  });
-
-  if (matchedPatient) {
-    if (!merged["ID Paciente"] || merged["ID Paciente"] === "—") {
-      merged["ID Paciente"] = matchedPatient.id;
-    }
-    if (!merged["Nombre Paciente"] || merged["Nombre Paciente"] === "—") {
-      merged["Nombre Paciente"] = matchedPatient.name;
-    }
-    if (!merged["Paciente"] || merged["Paciente"] === "—") {
-      merged["Paciente"] = matchedPatient.name;
-    }
-    if (
-      !merged["Paciente / Cliente"] ||
-      merged["Paciente / Cliente"] === "—"
-    ) {
-      merged["Paciente / Cliente"] = matchedPatient.name;
-    }
-    if (
-      !merged["Cliente / Paciente Asignado"] ||
-      merged["Cliente / Paciente Asignado"] === "—"
-    ) {
-      merged["Cliente / Paciente Asignado"] = matchedPatient.name;
-    }
-    if (
-      !merged["Nombres y Apellidos (Niño/a)"] ||
-      merged["Nombres y Apellidos (Niño/a)"] === "—"
-    ) {
-      merged["Nombres y Apellidos (Niño/a)"] = matchedPatient.name;
-    }
-    if (!merged["Representante"] || merged["Representante"] === "—") {
-      merged["Representante"] = matchedPatient.representative;
-    }
-    if (
-      !merged["Nombre del Representante"] ||
-      merged["Nombre del Representante"] === "—"
-    ) {
-      merged["Nombre del Representante"] = matchedPatient.representative;
-    }
-    if (!merged["Teléfono"] || merged["Teléfono"] === "—") {
-      merged["Teléfono"] = matchedPatient.phone;
-    }
-    if (!merged["Cédula"] || merged["Cédula"] === "—") {
-      merged["Cédula"] = matchedPatient.cedula;
-    }
-    if (!merged["Alergias"] || merged["Alergias"] === "—") {
-      merged["Alergias"] = matchedPatient.allergies;
-    }
-  }
-
-  return merged;
-}
-
-function formatClinicalSentence(raw: string): string {
-  const cleaned = raw.replace(/\s+/g, " ").trim();
-  if (!cleaned) return "";
-  return cleaned
-    .split(/(?<=[.!?])\s+/)
-    .map((sentence) => {
-      const s = sentence.trim();
-      if (!s) return "";
-      return s.charAt(0).toUpperCase() + s.slice(1);
-    })
-    .filter(Boolean)
-    .join(" ");
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
-function addDaysToDateStr(baseStr: string, daysToAdd: number): string {
-  const parts = baseStr.split("/");
-  let dt = new Date();
-  if (parts.length === 3) {
-    const d = parseInt(parts[0], 10);
-    const m = parseInt(parts[1], 10) - 1;
-    const y = parseInt(parts[2], 10);
-    if (!Number.isNaN(d) && !Number.isNaN(m) && !Number.isNaN(y)) {
-      dt = new Date(y, m, d);
-    }
-  }
-  dt.setDate(dt.getDate() + daysToAdd);
-  const dd = String(dt.getDate()).padStart(2, "0");
-  const mm = String(dt.getMonth() + 1).padStart(2, "0");
-  const yyyy = dt.getFullYear();
-  return `${dd}/${mm}/${yyyy}`;
-}
-
-function computeNextDoseDate(
-  appDateStr: string,
-  intervalLabel: string
-): string {
-  const lower = intervalLabel.toLowerCase();
-  if (lower.includes("180")) return addDaysToDateStr(appDateStr, 180);
-  if (lower.includes("90")) return addDaysToDateStr(appDateStr, 90);
-  if (lower.includes("30")) return addDaysToDateStr(appDateStr, 30);
-  return addDaysToDateStr(appDateStr, 60);
-}
-
-function buildContentForDocumentType(
-  targetType: ClinicalDocumentType,
-  patient: PatientSummaryOption | null,
-  consultation: ConsultationOption | null,
-  weight: string,
-  prescriptionLines: string[],
-  freePrescriptionText: string,
-  selectedChecks: string[],
-  extraStudyText: string,
-  indicationsPrepText: string,
-  certificationText: string,
-  aptitudeText: string,
-  observationsText: string
-): string {
-  if (targetType === "Récipe Médico") {
-    if (freePrescriptionText.trim()) return freePrescriptionText.trim();
-    if (prescriptionLines.length > 0) return prescriptionLines.join("\n");
-    if (consultation?.plan) return consultation.plan;
-    return `Indicación médica para ${
-      patient?.name || "paciente"
-    } (${weight || patient?.weightKg || "—"} kg).`;
-  }
-
-  if (
-    targetType === "Orden de Laboratorio" ||
-    targetType === "Estudios / Eco / Rx"
-  ) {
-    const chunks: string[] = [];
-    if (selectedChecks.length > 0) {
-      chunks.push(selectedChecks.map((item) => `• ${item}`).join("\n"));
-    } else if (targetType === "Orden de Laboratorio") {
-      chunks.push(
-        "• Hematología Completa + Plaquetas\n• Examen General de Orina"
-      );
-    } else {
-      chunks.push(
-        "• Evaluación imagenológica pediátrica según criterio clínico"
-      );
-    }
-    if (extraStudyText.trim()) {
-      chunks.push(
-        `Estudio adicional: ${formatClinicalSentence(extraStudyText)}`
-      );
-    }
-    if (indicationsPrepText.trim()) {
-      chunks.push(
-        `Indicaciones / Preparación: ${formatClinicalSentence(
-          indicationsPrepText
-        )}`
-      );
-    }
-    return chunks.join("\n\n");
-  }
-
-  return [
-    certificationText.trim()
-      ? formatClinicalSentence(certificationText)
-      : "",
-    aptitudeText.trim()
-      ? `Indicaciones / Conducta: ${formatClinicalSentence(aptitudeText)}`
-      : "",
-    observationsText.trim()
-      ? `Observaciones / Reposo / Signos de alarma: ${formatClinicalSentence(
-          observationsText
-        )}`
-      : "",
-  ]
-    .filter(Boolean)
-    .join("\n\n");
-}
-
-interface ClinicalDocumentsModalProps {
-  open: boolean;
-  onClose: () => void;
-  patients: PatientSummaryOption[];
-  consultations: ConsultationOption[];
-  doctors: string[];
-  defaultDoctor?: string;
-  clinicHeader?: {
-    clinicName: string;
-    specialty: string;
-    mpps: string;
-    addressPhone: string;
-  };
-  onSaveDocument?: (doc: SavedClinicalDocument) => Promise<void> | void;
-  initialDocType?: ClinicalDocumentType;
-  initialPatientId?: string;
-  initialConsultationId?: string;
-  initialDiagnosisText?: string;
-  initialWeightKg?: string;
-  initialContentText?: string;
-}
-
-function ClinicalDocumentsModal({
-  open,
-  onClose,
-  patients,
-  consultations,
-  doctors,
-  defaultDoctor,
-  clinicHeader = {
-    clinicName: "CLÍNICA PEDIÁTRICA SAN JOSÉ",
-    specialty: "Pediatría Médica y Puericultura",
-    mpps: "MPPS: 98.412 · CM: 14.205",
-    addressPhone: "Valencia, Edo. Carabobo · Tel: (0412) 000-0000",
-  },
-  onSaveDocument,
-  initialDocType = "Récipe Médico",
-  initialPatientId,
-  initialConsultationId,
-  initialDiagnosisText,
-  initialWeightKg,
-  initialContentText,
-}: ClinicalDocumentsModalProps) {
-  const [docType, setDocType] = useState<ClinicalDocumentType>(initialDocType);
-  const [selectedBatchTypes, setSelectedBatchTypes] = useState<
-    ClinicalDocumentType[]
-  >([initialDocType]);
-  const [selectedPatientId, setSelectedPatientId] = useState<string>("");
-  const [selectedConsultationId, setSelectedConsultationId] =
-    useState<string>("__NO_CONSULTATION__");
-  const [doctorName, setDoctorName] = useState<string>("");
-
-  const [diagnosisField, setDiagnosisField] = useState<string>("");
-  const [weightKg, setWeightKg] = useState<string>("");
-  const [allergiesText, setAllergiesText] = useState<string>("");
-
-  const [drugId, setDrugId] = useState<string>(MODAL_PEDIATRIC_DRUGS[0].id);
-  const [schedulePreset, setSchedulePreset] = useState<string>(
-    "Dosis Estándar"
-  );
-  const [prescriptionLines, setPrescriptionLines] = useState<string[]>([]);
-  const [freePrescriptionText, setFreePrescriptionText] = useState<string>("");
-
-  const [selectedChecks, setSelectedChecks] = useState<string[]>([]);
-  const [extraStudyText, setExtraStudyText] = useState<string>("");
-  const [indicationsPrepText, setIndicationsPrepText] = useState<string>("");
-
-  const [certificationText, setCertificationText] = useState<string>("");
-  const [aptitudeText, setAptitudeText] = useState<string>("");
-  const [observationsText, setObservationsText] = useState<string>("");
-
-  const [pdfPageFormat, setPdfPageFormat] = useState<"letter" | "half">(
-    "letter"
-  );
-  const [saving, setSaving] = useState<boolean>(false);
-  const [statusMessage, setStatusMessage] = useState<string>("");
-
-  const initializedForOpenRef = useRef<boolean>(false);
-
-  const selectablePatients = useMemo(
-    () =>
-      patients.length > 0
-        ? patients.filter((p) => isValidPatientName(p.name))
-        : INITIAL_PATIENTS,
-    [patients]
-  );
-
-  const syncPatientAndConsultation = useCallback(
-    (
-      patientId: string,
-      consultationIdOverride?: string,
-      activeTypeOverride?: ClinicalDocumentType,
-      forceOverwriteText = false
-    ) => {
-      const patient =
-        selectablePatients.find((p) => p.id === patientId) || null;
-      const cons =
-        (consultationIdOverride &&
-          consultationIdOverride !== "__NO_CONSULTATION__" &&
-          consultations.find((c) => c.id === consultationIdOverride)) ||
-        (patient
-          ? consultations.find(
-              (c) =>
-                (c.patientId &&
-                  c.patientId.toLowerCase() === patient.id.toLowerCase()) ||
-                (c.patientName &&
-                  patient.name &&
-                  c.patientName.toLowerCase() === patient.name.toLowerCase())
-            )
-          : null) ||
-        null;
-
-      setAllergiesText(
-        patient?.allergies && patient.allergies.trim()
-          ? patient.allergies.trim()
-          : "Sin alergias registradas"
-      );
-
-      const currentKind = activeTypeOverride || docType;
-
-      if (cons) {
-        setSelectedConsultationId(cons.id);
-        const diagCombined = [cons.cie10, cons.diagnosis]
-          .filter(Boolean)
-          .join(" - ");
-        setDiagnosisField(
-          diagCombined ||
-            patient?.lastDiagnosis ||
-            initialDiagnosisText ||
-            `${MODAL_CIE10_OPTIONS[0].code} - ${MODAL_CIE10_OPTIONS[0].label}`
-        );
-        setWeightKg(
-          cons.weightKg || patient?.weightKg || initialWeightKg || ""
-        );
-        if (cons.doctor) setDoctorName(cons.doctor);
-
-        const summaryHallazgos = [
-          cons.anamnesis ? `Motivo / Anamnesis: ${cons.anamnesis}` : "",
-          cons.physicalExam ? `Examen Físico: ${cons.physicalExam}` : "",
-          cons.vitals ? `Signos Vitales: ${cons.vitals}` : "",
-          patient
-            ? `Antropometría: Peso ${
-                cons.weightKg || patient.weightKg || "—"
-              } kg · Talla ${patient.heightCm || "—"} cm · PC ${
-                patient.headCircCm || "—"
-              } cm`
-            : "",
-        ]
-          .filter(Boolean)
-          .join("\n");
-
-        const conducta =
-          cons.plan ||
-          (currentKind === "Constancia Niño Sano"
-            ? "Paciente en control de puericultura y niño sano, apto para actividades escolares y recreativas acorde a su edad."
-            : "Continuar controles pediátricos programados y medidas generales indicadas.");
-
-        const reposoAlarmas = [
-          cons.nextControl ? `Próximo control: ${cons.nextControl}.` : "",
-          "Signos de alarma: fiebre persistente o de difícil control, dificultad respiratoria, letargia, rechazo al alimento o vómitos persistentes; acudir a emergencia pediátrica de inmediato.",
-        ]
-          .filter(Boolean)
-          .join(" ");
-
-        if (forceOverwriteText || !certificationText.trim()) {
-          setCertificationText(summaryHallazgos);
-        }
-        if (forceOverwriteText || !aptitudeText.trim()) {
-          setAptitudeText(conducta);
-        }
-        if (forceOverwriteText || !observationsText.trim()) {
-          setObservationsText(reposoAlarmas);
-        }
-        if (cons.plan && (forceOverwriteText || !freePrescriptionText.trim())) {
-          setFreePrescriptionText(cons.plan);
-        }
-      } else if (patient) {
-        setSelectedConsultationId("__NO_CONSULTATION__");
-        setDiagnosisField(
-          patient.lastDiagnosis ||
-            initialDiagnosisText ||
-            `${MODAL_CIE10_OPTIONS[0].code} - ${MODAL_CIE10_OPTIONS[0].label}`
-        );
-        setWeightKg(patient.weightKg || initialWeightKg || "");
-
-        const summaryPatient = [
-          `Paciente: ${patient.name} (${patient.id}) · Cédula: ${
-            patient.cedula || "—"
-          } · Edad: ${patient.age || "—"} (${patient.ageGroup || "—"}) · Sexo: ${
-            patient.sex || "—"
-          }.`,
-          `Representante: ${patient.representative || "—"} (${
-            patient.representativeIdDoc || "—"
-          }) · WhatsApp: ${patient.phone || "—"}.`,
-          `Antropometría actual: Peso ${patient.weightKg || "—"} kg · Talla ${
-            patient.heightCm || "—"
-          } cm · Perímetro Cefálico ${patient.headCircCm || "—"} cm · Al nacer: ${
-            patient.birthAnthropometry || "—"
-          } (${patient.gestationalAge || "—"}).`,
-        ].join("\n");
-
-        if (forceOverwriteText || !certificationText.trim()) {
-          setCertificationText(summaryPatient);
-        }
-        if (forceOverwriteText || !aptitudeText.trim()) {
-          setAptitudeText(
-            currentKind === "Constancia Niño Sano"
-              ? "Paciente en control de puericultura y niño sano, apto para actividades escolares y recreativas acorde a su edad."
-              : "Seguir indicaciones médicas generales y mantener controles pediátricos periódicos."
-          );
-        }
-        if (forceOverwriteText || !observationsText.trim()) {
-          setObservationsText(
-            currentKind === "Justificativo / Reposo"
-              ? "Reposo relativo y cuidados en el hogar según indicación médica. Acudir a consulta si presenta signos de alarma."
-              : "Observar evolución clínica y acudir a consulta ante cualquier signo de alarma o duda del representante."
-          );
-        }
-      }
-    },
-    [
-      selectablePatients,
-      consultations,
-      docType,
-      initialDiagnosisText,
-      initialWeightKg,
-      certificationText,
-      aptitudeText,
-      observationsText,
-      freePrescriptionText,
-    ]
-  );
-
-  useEffect(() => {
-    if (!open) {
-      initializedForOpenRef.current = false;
-      return;
-    }
-    if (initializedForOpenRef.current) return;
-    initializedForOpenRef.current = true;
-
-    const startType = initialDocType || "Récipe Médico";
-    setDocType(startType);
-    setSelectedBatchTypes([startType]);
-    setStatusMessage("");
-    setPrescriptionLines([]);
-    setFreePrescriptionText(initialContentText || "");
-    setSelectedChecks([]);
-    setExtraStudyText("");
-    setIndicationsPrepText("");
-    setCertificationText("");
-    setAptitudeText("");
-    setObservationsText("");
-
-    const initialDoc =
-      defaultDoctor ||
-      doctors[0] ||
-      "Dr. Gustavo Brizuela (Pediatra Puericultor)";
-    setDoctorName(initialDoc);
-
-    const matchedInitial =
-      selectablePatients.find((p) => p.id === initialPatientId) ||
-      selectablePatients[0];
-    const targetPatientId = matchedInitial?.id || "";
-    setSelectedPatientId(targetPatientId);
-    if (targetPatientId) {
-      syncPatientAndConsultation(
-        targetPatientId,
-        initialConsultationId,
-        startType,
-        true
-      );
-    }
-  }, [
-    open,
-    initialDocType,
-    initialPatientId,
-    initialConsultationId,
-    initialContentText,
-    defaultDoctor,
-    doctors,
-    selectablePatients,
-    syncPatientAndConsultation,
-  ]);
-
-  const currentPatient = useMemo(
-    () => selectablePatients.find((p) => p.id === selectedPatientId) || null,
-    [selectablePatients, selectedPatientId]
-  );
-
-  const currentConsultation = useMemo(
-    () =>
-      selectedConsultationId !== "__NO_CONSULTATION__"
-        ? consultations.find((c) => c.id === selectedConsultationId) || null
-        : null,
-    [consultations, selectedConsultationId]
-  );
-
-  const activeDrug = useMemo(
-    () =>
-      MODAL_PEDIATRIC_DRUGS.find((d) => d.id === drugId) ||
-      MODAL_PEDIATRIC_DRUGS[0],
-    [drugId]
-  );
-
-  const calculatedDose = useMemo(() => {
-    const kg = Math.max(0, parseFloat(weightKg) || 0);
-    if (kg <= 0) return null;
-
-    const factor = schedulePreset === "Dosis Reforzada" ? 1.2 : 1;
-    const totalMgDay = kg * activeDrug.mgPerKgPerDay * factor;
-    const mgPerDose = totalMgDay / Math.max(1, activeDrug.dosesPerDay);
-    const mlPerDose = (mgPerDose / Math.max(1, activeDrug.mgPer5Ml)) * 5;
-    const hours = Math.round(24 / Math.max(1, activeDrug.dosesPerDay));
-
-    return {
-      kg,
-      mgPerDose: Number(mgPerDose.toFixed(1)),
-      mlPerDose: Number(mlPerDose.toFixed(1)),
-      hours,
-      line: `${activeDrug.label}: administrar ${mlPerDose.toFixed(
-        1
-      )} mL (${mgPerDose.toFixed(1)} mg) cada ${hours} horas para ${kg} kg (${schedulePreset}).`,
-    };
-  }, [weightKg, activeDrug, schedulePreset]);
-
-  const handleAddDoseToPrescription = () => {
-    if (!calculatedDose) return;
-    setPrescriptionLines((prev) => [...prev, calculatedDose.line]);
-    setFreePrescriptionText((prev) =>
-      prev ? `${prev}\n${calculatedDose.line}` : calculatedDose.line
-    );
-  };
-
-  const toggleChecklistItem = (item: string) => {
-    setSelectedChecks((prev) => {
-      const next = prev.includes(item)
-        ? prev.filter((x) => x !== item)
-        : [...prev, item];
-      if (!indicationsPrepText.trim() && next.length > 0) {
-        setIndicationsPrepText(
-          "Presentarse con ayuno o indicaciones previas según el estudio solicitado y traer resultados anteriores."
-        );
-      }
-      return next;
-    });
-  };
-
-  const handleSelectOrderType = (typeItem: ClinicalDocumentType) => {
-    setDocType(typeItem);
-    setSelectedBatchTypes([typeItem]);
-    setStatusMessage("");
-  };
-
-  const handleToggleBatchOrderType = (typeItem: ClinicalDocumentType) => {
-    setSelectedBatchTypes((prev) => {
-      if (prev.includes(typeItem)) {
-        if (prev.length === 1) {
-          setDocType(typeItem);
-          return prev;
-        }
-        const remaining = prev.filter((t) => t !== typeItem);
-        if (docType === typeItem) {
-          setDocType(remaining[0]);
-        }
-        return remaining;
-      }
-      setDocType(typeItem);
-      return [...prev, typeItem];
-    });
-  };
-
-  const composedContentText = useMemo(
-    () =>
-      buildContentForDocumentType(
-        docType,
-        currentPatient,
-        currentConsultation,
-        weightKg,
-        prescriptionLines,
-        freePrescriptionText,
-        selectedChecks,
-        extraStudyText,
-        indicationsPrepText,
-        certificationText,
-        aptitudeText,
-        observationsText
-      ),
-    [
-      docType,
-      currentPatient,
-      currentConsultation,
-      weightKg,
-      prescriptionLines,
-      freePrescriptionText,
-      selectedChecks,
-      extraStudyText,
-      indicationsPrepText,
-      certificationText,
-      aptitudeText,
-      observationsText,
-    ]
-  );
-
-  const buildDocCode = (typeItem: ClinicalDocumentType, offset = 0) => {
-    const prefix = typeItem
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .replace(/[^A-Za-z]/g, "")
-      .slice(0, 3)
-      .toUpperCase();
-    return `${prefix}-${(Date.now() + offset).toString().slice(-6)}`;
-  };
-
-  const handleSaveDocument = async () => {
-    if (!currentPatient) {
-      setStatusMessage("Selecciona un paciente en la lista desplegable.");
-      return;
-    }
-
-    const typesToCreate =
-      selectedBatchTypes.length > 0 ? selectedBatchTypes : [docType];
-
-    setSaving(true);
-    setStatusMessage("");
-
-    const diagParts = diagnosisField.split(" - ");
-    const parsedCie = diagParts.length > 1 ? diagParts[0].trim() : "Z00.1";
-    const parsedDiagText =
-      diagParts.length > 1
-        ? diagParts.slice(1).join(" - ").trim()
-        : diagnosisField.trim() || "Evaluación clínica pediátrica";
-
-    try {
-      for (let i = 0; i < typesToCreate.length; i++) {
-        const tItem = typesToCreate[i];
-        const specificContent =
-          tItem === docType
-            ? composedContentText
-            : buildContentForDocumentType(
-                tItem,
-                currentPatient,
-                currentConsultation,
-                weightKg,
-                prescriptionLines,
-                freePrescriptionText,
-                selectedChecks,
-                extraStudyText,
-                indicationsPrepText,
-                certificationText,
-                aptitudeText,
-                observationsText
-              );
-
-        const payload: SavedClinicalDocument = {
-          id: buildDocCode(tItem, i),
-          docType: tItem,
-          patientId: currentPatient.id,
-          patientName: currentPatient.name,
-          patientCedula: currentPatient.cedula,
-          patientAge: currentPatient.age,
-          representative: currentPatient.representative,
-          consultationId:
-            selectedConsultationId === "__NO_CONSULTATION__"
-              ? ""
-              : selectedConsultationId,
-          doctorName: doctorName.trim() || "Médico Tratante",
-          cie10Code: parsedCie,
-          diagnosisText: parsedDiagText,
-          allergies: allergiesText.trim() || "Sin alergias registradas",
-          weightKg: String(weightKg || ""),
-          contentText: specificContent,
-          createdAt: new Date().toLocaleString("es-VE"),
-        };
-
-        if (onSaveDocument) {
-          await onSaveDocument(payload);
-        }
-      }
-
-      setStatusMessage(
-        typesToCreate.length > 1
-          ? `Se guardaron ${typesToCreate.length} órdenes (${typesToCreate.join(
-              ", "
-            )}) para ${currentPatient.name} en Farmacia y Órdenes.`
-          : `Orden "${typesToCreate[0]}" guardada para ${currentPatient.name} en Farmacia y Órdenes.`
-      );
-    } catch {
-      setStatusMessage("No se pudo guardar el documento.");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handlePrintPdf = () => {
-    const printWin = window.open("", "_blank", "width=850,height=950");
-    if (!printWin) {
-      setStatusMessage(
-        "Permite las ventanas emergentes en tu navegador para generar el PDF."
-      );
-      return;
-    }
-
-    const isHalf = pdfPageFormat === "half";
-    const pageCssSize = isHalf ? "5.5in 8.5in" : "letter";
-    const docCode = buildDocCode(docType);
-
-    const html = `<!DOCTYPE html>
-<html lang="es">
-<head>
-  <meta charset="utf-8" />
-  <title>${escapeHtml(docType)} - ${escapeHtml(docCode)}</title>
-  <style>
-    @page { size: ${pageCssSize}; margin: 12mm; }
-    body {
-      font-family: Arial, Helvetica, sans-serif;
-      color: #0f172a;
-      margin: 0;
-      padding: 0;
-      font-size: ${isHalf ? "11px" : "13px"};
-      line-height: 1.5;
-    }
-    .header {
-      background: #0f172a;
-      color: #ffffff;
-      padding: ${isHalf ? "12px 14px" : "16px 18px"};
-      border-radius: 8px;
-    }
-    .header h1 { margin: 0; font-size: ${isHalf ? "15px" : "18px"}; }
-    .header p { margin: 3px 0 0; font-size: ${
-      isHalf ? "10px" : "11px"
-    }; color: #cbd5e1; }
-    .doc-title {
-      margin: 14px 0 8px;
-      font-size: ${isHalf ? "14px" : "16px"};
-      font-weight: bold;
-      border-bottom: 2px solid #0284c7;
-      padding-bottom: 4px;
-    }
-    .patient-box {
-      background: #f8fafc;
-      border: 1px solid #cbd5e1;
-      border-radius: 8px;
-      padding: 10px 12px;
-      margin-bottom: 10px;
-    }
-    .allergy-box {
-      background: #fef2f2;
-      border: 1px solid #fca5a5;
-      color: #991b1b;
-      font-weight: bold;
-      border-radius: 8px;
-      padding: 8px 12px;
-      margin-bottom: 14px;
-    }
-    .content-box {
-      min-height: ${isHalf ? "180px" : "280px"};
-      white-space: pre-line;
-      border: 1px solid #e2e8f0;
-      border-radius: 8px;
-      padding: 12px;
-    }
-    .footer {
-      margin-top: 28px;
-      border-top: 1px solid #94a3b8;
-      padding-top: 10px;
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-end;
-      font-size: 11px;
-    }
-    .sign {
-      width: 220px;
-      border-top: 1px solid #0f172a;
-      text-align: center;
-      padding-top: 4px;
-      font-weight: bold;
-    }
-  </style>
-</head>
-<body>
-  <div class="header">
-    <h1>${escapeHtml(clinicHeader.clinicName)}</h1>
-    <p>${escapeHtml(clinicHeader.specialty)} · ${escapeHtml(
-      clinicHeader.mpps
-    )}</p>
-    <p>${escapeHtml(clinicHeader.addressPhone)}</p>
-  </div>
-
-  <div class="doc-title">${escapeHtml(docType)}</div>
-
-  <div class="patient-box">
-    <div><strong>Paciente:</strong> ${escapeHtml(
-      currentPatient?.name || "Paciente seleccionado"
-    )} &nbsp;|&nbsp; <strong>ID:</strong> ${escapeHtml(
-      currentPatient?.id || "—"
-    )} &nbsp;|&nbsp; <strong>Cédula:</strong> ${escapeHtml(
-      currentPatient?.cedula || "—"
-    )} &nbsp;|&nbsp; <strong>Edad:</strong> ${escapeHtml(
-      currentPatient?.age || "—"
-    )} &nbsp;|&nbsp; <strong>Peso:</strong> ${escapeHtml(
-      weightKg || "—"
-    )} kg</div>
-    <div><strong>Representante:</strong> ${escapeHtml(
-      currentPatient?.representative || "—"
-    )} · <strong>Teléfono:</strong> ${escapeHtml(
-      currentPatient?.phone || "—"
-    )}</div>
-    <div><strong>Diagnóstico:</strong> ${escapeHtml(
-      diagnosisField || "—"
-    )}</div>
-  </div>
-
-  <div class="allergy-box">
-    ALERGIAS: ${escapeHtml(
-      (allergiesText || "Sin alergias registradas").toUpperCase()
-    )}
-  </div>
-
-  <div class="content-box">${escapeHtml(
-    composedContentText || "Sin indicaciones registradas."
-  )}</div>
-
-  <div class="footer">
-    <div>
-      <div><strong>Código:</strong> ${escapeHtml(docCode)}</div>
-      <div><strong>Fecha:</strong> ${escapeHtml(
-        new Date().toLocaleDateString("es-VE")
-      )}</div>
-    </div>
-    <div class="sign">
-      ${escapeHtml(doctorName || "Médico Tratante")}<br/>
-      <span style="font-weight:normal;font-size:10px;">Firma y Sello del Médico</span>
-    </div>
-  </div>
-
-  <script>
-    window.onload = function () {
-      window.print();
-    };
-  </script>
-</body>
-</html>`;
-
-    printWin.document.open();
-    printWin.document.write(html);
-    printWin.document.close();
-  };
-
-  const handleSendWhatsAppOrder = () => {
-    const summaryLines = [
-      `*${clinicHeader.clinicName}* — ${docType}`,
-      `Paciente: ${currentPatient?.name || "—"} (${
-        currentPatient?.id || "—"
-      }) · Edad: ${currentPatient?.age || "—"}`,
-      `Representante: ${currentPatient?.representative || "—"}`,
-      `Diagnóstico: ${diagnosisField || "—"}`,
-      `Alergias: ${allergiesText || "Sin alergias registradas"}`,
-      `Detalle:\n${composedContentText || "Sin detalles adicionales."}`,
-      `Médico: ${doctorName || "Médico Tratante"}`,
-    ].join("\n");
-
-    window.open(
-      `https://wa.me/?text=${encodeURIComponent(summaryLines)}`,
-      "_blank",
-      "noopener,noreferrer"
-    );
-  };
-
-  if (!open) return null;
-
-  const docIcon =
-    docType === "Récipe Médico"
-      ? "💊"
-      : docType === "Orden de Laboratorio"
-      ? "🧪"
-      : docType === "Estudios / Eco / Rx"
-      ? "🩻"
-      : "👶";
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 md:p-6 overflow-y-auto">
-      <div className="w-full max-w-2xl rounded-2xl bg-white text-slate-900 border border-slate-200 shadow-2xl overflow-hidden my-auto">
-        <div className="px-6 pt-5 pb-3 flex items-center justify-between gap-3 border-b border-slate-100">
-          <div className="flex items-center gap-2.5">
-            <span className="text-xl leading-none">{docIcon}</span>
-            <h2 className="text-lg font-bold text-slate-900">{docType}</h2>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <select
-              value={docType}
-              onChange={(e) =>
-                handleSelectOrderType(e.target.value as ClinicalDocumentType)
-              }
-              aria-label="Tipo de orden o documento"
-              className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700"
-            >
-              {MODAL_DOCUMENT_TYPES.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </select>
-
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-              aria-label="Cerrar"
-            >
-              ✕
-            </button>
-          </div>
-        </div>
-
-        <div className="p-6 space-y-4 max-h-[76vh] overflow-y-auto text-xs">
-          <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-bold text-slate-800">
-                Tipo de orden a llenar ({selectedBatchTypes.length}{" "}
-                seleccionada{selectedBatchTypes.length === 1 ? "" : "s"}):
-              </span>
-              <span className="text-[11px] text-slate-500">
-                Clic para elegir · Botón (+) para combinar varias
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {MODAL_DOCUMENT_TYPES.map((tItem) => {
-                const isActiveView = docType === tItem;
-                const isInBatch = selectedBatchTypes.includes(tItem);
-                return (
-                  <div
-                    key={tItem}
-                    className={`inline-flex items-center rounded-lg border overflow-hidden text-[11px] font-semibold transition ${
-                      isActiveView
-                        ? "bg-sky-600 text-white border-sky-600 shadow-2xs"
-                        : isInBatch
-                        ? "bg-sky-50 text-sky-900 border-sky-300"
-                        : "bg-white text-slate-700 border-slate-300 hover:bg-slate-100"
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => handleSelectOrderType(tItem)}
-                      className="px-2.5 py-1 text-left"
-                    >
-                      {isActiveView ? "✓ " : ""}
-                      {tItem}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleBatchOrderType(tItem)}
-                      title={
-                        isInBatch
-                          ? `Quitar ${tItem} del lote`
-                          : `Incluir también ${tItem} al guardar`
-                      }
-                      className={`px-1.5 py-1 border-l ${
-                        isActiveView
-                          ? "border-sky-500 hover:bg-sky-700"
-                          : "border-slate-200 hover:bg-slate-200/70"
-                      }`}
-                    >
-                      {isInBatch ? "×" : "+"}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {!currentPatient ? (
-            <div className="rounded-lg bg-sky-50 border border-sky-200 px-4 py-3 text-sky-700 font-medium">
-              Seleccione un paciente para cargar su ficha clínica...
-            </div>
-          ) : (
-            <div className="rounded-lg bg-sky-50 border border-sky-200 px-4 py-3 text-sky-950 space-y-2">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <p className="text-sm font-extrabold text-slate-950">
-                    {currentPatient.name}
-                  </p>
-                  <p className="text-[11px] text-sky-900 mt-0.5">
-                    <strong>ID:</strong> {currentPatient.id} ·{" "}
-                    <strong>Nacimiento:</strong>{" "}
-                    {currentPatient.birthDate || "—"} · <strong>Edad:</strong>{" "}
-                    {currentPatient.age || "—"} ({currentPatient.ageGroup || "—"})
-                    · <strong>Sexo:</strong> {currentPatient.sex || "—"} ·{" "}
-                    <strong>Sangre:</strong>{" "}
-                    {currentPatient.bloodGroup || "—"}
-                  </p>
-                </div>
-                <span className="rounded-md bg-rose-100 border border-rose-200 px-2.5 py-1 text-[11px] font-bold text-rose-800">
-                  Alergias: {allergiesText || "Sin alergias registradas"}
-                </span>
-              </div>
-
-              <div className="text-[11px] text-sky-900 border-t border-sky-200/80 pt-1.5 space-y-1">
-                <div>
-                  <strong>Cédula:</strong> {currentPatient.cedula || "—"} ·{" "}
-                  <strong>Representante:</strong>{" "}
-                  {currentPatient.representative || "—"} (
-                  {currentPatient.representativeIdDoc || "—"}) ·{" "}
-                  <strong>WhatsApp:</strong> {currentPatient.phone || "—"} ·{" "}
-                  <strong>Correo:</strong> {currentPatient.email || "—"}
-                </div>
-                <div>
-                  <strong>Antropometría:</strong> Peso{" "}
-                  {weightKg || currentPatient.weightKg || "—"} kg · Talla{" "}
-                  {currentPatient.heightCm || "—"} cm · PC{" "}
-                  {currentPatient.headCircCm || "—"} cm ·{" "}
-                  <strong>Al nacer:</strong>{" "}
-                  {currentPatient.birthAnthropometry || "—"} (
-                  {currentPatient.gestationalAge || "—"}) ·{" "}
-                  <strong>Dirección:</strong> {currentPatient.address || "—"}
-                </div>
-                <div>
-                  <strong>Último diagnóstico:</strong>{" "}
-                  {currentPatient.lastDiagnosis || "—"}
-                </div>
-              </div>
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Paciente
-              </label>
-              <select
-                value={selectedPatientId}
-                onChange={(e) => {
-                  const nextId = e.target.value;
-                  setSelectedPatientId(nextId);
-                  syncPatientAndConsultation(nextId, undefined, docType, true);
-                }}
-                className="w-full rounded-lg border-2 border-sky-500 bg-white px-3 py-2 text-xs font-semibold text-slate-900 outline-none"
-              >
-                <option value="">-- Seleccionar paciente --</option>
-                {selectablePatients.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Consulta vinculada
-              </label>
-              <select
-                value={selectedConsultationId}
-                onChange={(e) => {
-                  const nextConsId = e.target.value;
-                  setSelectedConsultationId(nextConsId);
-                  syncPatientAndConsultation(
-                    selectedPatientId,
-                    nextConsId,
-                    docType,
-                    true
-                  );
-                }}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 outline-none"
-              >
-                <option value="__NO_CONSULTATION__">
-                  -- Sin consulta vinculada --
-                </option>
-                {consultations.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.id} · {c.patientName || "Paciente"}{" "}
-                    {c.cie10 ? `[${c.cie10}]` : ""}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Médico Tratante
-              </label>
-              <select
-                value={doctorName}
-                onChange={(e) => setDoctorName(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 outline-none"
-              >
-                {doctors.length > 0 ? (
-                  doctors.map((doc) => (
-                    <option key={doc} value={doc}>
-                      {doc}
-                    </option>
-                  ))
-                ) : (
-                  <option value={doctorName || "Médico Tratante"}>
-                    {doctorName || "Médico Tratante"}
-                  </option>
-                )}
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1">
-              Diagnóstico (CIE-10 / Descripción)
-            </label>
-            <input
-              type="text"
-              list="cie10-autofill-options"
-              value={diagnosisField}
-              onChange={(e) => setDiagnosisField(e.target.value)}
-              placeholder="Ej. Z00.1 - Control de salud de rutina del niño (Puericultura)"
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder-slate-400 outline-none"
-            />
-            <datalist id="cie10-autofill-options">
-              {MODAL_CIE10_OPTIONS.map((opt) => (
-                <option key={opt.code} value={`${opt.code} - ${opt.label}`} />
-              ))}
-            </datalist>
-          </div>
-
-          {docType === "Récipe Médico" && (
-            <>
-              <div className="rounded-xl border border-slate-200 border-l-4 border-l-sky-600 bg-slate-50/70 p-3.5 space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-                  <div className="sm:col-span-5">
-                    <label className="block font-semibold text-slate-700 mb-1">
-                      Fármaco y Presentación Pediátrica
-                    </label>
-                    <select
-                      value={drugId}
-                      onChange={(e) => setDrugId(e.target.value)}
-                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900"
-                    >
-                      {MODAL_PEDIATRIC_DRUGS.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="sm:col-span-4">
-                    <label className="block font-semibold text-slate-700 mb-1">
-                      Esquema / Pauta Estándar
-                    </label>
-                    <select
-                      value={schedulePreset}
-                      onChange={(e) => setSchedulePreset(e.target.value)}
-                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900"
-                    >
-                      <option value="Dosis Estándar">Dosis Estándar</option>
-                      <option value="Dosis Reforzada">Dosis Reforzada</option>
-                    </select>
-                  </div>
-
-                  <div className="sm:col-span-3">
-                    <label className="block font-semibold text-slate-700 mb-1">
-                      Peso (kg)
-                    </label>
-                    <input
-                      type="number"
-                      step="0.1"
-                      min="0.5"
-                      value={weightKg}
-                      onChange={(e) => setWeightKg(e.target.value)}
-                      placeholder="kg"
-                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900 placeholder-slate-400"
-                    />
-                  </div>
-                </div>
-
-                <div className="rounded-lg bg-emerald-50/90 border border-emerald-200 px-3 py-2 flex items-center justify-between gap-2">
-                  <span className="text-emerald-800 font-medium">
-                    {calculatedDose
-                      ? `Dosis calculada: ${calculatedDose.mlPerDose} mL (${calculatedDose.mgPerDose} mg) cada ${calculatedDose.hours} h para ${calculatedDose.kg} kg.`
-                      : "Ingrese peso (kg) para calcular dosis."}
-                  </span>
-
-                  <button
-                    type="button"
-                    disabled={!calculatedDose}
-                    onClick={handleAddDoseToPrescription}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                      calculatedDose
-                        ? "bg-sky-600 text-white hover:bg-sky-700"
-                        : "bg-slate-400 text-white cursor-not-allowed"
-                    }`}
-                  >
-                    + Agregar
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Medicamentos / Tratamiento que se le está enviando
-                </label>
-                <textarea
-                  rows={4}
-                  value={freePrescriptionText}
-                  onChange={(e) => setFreePrescriptionText(e.target.value)}
-                  placeholder="Los medicamentos agregados aparecerán aquí o puede escribir libremente..."
-                  className="w-full rounded-lg border border-slate-300 bg-white p-3 text-xs text-slate-900 placeholder-slate-400 outline-none"
-                />
-              </div>
-            </>
-          )}
-
-          {(docType === "Orden de Laboratorio" ||
-            docType === "Estudios / Eco / Rx") && (
-            <>
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  {docType === "Orden de Laboratorio"
-                    ? "Seleccionar Exámenes"
-                    : "Seleccionar Estudios"}
-                </label>
-                <div className="max-h-40 overflow-y-auto rounded-lg border border-slate-300 bg-white divide-y divide-slate-100">
-                  {(docType === "Orden de Laboratorio"
-                    ? MODAL_LAB_ITEMS
-                    : MODAL_IMAGING_ITEMS
-                  ).map((item) => (
-                    <label
-                      key={item}
-                      className="flex items-center gap-2.5 px-3.5 py-2 cursor-pointer hover:bg-slate-50"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={selectedChecks.includes(item)}
-                        onChange={() => toggleChecklistItem(item)}
-                        className="h-3.5 w-3.5 rounded border-slate-300"
-                      />
-                      <span className="text-slate-800">{item}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Otro examen o estudio adicional (opcional)
-                </label>
-                <input
-                  type="text"
-                  value={extraStudyText}
-                  onChange={(e) => setExtraStudyText(e.target.value)}
-                  placeholder="Otro examen o estudio adicional (opcional)"
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder-slate-400 outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Indicaciones / Preparación
-                </label>
-                <textarea
-                  rows={2}
-                  value={indicationsPrepText}
-                  onChange={(e) => setIndicationsPrepText(e.target.value)}
-                  placeholder="Indicación clara de cómo tomar el tratamiento o preparación..."
-                  className="w-full rounded-lg border border-slate-300 bg-white p-3 text-xs text-slate-900 placeholder-slate-400 outline-none"
-                />
-              </div>
-            </>
-          )}
-
-          {(docType === "Constancia Niño Sano" ||
-            docType === "Justificativo / Reposo" ||
-            docType === "Informe Médico") && (
-            <>
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  {docType === "Constancia Niño Sano"
-                    ? "Certificación de Control de Niño Sano / Puericultura"
-                    : docType === "Justificativo / Reposo"
-                    ? "Motivo de Justificativo / Reposo Médico"
-                    : "Resumen Clínico y Hallazgos"}
-                </label>
-                <textarea
-                  rows={3}
-                  value={certificationText}
-                  onChange={(e) => setCertificationText(e.target.value)}
-                  placeholder="Resumen clínico y hallazgos del paciente..."
-                  className="w-full rounded-lg border border-slate-300 bg-white p-3 text-xs text-slate-900 placeholder-slate-400 outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  {docType === "Constancia Niño Sano"
-                    ? "Aptitud Escolar / Guardería y Recomendaciones"
-                    : "Indicaciones / Conducta"}
-                </label>
-                <textarea
-                  rows={2}
-                  value={aptitudeText}
-                  onChange={(e) => setAptitudeText(e.target.value)}
-                  placeholder="Indicación clara de cómo tomar el tratamiento o conducta..."
-                  className="w-full rounded-lg border border-slate-300 bg-white p-3 text-xs text-slate-900 placeholder-slate-400 outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Observaciones / Reposo / Signos de alarma
-                </label>
-                <textarea
-                  rows={2}
-                  value={observationsText}
-                  onChange={(e) => setObservationsText(e.target.value)}
-                  placeholder="Días de reposo, signos de alarma o recomendaciones adicionales..."
-                  className="w-full rounded-lg border border-slate-300 bg-white p-3 text-xs text-slate-900 placeholder-slate-400 outline-none"
-                />
-              </div>
-            </>
-          )}
-
-          {statusMessage && (
-            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-900">
-              {statusMessage}
-            </div>
-          )}
-        </div>
-
-        <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              value={pdfPageFormat}
-              onChange={(e) =>
-                setPdfPageFormat(e.target.value as "letter" | "half")
-              }
-              aria-label="Tamaño de página PDF"
-              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-medium text-slate-700"
-            >
-              <option value="letter">PDF Carta</option>
-              <option value="half">PDF Media Carta</option>
-            </select>
-
-            <button
-              type="button"
-              onClick={handlePrintPdf}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-semibold text-slate-800 hover:bg-slate-100"
-            >
-              Imprimir / PDF
-            </button>
-
-            <button
-              type="button"
-              onClick={handleSendWhatsAppOrder}
-              className="rounded-lg bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-700"
-            >
-              Enviar WhatsApp
-            </button>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-100"
-            >
-              Cancelar
-            </button>
-
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => void handleSaveDocument()}
-              className="rounded-lg bg-sky-600 px-4 py-1.5 font-bold text-white hover:bg-sky-700 disabled:opacity-60"
-            >
-              {saving
-                ? "Guardando..."
-                : selectedBatchTypes.length > 1
-                ? `Guardar ${selectedBatchTypes.length} Órdenes`
-                : "Guardar Orden"}
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
 }
 
 export default function Page() {
   const [role, setRole] = useState<string>("cliente");
   const [roleReady, setRoleReady] = useState<boolean>(false);
+  const [ownerViewingClientCrm, setOwnerViewingClientCrm] =
+    useState<boolean>(false);
   const [themeId, setThemeId] = useState<ThemePresetId>("zafiro_suave");
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
@@ -3196,6 +103,17 @@ export default function Page() {
     DEFAULT_SPREADSHEET_ID
   );
 
+  const [bcvRate, setBcvRate] = useState<number>(DEFAULT_BCV_RATE);
+  const [clinicConfig, setClinicConfig] = useState<ClinicConfigSettings>({
+    clinicName: "Clínica del Niño Sano",
+    doctorTitular: "Dr. Gustavo Brizuela (Pediatra Puericultor)",
+    specialty: "Pediatría Médica y Puericultura",
+    mpps: "MPPS 104521 · CMDLT 8452",
+    addressPhone: "Caracas / Valencia · Atención Pediátrica Integral",
+    bcvRate: DEFAULT_BCV_RATE,
+  });
+
+  // Owner SaaS State
   const [ownerMenu, setOwnerMenu] =
     useState<OwnerMenuKey>("Métricas y Resumen");
   const [clients, setClients] =
@@ -3203,35 +121,22 @@ export default function Page() {
   const [selectedClientId, setSelectedClientId] = useState<string>(
     INITIAL_SAAS_CLIENTS[0].id
   );
-  const [selectedModuleId, setSelectedModuleId] = useState<string>("MOD-2");
-
-  const [editingClientId, setEditingClientId] = useState<string | null>(null);
-  const [clientName, setClientName] = useState<string>("");
-  const [ownerName, setOwnerName] = useState<string>("");
-  const [email, setEmail] = useState<string>("");
-  const [selectedFormModuleId, setSelectedFormModuleId] =
-    useState<string>("MOD-2");
-  const [status, setStatus] =
-    useState<SaasClientAccount["status"]>("Activo");
-  const [dueDate, setDueDate] = useState<string>("15/01/2027");
-  const [userLimit, setUserLimit] = useState<number>(3);
-
-  const [newUserName, setNewUserName] = useState<string>("");
-  const [newUsername, setNewUsername] = useState<string>("");
-  const [newUserRole, setNewUserRole] = useState<string>("Médico");
-  const [passwordTargetUserId, setPasswordTargetUserId] = useState<string>(
-    INITIAL_SAAS_CLIENTS[0].users[0]?.id || ""
+  const [modules, setModules] = useState<SaasModuleSpec[]>(DEFAULT_SAAS_MODULES);
+  const [cashMovements, setCashMovements] = useState<OwnerCashMovement[]>(
+    INITIAL_OWNER_CASH_MOVEMENTS
   );
-  const [nextPasswordValue, setNextPasswordValue] = useState<string>("");
+
   const [actionFeedback, setActionFeedback] = useState<string>("");
 
-  const [clinicalTab, setClinicalTab] = useState<string>("Pacientes");
+  // Clinical CRM State
+  const [clinicalTab, setClinicalTab] = useState<string>("Consultas");
+  const [clinicalViewMode, setClinicalViewMode] = useState<ViewMode>("table");
   const [searchTerm, setSearchTerm] = useState<string>("");
   const [headers, setHeaders] = useState<string[]>(
-    DEFAULT_MODULE_FIELDS.Pacientes
+    DEFAULT_MODULE_FIELDS.Consultas
   );
   const [records, setRecords] = useState<Record<string, string>[]>(
-    INITIAL_SEED_RECORDS.Pacientes
+    INITIAL_SEED_RECORDS.Consultas
   );
   const [patientOptions, setPatientOptions] =
     useState<PatientSummaryOption[]>(INITIAL_PATIENTS);
@@ -3240,9 +145,9 @@ export default function Page() {
   >(INITIAL_CONSULTATIONS);
   const [doctorOptions, setDoctorOptions] = useState<string[]>([
     "Dr. Gustavo Brizuela (Pediatra Puericultor)",
-    "Dra. Valentina Rojas",
-    "Dr. Carlos Rivas",
+    "Dra. Ana Karina Silva (Pediatra Neumonólogo)",
   ]);
+  const [doctorProfiles, setDoctorProfiles] = useState<DoctorProfile[]>([]);
   const [savedDocuments, setSavedDocuments] = useState<SavedClinicalDocument[]>(
     []
   );
@@ -3253,10 +158,7 @@ export default function Page() {
   } | null>(null);
 
   const sheetCacheRef = useRef<
-    Record<
-      string,
-      { headers: string[]; records: Record<string, string>[] }
-    >
+    Record<string, { headers: string[]; records: Record<string, string>[] }>
   >({});
 
   const patientOptionsRef = useRef<PatientSummaryOption[]>(INITIAL_PATIENTS);
@@ -3265,21 +167,15 @@ export default function Page() {
   const savedDocumentsRef = useRef<SavedClinicalDocument[]>([]);
   savedDocumentsRef.current = savedDocuments;
 
+  // Billing & Inventory State
   const [billingRecords, setBillingRecords] = useState<BillingRecord[]>(
     INITIAL_BILLING_RECORDS
   );
   const [serviceCosts, setServiceCosts] = useState<ServiceCostItem[]>(
     INITIAL_SERVICE_COSTS
   );
-  const [billingFilter, setBillingFilter] = useState<
-    "Todos" | "Pagado" | "Presupuesto"
-  >("Todos");
-  const [activeBillingId, setActiveBillingId] = useState<string>("COB-004");
   const [billingModalOpen, setBillingModalOpen] = useState<boolean>(false);
   const [editingBillingId, setEditingBillingId] = useState<string | null>(null);
-  const [receiptBilling, setReceiptBilling] = useState<BillingRecord | null>(
-    null
-  );
   const [billingForm, setBillingForm] = useState({
     patientId: "PAC-001",
     representative: "María Elena Ramos",
@@ -3296,11 +192,6 @@ export default function Page() {
   const [inventoryItems, setInventoryItems] = useState<InventoryItemRecord[]>(
     INITIAL_INVENTORY_ITEMS
   );
-  const [inventoryFilter, setInventoryFilter] = useState<
-    "Todos" | "Stock Crítico" | "Biológicos / Vacunas" | "Descartables"
-  >("Todos");
-  const [editingCostId, setEditingCostId] = useState<string | null>(null);
-  const [editingCostValue, setEditingCostValue] = useState<string>("");
   const [inventoryModalOpen, setInventoryModalOpen] = useState<boolean>(false);
   const [editingInventoryId, setEditingInventoryId] = useState<string | null>(
     null
@@ -3345,7 +236,8 @@ export default function Page() {
     string | undefined
   >(undefined);
 
-  const isOwner = normalizeRole(role) === "propietario";
+  const isOwnerRole = normalizeRole(role) === "propietario";
+  const showOwnerDashboard = isOwnerRole && !ownerViewingClientCrm;
   const theme = THEME_PRESETS[themeId] || THEME_PRESETS.zafiro_suave;
 
   const selectedClient = useMemo(
@@ -3353,12 +245,24 @@ export default function Page() {
     [clients, selectedClientId]
   );
 
-  const selectedModule = useMemo(
-    () =>
-      SAAS_MODULES.find((m) => m.id === selectedModuleId) || SAAS_MODULES[1],
-    [selectedModuleId]
-  );
+  // Determine allowed clinical tabs for the active client's module
+  const allowedClinicalNav = useMemo(() => {
+    if (isOwnerRole && ownerViewingClientCrm) {
+      return CLINICAL_NAV;
+    }
+    const matchedMod = modules.find(
+      (m) =>
+        m.id === selectedClient?.moduleId ||
+        m.name === selectedClient?.planName
+    );
+    const tabs =
+      matchedMod?.includedTabs && matchedMod.includedTabs.length > 0
+        ? matchedMod.includedTabs
+        : ALL_CLINICAL_TABS;
+    return CLINICAL_NAV.filter((nav) => tabs.includes(nav.name));
+  }, [isOwnerRole, ownerViewingClientCrm, modules, selectedClient]);
 
+  // Initial load from localStorage + SaaS Master Google Sheets
   useEffect(() => {
     try {
       const params = new URLSearchParams(window.location.search);
@@ -3387,21 +291,249 @@ export default function Page() {
       if (savedClientId && savedClientId.trim()) {
         setSelectedClientId(savedClientId.trim());
       }
+
+      const savedBcv = window.localStorage.getItem(BCV_STORAGE_KEY);
+      if (savedBcv) {
+        const parsedBcv = parseFloat(savedBcv);
+        if (Number.isFinite(parsedBcv) && parsedBcv > 0) {
+          setBcvRate(parsedBcv);
+        }
+      }
+
+      const localClients = safeReadLocalJson<SaasClientAccount[]>(
+        CLIENTS_STORAGE_KEY,
+        []
+      );
+      if (localClients.length > 0) setClients(localClients);
+
+      const localMods = safeReadLocalJson<SaasModuleSpec[]>(
+        MODULES_STORAGE_KEY,
+        []
+      );
+      if (localMods.length > 0) setModules(localMods);
+
+      const localCash = safeReadLocalJson<OwnerCashMovement[]>(
+        CASH_STORAGE_KEY,
+        []
+      );
+      if (localCash.length > 0) setCashMovements(localCash);
     } catch {
-      // Sin acceso a storage
+      // Ignore storage errors
     } finally {
       setRoleReady(true);
     }
   }, []);
 
+  // Load SaaS master sheets (Clientes_SaaS, Modulos_SaaS, Finanzas_Propietario)
+  useEffect(() => {
+    if (!roleReady) return;
+    let cancelled = false;
+
+    const loadMasterSaas = async () => {
+      try {
+        const [clientsRes, modsRes, cashRes] = await Promise.all([
+          fetch(
+            `/api/sheets?sheet=Clientes_SaaS&spreadsheetId=${encodeURIComponent(
+              DEFAULT_SPREADSHEET_ID
+            )}`,
+            { cache: "no-store" }
+          ),
+          fetch(
+            `/api/sheets?sheet=Modulos_SaaS&spreadsheetId=${encodeURIComponent(
+              DEFAULT_SPREADSHEET_ID
+            )}`,
+            { cache: "no-store" }
+          ),
+          fetch(
+            `/api/sheets?sheet=Finanzas_Propietario&spreadsheetId=${encodeURIComponent(
+              DEFAULT_SPREADSHEET_ID
+            )}`,
+            { cache: "no-store" }
+          ),
+        ]);
+
+        if (cancelled) return;
+
+        if (modsRes.ok) {
+          const modsData: SheetsApiResponse = await modsRes.json();
+          if (
+            Array.isArray(modsData.records) &&
+            modsData.records.length > 0
+          ) {
+            const parsedMods: SaasModuleSpec[] = modsData.records.map(
+              (r, i) => {
+                const rawTabs = pickField(r, ["Pestañas Incluidas", "Tabs"]);
+                const tabs = rawTabs
+                  ? rawTabs
+                      .split(",")
+                      .map((t) => t.trim())
+                      .filter(Boolean)
+                  : ALL_CLINICAL_TABS;
+                return {
+                  id: pickField(r, ["ID Módulo", "ID"]) || `MOD-${i + 1}`,
+                  name: pickField(r, ["Nombre"]) || `Módulo ${i + 1}`,
+                  priceUsd: parseNumericValue(
+                    pickField(r, ["Precio USD", "Precio"])
+                  ),
+                  maxUsers:
+                    parseInt(pickField(r, ["Máx Usuarios"]), 10) || 3,
+                  summary: pickField(r, ["Resumen"]) || "",
+                  dataAndPermissions:
+                    pickField(r, ["Permisos y Alcance"]) || "",
+                  includedTabs: tabs.length > 0 ? tabs : ALL_CLINICAL_TABS,
+                  active:
+                    pickField(r, ["Estado"]).toLowerCase() !== "inactivo",
+                };
+              }
+            );
+            setModules(parsedMods);
+            safeWriteLocalJson(MODULES_STORAGE_KEY, parsedMods);
+          }
+        }
+
+        if (clientsRes.ok) {
+          const clientsData: SheetsApiResponse = await clientsRes.json();
+          if (
+            Array.isArray(clientsData.records) &&
+            clientsData.records.length > 0
+          ) {
+            const parsedClients: SaasClientAccount[] = clientsData.records.map(
+              (r, i) => {
+                const rawUsersJson = pickField(r, ["Usuarios JSON"]);
+                let parsedUsers: SaasClientAccount["users"] = [];
+                if (rawUsersJson) {
+                  try {
+                    const arr = JSON.parse(rawUsersJson);
+                    if (Array.isArray(arr)) parsedUsers = arr;
+                  } catch {
+                    // Fallback below
+                  }
+                }
+                const cName =
+                  pickField(r, ["Nombre Clínica / Médico", "Nombre"]) ||
+                  `Clínica ${i + 1}`;
+                const cEmail = pickField(r, ["Email Acceso", "Email"]) || "";
+                const rawStatus = pickField(r, ["Estado"]) || "Activo";
+                const normalizedStatus: SaasClientAccount["status"] =
+                  rawStatus.toLowerCase().includes("suspend")
+                    ? "Suspendido"
+                    : rawStatus.toLowerCase().includes("vencer") ||
+                      rawStatus.toLowerCase().includes("pend")
+                    ? "Por vencer"
+                    : "Activo";
+
+                if (parsedUsers.length === 0) {
+                  parsedUsers = [
+                    {
+                      id: `USR-${i + 1}01`,
+                      name: cName,
+                      username: (cEmail.split("@")[0] || "admin").toLowerCase(),
+                      roleLabel: "Administrador Clínica",
+                      active: true,
+                    },
+                  ];
+                }
+
+                return {
+                  id: pickField(r, ["ID Cliente", "ID"]) || `CLI-00${i + 1}`,
+                  clientName: cName,
+                  ownerName:
+                    pickField(r, ["Titular", "Responsable", "Nombre Clínica / Médico"]) ||
+                    cName,
+                  email: cEmail,
+                  accessPassword:
+                    pickField(r, ["Clave Acceso", "Clave"]) || "Crm2026*",
+                  spreadsheetId:
+                    pickField(r, ["Spreadsheet ID"]) || DEFAULT_SPREADSHEET_ID,
+                  planName:
+                    pickField(r, ["Módulo", "Plan"]) ||
+                    "Módulo Pediátrico Integral",
+                  monthlyPriceUsd:
+                    parseNumericValue(pickField(r, ["Precio"])) || 45,
+                  status: normalizedStatus,
+                  dueDate:
+                    pickField(r, ["Fecha Vencimiento"]) || "15/01/2027",
+                  moduleIds: ["MOD-1", "MOD-2", "MOD-3"],
+                  userLimit:
+                    parseInt(pickField(r, ["Límite Usuarios"]), 10) || 5,
+                  users: parsedUsers,
+                  notes: pickField(r, ["Notas"]) || "",
+                };
+              }
+            );
+            setClients(parsedClients);
+            safeWriteLocalJson(CLIENTS_STORAGE_KEY, parsedClients);
+          }
+        }
+
+        if (cashRes.ok) {
+          const cashData: SheetsApiResponse = await cashRes.json();
+          if (
+            Array.isArray(cashData.records) &&
+            cashData.records.length > 0
+          ) {
+            const parsedCash: OwnerCashMovement[] = cashData.records.map(
+              (r, i) => {
+                const rawType = pickField(r, ["Tipo"]).toLowerCase();
+                const rawStat = pickField(r, ["Estado"]).toLowerCase();
+                return {
+                  id:
+                    pickField(r, ["ID Movimiento", "ID"]) ||
+                    `FIN-${String(i + 1).padStart(3, "0")}`,
+                  date:
+                    pickField(r, ["Fecha"]) ||
+                    new Date().toLocaleDateString("es-VE"),
+                  type: rawType.includes("sal") ? "Salida" : "Entrada",
+                  category: pickField(r, ["Categoría"]) || "Suscripción",
+                  counterparty:
+                    pickField(r, ["Cliente / Proveedor", "Cliente"]) || "—",
+                  concept: pickField(r, ["Concepto"]) || "Movimiento",
+                  amountUsd: parseNumericValue(
+                    pickField(r, ["Monto USD", "Monto"])
+                  ),
+                  bcvRate:
+                    parseNumericValue(pickField(r, ["Tasa BCV"])) ||
+                    DEFAULT_BCV_RATE,
+                  method:
+                    (pickField(r, [
+                      "Método de Pago",
+                    ]) as OwnerCashMovement["method"]) || "Pago Móvil",
+                  reference: pickField(r, ["Referencia"]) || "N/A",
+                  status: rawStat.includes("pend")
+                    ? "Pendiente"
+                    : rawStat.includes("pag")
+                    ? "Pagado"
+                    : "Recibido",
+                  notes: pickField(r, ["Notas"]) || "",
+                };
+              }
+            );
+            setCashMovements(parsedCash);
+            safeWriteLocalJson(CASH_STORAGE_KEY, parsedCash);
+          }
+        }
+      } catch {
+        // Keep localStorage / initial seeds
+      }
+    };
+
+    void loadMasterSaas();
+    return () => {
+      cancelled = true;
+    };
+  }, [roleReady]);
+
   const persistRole = useCallback((nextRole: string) => {
     const clean = nextRole.trim() || "cliente";
     setRole(clean);
+    if (clean.toLowerCase() !== "propietario") {
+      setOwnerViewingClientCrm(false);
+    }
     try {
       window.localStorage.setItem(ROLE_STORAGE_KEY, clean);
       window.sessionStorage.setItem(ROLE_STORAGE_KEY, clean);
     } catch {
-      // Sin acceso a storage
+      // Ignore
     }
   }, []);
 
@@ -3410,7 +542,7 @@ export default function Page() {
     try {
       window.localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
     } catch {
-      // Sin acceso a storage
+      // Ignore
     }
   }, []);
 
@@ -3421,7 +553,7 @@ export default function Page() {
     try {
       window.localStorage.setItem(SHEET_ID_STORAGE_KEY, clean);
     } catch {
-      // Sin acceso a storage
+      // Ignore
     }
   }, []);
 
@@ -3432,16 +564,56 @@ export default function Page() {
       const acc = clients.find((c) => c.id === nextClientId);
       if (acc?.spreadsheetId) {
         setSpreadsheetId(acc.spreadsheetId);
+        try {
+          window.localStorage.setItem(SHEET_ID_STORAGE_KEY, acc.spreadsheetId);
+        } catch {
+          // Ignore
+        }
       }
       try {
         window.localStorage.setItem(CLIENT_ID_STORAGE_KEY, nextClientId);
       } catch {
-        // Sin acceso a storage
+        // Ignore
       }
     },
     [clients]
   );
 
+  const handleChangeBcvRate = useCallback(
+    async (nextRate: number) => {
+      setBcvRate(nextRate);
+      setClinicConfig((prev) => ({ ...prev, bcvRate: nextRate }));
+      try {
+        window.localStorage.setItem(BCV_STORAGE_KEY, String(nextRate));
+      } catch {
+        // Ignore
+      }
+      setActionFeedback(
+        `Tasa BCV actualizada a Bs. ${formatBcvRate(nextRate)} / USD.`
+      );
+      try {
+        await fetch("/api/sheets", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sheet: "Configuracion",
+            spreadsheetId:
+              spreadsheetId.trim() ||
+              selectedClient?.spreadsheetId ||
+              DEFAULT_SPREADSHEET_ID,
+            configUpdates: {
+              "Tasa BCV Referencia (Bs./USD)": String(nextRate),
+            },
+          }),
+        });
+      } catch {
+        // Local update applied
+      }
+    },
+    [spreadsheetId, selectedClient]
+  );
+
+  // Load clinical sheet data cleanly (no seed contamination over real rows!)
   const loadClinicalSheet = useCallback(
     async (
       tabName: string,
@@ -3462,13 +634,198 @@ export default function Page() {
           : INITIAL_PATIENTS;
       const currentDocs = savedDocumentsRef.current;
 
-      if (
-        tabName === "Configuracion" ||
-        tabName === "Presupuestos y Caja" ||
-        tabName === "Inventario Vacunas e Insumos"
-      ) {
-        setLoadingSheet(false);
+      const activeSheetId =
+        spreadsheetId.trim() ||
+        selectedClient?.spreadsheetId ||
+        DEFAULT_SPREADSHEET_ID;
+
+      if (tabName === "Configuracion") {
+        setLoadingSheet(true);
         setSheetError("");
+        try {
+          const res = await fetch(
+            `/api/sheets?sheet=Configuracion&spreadsheetId=${encodeURIComponent(
+              activeSheetId
+            )}`,
+            { signal, cache: "no-store" }
+          );
+          const data: SheetsApiResponse = await res.json();
+          if (res.ok && data.configMap) {
+            const cfg = data.configMap;
+            const parsedBcv = parseNumericValue(
+              cfg["Tasa BCV Referencia (Bs./USD)"] || cfg["Tasa BCV"]
+            );
+            setClinicConfig((prev) => ({
+              clinicName:
+                cfg["Nombre del Centro Clínico"] ||
+                selectedClient?.clientName ||
+                prev.clinicName,
+              doctorTitular: cfg["Pediatra Titular"] || prev.doctorTitular,
+              specialty: cfg["Especialidad Médica"] || prev.specialty,
+              mpps: cfg["Cédula de Identidad"]
+                ? `C.I. ${cfg["Cédula de Identidad"]}`
+                : prev.mpps,
+              addressPhone: prev.addressPhone,
+              bcvRate: parsedBcv > 0 ? parsedBcv : prev.bcvRate,
+            }));
+            if (parsedBcv > 0) {
+              setBcvRate(parsedBcv);
+            }
+          }
+        } catch {
+          // Keep defaults
+        } finally {
+          setLoadingSheet(false);
+        }
+        return;
+      }
+
+      if (tabName === "Presupuestos y Caja") {
+        setLoadingSheet(true);
+        setSheetError("");
+        try {
+          const res = await fetch(
+            `/api/sheets?sheet=${encodeURIComponent(
+              tabName
+            )}&spreadsheetId=${encodeURIComponent(activeSheetId)}`,
+            { signal, cache: "no-store" }
+          );
+          const data: SheetsApiResponse = await res.json();
+          if (
+            res.ok &&
+            Array.isArray(data.records) &&
+            data.records.length > 0
+          ) {
+            const parsedBilling: BillingRecord[] = data.records
+              .filter((r) => !isBannerOrHeaderNoiseRow(r))
+              .map((r, i) => {
+                const pid = pickField(r, ["ID Paciente"]);
+                const pat = currentPatients.find((p) => p.id === pid);
+                const rawStat = pickField(r, [
+                  "Estado de Pago",
+                  "Estado",
+                ]).toLowerCase();
+                const statusVal: BillingRecord["status"] = rawStat.includes(
+                  "presupuesto"
+                )
+                  ? "Presupuesto"
+                  : rawStat.includes("pend")
+                  ? "Pendiente"
+                  : "Pagado";
+                const concept =
+                  pickField(r, ["Concepto / Servicio", "Concepto"]) ||
+                  "Servicio médico";
+                return {
+                  id:
+                    pickField(r, ["ID Cobro", "ID"]) ||
+                    `COB-${String(i + 1).padStart(3, "0")}`,
+                  date:
+                    pickField(r, ["Fecha"]) ||
+                    new Date().toLocaleDateString("es-VE"),
+                  patientId: pid || pat?.id || "PAC-001",
+                  patientName:
+                    pickField(r, ["Nombre Paciente", "Paciente"]) ||
+                    pat?.name ||
+                    "Paciente",
+                  representative:
+                    pickField(r, ["Representante"]) ||
+                    pat?.representative ||
+                    "—",
+                  phone: pat?.phone || "—",
+                  category: concept.toLowerCase().includes("consulta")
+                    ? "Consulta"
+                    : "Otro Servicio",
+                  concept,
+                  amountUsd: parseNumericValue(
+                    pickField(r, ["Monto USD ($)", "Monto USD"])
+                  ),
+                  method:
+                    (pickField(r, [
+                      "Método de Pago",
+                      "Método Pago",
+                    ]) as BillingRecord["method"]) || "Pago Móvil",
+                  reference:
+                    pickField(r, ["Referencia / Comprobante", "Referencia"]) ||
+                    "Por definir",
+                  status: statusVal,
+                  followUpNote:
+                    pickField(r, [
+                      "Seguimiento / Probabilidad",
+                      "Seguimiento",
+                    ]) || "Registrado en Google Sheets",
+                };
+              });
+            if (parsedBilling.length > 0) {
+              setBillingRecords(parsedBilling);
+            }
+          }
+        } catch {
+          // Keep local billing records
+        } finally {
+          setLoadingSheet(false);
+        }
+        return;
+      }
+
+      if (tabName === "Inventario Vacunas e Insumos") {
+        setLoadingSheet(true);
+        setSheetError("");
+        try {
+          const res = await fetch(
+            `/api/sheets?sheet=${encodeURIComponent(
+              tabName
+            )}&spreadsheetId=${encodeURIComponent(activeSheetId)}`,
+            { signal, cache: "no-store" }
+          );
+          const data: SheetsApiResponse = await res.json();
+          if (
+            res.ok &&
+            Array.isArray(data.records) &&
+            data.records.length > 0
+          ) {
+            const parsedInv: InventoryItemRecord[] = data.records
+              .filter((r) => !isBannerOrHeaderNoiseRow(r))
+              .map((r, i) => {
+                const rawCat = pickField(r, ["Categoría"]).toLowerCase();
+                return {
+                  id:
+                    pickField(r, ["Código", "ID"]) ||
+                    `INS-${String(i + 1).padStart(3, "0")}`,
+                  name:
+                    pickField(r, ["Producto / Vacuna / Insumo", "Producto"]) ||
+                    "Insumo médico",
+                  category: rawCat.includes("descart")
+                    ? "Descartables"
+                    : rawCat.includes("medicam")
+                    ? "Medicamentos Pediátricos"
+                    : "Biológicos / Vacunas",
+                  lot: pickField(r, ["Lote"]) || "L-001",
+                  expiryDate:
+                    pickField(r, ["Fecha Vencimiento"]) || "31/12/2026",
+                  initialStock: parseNumericValue(
+                    pickField(r, ["Stock Inicial"])
+                  ),
+                  inQty: parseNumericValue(pickField(r, ["Entradas"])),
+                  outQty: parseNumericValue(pickField(r, ["Salidas"])),
+                  minStock:
+                    parseNumericValue(pickField(r, ["Stock Mínimo"])) || 5,
+                  costUsd: parseNumericValue(
+                    pickField(r, ["Costo Unitario USD"])
+                  ),
+                  salePriceUsd: parseNumericValue(
+                    pickField(r, ["Precio Venta USD"])
+                  ),
+                };
+              });
+            if (parsedInv.length > 0) {
+              setInventoryItems(parsedInv);
+            }
+          }
+        } catch {
+          // Keep local inventory
+        } finally {
+          setLoadingSheet(false);
+        }
         return;
       }
 
@@ -3476,26 +833,21 @@ export default function Page() {
         tabName === "Farmacia y Órdenes"
           ? currentDocs.map((doc) => ({
               "ID Orden": doc.id,
-              Fecha: doc.createdAt,
+              "ID Consulta": doc.consultationId || "—",
+              "Fecha Emisión": doc.createdAt,
               "ID Paciente": doc.patientId,
               "Nombre Paciente": doc.patientName,
-              Representante: doc.representative || "—",
-              Teléfono:
-                currentPatients.find((p) => p.id === doc.patientId)?.phone ||
-                "—",
-              "Tipo de Documento": doc.docType,
+              "Peso Actual (kg)": doc.weightKg || "—",
               Diagnóstico: `${doc.cie10Code} - ${doc.diagnosisText}`,
+              "Tipo de Documento": doc.docType,
               "Medicamentos / Solicitudes": doc.contentText,
               "Posología / Indicaciones": doc.contentText,
+              "Observaciones / Reposo": `Alergias: ${doc.allergies}`,
               "Médico Emisor": doc.doctorName,
               Estado: "Emitido",
             }))
           : [];
 
-      const activeSheetId =
-        spreadsheetId.trim() ||
-        selectedClient?.spreadsheetId ||
-        DEFAULT_SPREADSHEET_ID;
       const cacheKey = `${activeSheetId}::${tabName}`;
 
       if (!forceRefresh && sheetCacheRef.current[cacheKey]) {
@@ -3524,9 +876,7 @@ export default function Page() {
         }
       }
 
-      const mergedFallback = [...localSavedRows, ...fallbackRows];
       setHeaders(fallbackHeaders);
-      setRecords(mergedFallback);
       setLoadingSheet(true);
       setSheetError("");
 
@@ -3544,6 +894,12 @@ export default function Page() {
           );
         }
 
+        if (data.localOnly) {
+          setRecords([...localSavedRows, ...fallbackRows]);
+          setLoadingSheet(false);
+          return;
+        }
+
         const rawRecords = (
           Array.isArray(data.records) ? data.records : []
         ).filter((r) => !isBannerOrHeaderNoiseRow(r));
@@ -3553,296 +909,212 @@ export default function Page() {
           .filter((r) => !isBannerOrHeaderNoiseRow(r));
 
         const rawApiHeaders = Array.isArray(data.headers) ? data.headers : [];
-        const hasRealApiHeaders =
-          rawApiHeaders.length > 1 &&
-          !rawApiHeaders.every((h) => isBannerHeaderName(h));
-
-        const cleanApiHeaders = hasRealApiHeaders
-          ? rawApiHeaders.filter((h) => {
-              const k = normalizeKey(h);
-              return (
-                k !== "" &&
-                !k.startsWith("unnamed") &&
-                !isBannerHeaderName(h)
-              );
-            })
-          : [];
+        const cleanApiHeaders = rawApiHeaders.filter((h) => {
+          const k = normalizeKey(h);
+          return (
+            k !== "" &&
+            !k.startsWith("unnamed") &&
+            !isBannerHeaderName(h)
+          );
+        });
 
         const finalHeaders =
-          cleanApiHeaders.length > 1
-            ? Array.from(new Set([...cleanApiHeaders, ...fallbackHeaders]))
-            : fallbackHeaders;
+          cleanApiHeaders.length > 1 ? cleanApiHeaders : fallbackHeaders;
 
         setHeaders(finalHeaders);
 
-        if (normalizedRecords.length > 0) {
-          let nextPatientsList = currentPatients;
+        let nextPatientsList = currentPatients;
 
-          if (tabName === "Pacientes") {
-            const parsedPatients: PatientSummaryOption[] = [];
+        if (tabName === "Pacientes" && normalizedRecords.length > 0) {
+          const parsedPatients: PatientSummaryOption[] = [];
 
-            normalizedRecords.forEach((r, i) => {
-              const baseFallback =
-                INITIAL_PATIENTS[i % INITIAL_PATIENTS.length];
-              const firstName = pickField(r, [
-                "Nombres y Apellidos (Niño/a)",
-                "Nombres y Apellidos",
-                "Nombre",
-                "Paciente",
-                "Nombre Paciente",
-              ]);
-              const lastName = pickField(r, ["Apellido", "Apellidos"]);
-              const fullName = [firstName, lastName]
-                .filter(Boolean)
-                .join(" ")
-                .trim();
+          normalizedRecords.forEach((r) => {
+            const fullName = pickField(r, [
+              "Nombres y Apellidos (Niño/a)",
+              "Nombres y Apellidos",
+              "Nombre",
+              "Paciente",
+              "Nombre Paciente",
+            ]);
 
-              if (!isValidPatientName(fullName)) {
-                return;
-              }
+            if (!isValidPatientName(fullName)) return;
 
-              parsedPatients.push({
-                id:
-                  pickField(r, ["ID Paciente", "ID"]) ||
-                  `PAC-${String(parsedPatients.length + 1).padStart(3, "0")}`,
-                name: fullName,
-                cedula:
-                  pickField(r, [
-                    "Cédula / Partida",
-                    "Cedula / Partida",
-                    "Cédula",
-                    "Cedula",
-                    "Cédula Representante",
-                  ]) || baseFallback.cedula,
-                birthDate:
-                  pickField(r, [
-                    "Fecha de Nacimiento",
-                    "Fecha Nacimiento",
-                    "Nacimiento",
-                  ]) || baseFallback.birthDate,
-                age:
-                  pickField(r, [
-                    "Edad Exacta Dinámica",
-                    "Edad Exacta",
-                    "Edad",
-                  ]) || baseFallback.age,
-                ageGroup:
-                  pickField(r, ["Grupo Etario", "Etario"]) ||
-                  baseFallback.ageGroup,
-                sex:
-                  pickField(r, ["Sexo", "Género", "Genero"]) ||
-                  baseFallback.sex,
-                bloodGroup:
-                  pickField(r, ["Grupo Sanguíneo", "Tipo de Sangre"]) ||
-                  baseFallback.bloodGroup,
-                representative:
-                  pickField(r, [
-                    "Nombre del Representante",
-                    "Representante",
-                    "Madre",
-                    "Padre",
-                    "Tutor",
-                  ]) || baseFallback.representative,
-                representativeIdDoc:
-                  pickField(r, [
-                    "Cédula Representante",
-                    "Cedula Representante",
-                  ]) || baseFallback.representativeIdDoc,
-                phone:
-                  pickField(r, [
-                    "WhatsApp (584...)",
-                    "WhatsApp",
-                    "Teléfono",
-                    "Telefono",
-                    "Celular",
-                  ]) || baseFallback.phone,
-                email:
-                  pickField(r, [
-                    "Correo Electrónico",
-                    "Correo Electronico",
-                    "Correo",
-                    "Email",
-                  ]) || baseFallback.email,
-                address:
-                  pickField(r, [
-                    "Dirección / Zona",
-                    "Direccion / Zona",
-                    "Dirección",
-                    "Direccion",
-                    "Zona",
-                  ]) || baseFallback.address,
-                gestationalAge:
-                  pickField(r, [
-                    "EG al Nacer (Sem)",
-                    "EG al Nacer",
-                    "Edad Gestacional",
-                  ]) || baseFallback.gestationalAge,
-                birthAnthropometry:
-                  pickField(r, [
-                    "Peso / Talla al Nacer",
-                    "Peso al Nacer",
-                  ]) || baseFallback.birthAnthropometry,
-                birthApgarScreening:
-                  pickField(r, [
-                    "Parto / Apgar / Tamizaje",
-                    "Apgar",
-                    "Tamizaje",
-                  ]) || baseFallback.birthApgarScreening,
-                allergies:
-                  pickField(r, [
-                    "ALERTA ALERGIAS / RIESGO",
-                    "Alerta Alergias",
-                    "Alergias",
-                    "Alergia",
-                  ]) || baseFallback.allergies,
-                weightKg:
-                  pickField(r, [
-                    "Peso Actual (kg)",
-                    "Peso Actual",
-                    "Peso (kg)",
-                    "Peso",
-                  ]) || baseFallback.weightKg,
-                heightCm:
-                  pickField(r, [
-                    "Talla Actual (cm)",
-                    "Talla Actual",
-                    "Talla (cm)",
-                    "Talla",
-                  ]) || baseFallback.heightCm,
-                headCircCm:
-                  pickField(r, [
-                    "PC Actual (cm)",
-                    "PC Actual",
-                    "Perímetro Cefálico (cm)",
-                    "PC (cm)",
-                  ]) || baseFallback.headCircCm,
-                lastDiagnosis:
-                  pickField(r, [
-                    "Último Diagnóstico",
-                    "Ultimo Diagnostico",
-                    "Diagnóstico CIE-10",
-                    "Diagnóstico",
-                  ]) || baseFallback.lastDiagnosis,
-                status:
-                  pickField(r, ["Estado", "Estatus"]) || baseFallback.status,
-                extraFields: r,
-              });
+            parsedPatients.push({
+              id:
+                pickField(r, ["ID Paciente", "ID"]) ||
+                `PAC-${String(parsedPatients.length + 1).padStart(3, "0")}`,
+              name: fullName,
+              cedula:
+                pickField(r, [
+                  "Cédula / Partida",
+                  "Cedula / Partida",
+                  "Cédula",
+                  "Cédula Representante",
+                ]) || "—",
+              birthDate:
+                pickField(r, ["Fecha de Nacimiento", "Fecha Nacimiento"]) ||
+                "—",
+              age:
+                pickField(r, ["Edad Exacta Dinámica", "Edad Exacta", "Edad"]) ||
+                "—",
+              ageGroup: pickField(r, ["Grupo Etario"]) || "—",
+              sex: pickField(r, ["Sexo"]) || "—",
+              bloodGroup: pickField(r, ["Grupo Sanguíneo"]) || "—",
+              representative:
+                pickField(r, [
+                  "Nombre del Representante",
+                  "Representante",
+                ]) || "—",
+              representativeIdDoc:
+                pickField(r, ["Cédula Representante"]) || "—",
+              phone:
+                pickField(r, [
+                  "WhatsApp (584...)",
+                  "WhatsApp",
+                  "Teléfono",
+                ]) || "—",
+              email: pickField(r, ["Correo Electrónico", "Correo"]) || "—",
+              address: pickField(r, ["Dirección / Zona", "Dirección"]) || "—",
+              gestationalAge: pickField(r, ["EG al Nacer (Sem)"]) || "—",
+              birthAnthropometry:
+                pickField(r, ["Peso / Talla al Nacer"]) || "—",
+              birthApgarScreening:
+                pickField(r, ["Parto / Apgar / Tamizaje"]) || "—",
+              allergies:
+                pickField(r, [
+                  "ALERTA ALERGIAS / RIESGO",
+                  "Alergias",
+                ]) || "Sin alergias registradas",
+              weightKg:
+                pickField(r, ["Peso Actual (kg)", "Peso (kg)"]) || "",
+              heightCm:
+                pickField(r, ["Talla Actual (cm)", "Talla (cm)"]) || "",
+              headCircCm:
+                pickField(r, ["PC Actual (cm)", "Perímetro Cefálico (cm)"]) ||
+                "",
+              lastDiagnosis:
+                pickField(r, ["Último Diagnóstico", "Diagnóstico CIE-10"]) ||
+                "Control pediátrico",
+              status: pickField(r, ["Estado"]) || "Activo",
+              extraFields: r,
             });
+          });
 
-            if (parsedPatients.length > 0) {
-              nextPatientsList = parsedPatients;
-              setPatientOptions(nextPatientsList);
-            }
+          if (parsedPatients.length > 0) {
+            nextPatientsList = parsedPatients;
+            setPatientOptions(nextPatientsList);
           }
+        }
 
-          const enrichedRows = normalizedRecords
-            .filter((r) => {
-              if (tabName !== "Pacientes") return true;
-              const candidateName = pickField(r, [
-                "Nombres y Apellidos (Niño/a)",
-                "Nombres y Apellidos",
-                "Nombre",
-                "Paciente",
+        const enrichedRows = normalizedRecords
+          .filter((r) => {
+            if (tabName !== "Pacientes") return true;
+            const candidateName = pickField(r, [
+              "Nombres y Apellidos (Niño/a)",
+              "Nombre",
+              "Paciente",
+              "Nombre Paciente",
+            ]);
+            return isValidPatientName(candidateName);
+          })
+          .map((r) => enrichRowWithClientInfo(r, nextPatientsList, tabName));
+
+        sheetCacheRef.current[cacheKey] = {
+          headers: finalHeaders,
+          records: enrichedRows,
+        };
+
+        const combined =
+          tabName === "Farmacia y Órdenes" && localSavedRows.length > 0
+            ? [
+                ...localSavedRows,
+                ...enrichedRows.filter(
+                  (r, idx) =>
+                    !localSavedRows.some(
+                      (s) => getRecordId(s, 0) === getRecordId(r, idx)
+                    )
+                ),
+              ]
+            : enrichedRows;
+
+        setRecords(combined);
+
+        if (tabName === "Consultas" && enrichedRows.length > 0) {
+          setConsultationOptions(
+            enrichedRows.map((r, i) => {
+              const rawName = pickField(r, [
                 "Nombre Paciente",
+                "Paciente",
+                "Nombre",
               ]);
-              return isValidPatientName(candidateName);
+              const pId = pickField(r, ["ID Paciente"]);
+              const matchedPat = nextPatientsList.find(
+                (p) =>
+                  p.id.toLowerCase() === pId.toLowerCase() ||
+                  (rawName && p.name.toLowerCase() === rawName.toLowerCase())
+              );
+              const cleanName = isValidPatientName(rawName)
+                ? rawName
+                : matchedPat?.name || "Paciente";
+
+              return {
+                id: getRecordId(r, i),
+                patientId: pId || matchedPat?.id || "",
+                patientName: cleanName,
+                date: pickField(r, ["Fecha Consulta", "Fecha"]),
+                cie10: pickField(r, ["Código CIE-10", "CIE10"]),
+                diagnosis: pickField(r, [
+                  "Diagnóstico CIE-10",
+                  "Diagnóstico",
+                ]),
+                weightKg: pickField(r, ["Peso (kg)", "Peso"]),
+                heightCm: pickField(r, ["Talla (cm)", "Talla"]),
+                headCircCm: pickField(r, [
+                  "Perímetro Cefálico (cm)",
+                  "PC (cm)",
+                ]),
+                vitals: pickField(r, ["Signos Vitales (T°/FC/FR/SatO2)"]),
+                anamnesis: pickField(r, ["Motivo y Anamnesis"]),
+                physicalExam: pickField(r, ["Examen Físico por Sistemas"]),
+                plan: pickField(r, ["Plan Terapéutico e Indicaciones"]),
+                nextControl: pickField(r, ["Próximo Control"]),
+                doctor: pickField(r, ["Médico Tratante", "Médico"]),
+              };
             })
-            .map((r, idx) =>
-              enrichRowWithClientInfo(r, idx, nextPatientsList, tabName)
-            );
+          );
+        }
 
-          const finalRows =
-            enrichedRows.length > 0 ? enrichedRows : fallbackRows;
-
-          sheetCacheRef.current[cacheKey] = {
-            headers: finalHeaders,
-            records: finalRows,
-          };
-
-          const combined =
-            tabName === "Farmacia y Órdenes" && localSavedRows.length > 0
-              ? [
-                  ...localSavedRows,
-                  ...finalRows.filter(
-                    (r, idx) =>
-                      !localSavedRows.some(
-                        (s) => getRecordId(s, 0) === getRecordId(r, idx)
-                      )
-                  ),
-                ]
-              : finalRows;
-          setRecords(combined);
-
-          if (tabName === "Consultas") {
-            setConsultationOptions(
-              normalizedRecords.map((r, i) => {
-                const rawName = pickField(r, [
-                  "Nombre Paciente",
-                  "Paciente",
-                  "Nombre",
-                ]);
-                const pId = pickField(r, ["ID Paciente", "Paciente ID"]);
-                const matchedPat = nextPatientsList.find(
-                  (p) =>
-                    p.id.toLowerCase() === pId.toLowerCase() ||
-                    (rawName &&
-                      p.name.toLowerCase() === rawName.toLowerCase())
-                );
-                const cleanName = isValidPatientName(rawName)
-                  ? rawName
-                  : matchedPat?.name || "Paciente";
-
-                return {
-                  id: getRecordId(r, i),
-                  patientId: pId || matchedPat?.id || "",
-                  patientName: cleanName,
-                  date: pickField(r, ["Fecha Consulta", "Fecha"]),
-                  cie10: pickField(r, ["Código CIE-10", "CIE10", "CIE-10"]),
-                  diagnosis: pickField(r, [
-                    "Diagnóstico CIE-10",
-                    "Diagnóstico",
-                    "Diagnostico",
-                  ]),
-                  weightKg: pickField(r, ["Peso (kg)", "Peso"]),
-                  heightCm: pickField(r, ["Talla (cm)", "Talla"]),
-                  headCircCm: pickField(r, [
-                    "Perímetro Cefálico (cm)",
-                    "PC (cm)",
-                  ]),
-                  vitals: pickField(r, ["Signos Vitales (T°/FC/FR/SatO2)"]),
-                  anamnesis: pickField(r, ["Motivo y Anamnesis"]),
-                  physicalExam: pickField(r, ["Examen Físico por Sistemas"]),
-                  plan: pickField(r, ["Plan Terapéutico e Indicaciones"]),
-                  nextControl: pickField(r, ["Próximo Control"]),
-                  doctor: pickField(r, [
-                    "Médico Tratante",
-                    "Médico",
-                    "Medico",
-                  ]),
-                };
-              })
-            );
-          }
-
-          if (tabName === "Médicos") {
-            const names = normalizedRecords
-              .map((r) =>
-                pickField(r, ["Médico", "Medico", "Nombre", "Nombre Completo"])
-              )
-              .filter(Boolean);
-            if (names.length > 0) {
-              setDoctorOptions(Array.from(new Set(names)));
-            }
+        if (tabName === "Médicos" && normalizedRecords.length > 0) {
+          const profiles: DoctorProfile[] = normalizedRecords.map((r, i) => ({
+            id: pickField(r, ["ID Médico", "ID"]) || `MED-00${i + 1}`,
+            name:
+              pickField(r, [
+                "Nombre Completo y Título",
+                "Médico",
+                "Nombre",
+              ]) || "Médico",
+            specialty:
+              pickField(r, ["Especialidad / Subespecialidad", "Especialidad"]) ||
+              "Pediatría",
+            mpps: pickField(r, ["N° MPPS", "MPPS"]) || "",
+            college:
+              pickField(r, ["N° Colegio de Médicos", "Colegio Médico"]) || "",
+            office: pickField(r, ["Consultorio / Sede"]) || "",
+            feeUsd: pickField(r, ["Tarifa Consulta (USD)"]) || "50",
+          }));
+          setDoctorProfiles(profiles);
+          const names = profiles.map((p) => p.name).filter(Boolean);
+          if (names.length > 0) {
+            setDoctorOptions(Array.from(new Set(names)));
           }
         }
       } catch (err: unknown) {
         if (err instanceof Error && err.name === "AbortError") return;
-        setRecords(mergedFallback);
+        setRecords([...localSavedRows, ...fallbackRows]);
         setSheetError(
-          err instanceof Error &&
-            err.message.toLowerCase().includes("quota exceeded")
-            ? "Límite temporal de lecturas de Google Sheets alcanzado. Mostrando los registros completos cargados en el sistema."
-            : ""
+          err instanceof Error
+            ? `Mostrando respaldo local (${err.message}).`
+            : "Mostrando respaldo local."
         );
       } finally {
         setLoadingSheet(false);
@@ -3851,12 +1123,22 @@ export default function Page() {
     [spreadsheetId, selectedClient]
   );
 
+  // Preload Pacientes & Médicos on startup so Consultas / Orders have full info immediately
   useEffect(() => {
-    if (!roleReady || isOwner) return;
+    if (!roleReady || showOwnerDashboard) return;
+    const controller = new AbortController();
+    void loadClinicalSheet("Pacientes", controller.signal, false);
+    void loadClinicalSheet("Médicos", controller.signal, false);
+    return () => controller.abort();
+  }, [roleReady, showOwnerDashboard, spreadsheetId, loadClinicalSheet]);
+
+  // Load active clinical tab whenever it changes
+  useEffect(() => {
+    if (!roleReady || showOwnerDashboard) return;
     const controller = new AbortController();
     void loadClinicalSheet(clinicalTab, controller.signal, false);
     return () => controller.abort();
-  }, [roleReady, isOwner, clinicalTab, loadClinicalSheet]);
+  }, [roleReady, showOwnerDashboard, clinicalTab, loadClinicalSheet]);
 
   const effectiveHeaders = useMemo(() => {
     const defaults = DEFAULT_MODULE_FIELDS[clinicalTab] || [
@@ -3864,9 +1146,6 @@ export default function Page() {
       "Paciente",
       "Estado",
     ];
-    if (clinicalTab === "Pacientes") {
-      return DEFAULT_MODULE_FIELDS.Pacientes;
-    }
     const clean = headers.filter(
       (h) =>
         !isBannerHeaderName(h) &&
@@ -3874,7 +1153,7 @@ export default function Page() {
         normalizeKey(h) !== ""
     );
     if (clean.length <= 1) return defaults;
-    return Array.from(new Set([...defaults, ...clean]));
+    return clean;
   }, [headers, clinicalTab]);
 
   const editableColumns = useMemo(() => {
@@ -3883,11 +1162,289 @@ export default function Page() {
       if (idx === 0 && (k === "id" || k.startsWith("id "))) return false;
       if (clinicalTab === "Farmacia y Órdenes" && k.includes("enlace pdf"))
         return false;
-      if (clinicalTab === "Vacunación" && k.includes("whatsapp")) return false;
       return true;
     });
   }, [effectiveHeaders, clinicalTab]);
 
+  // Owner SaaS CRUD callbacks synced to Google Sheets & localStorage
+  const handleSaveSaasClient = async (
+    client: SaasClientAccount,
+    isNew: boolean
+  ) => {
+    setClients((prev) => {
+      const next = isNew
+        ? [client, ...prev]
+        : prev.map((c) => (c.id === client.id ? client : c));
+      safeWriteLocalJson(CLIENTS_STORAGE_KEY, next);
+      return next;
+    });
+    if (isNew) {
+      persistSelectedClient(client.id);
+    }
+    setActionFeedback(
+      isNew
+        ? `Cliente "${client.clientName}" creado y sincronizado.`
+        : `Cliente "${client.clientName}" actualizado.`
+    );
+
+    try {
+      await fetch("/api/sheets", {
+        method: isNew ? "POST" : "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sheet: "Clientes_SaaS",
+          spreadsheetId: DEFAULT_SPREADSHEET_ID,
+          autoCreate: true,
+          id: client.id,
+          record: {
+            "ID Cliente": client.id,
+            "Nombre Clínica / Médico": client.clientName,
+            "Email Acceso": client.email,
+            "Clave Acceso": client.accessPassword || "Crm2026*",
+            "Spreadsheet ID": client.spreadsheetId,
+            Módulo: client.planName,
+            Plan: client.status,
+            Precio: `$${client.monthlyPriceUsd} / mes`,
+            Estado: client.status,
+            "Fecha Vencimiento": client.dueDate,
+            "Permiso Crear Usuarios": "Sí",
+            "Límite Usuarios": String(client.userLimit),
+            "Usuarios JSON": JSON.stringify(client.users),
+            Notas: client.notes || "",
+          },
+        }),
+      });
+    } catch {
+      // Local saved
+    }
+  };
+
+  const handleDeleteSaasClient = async (clientId: string) => {
+    const target = clients.find((c) => c.id === clientId);
+    setClients((prev) => {
+      const next = prev.filter((c) => c.id !== clientId);
+      safeWriteLocalJson(CLIENTS_STORAGE_KEY, next);
+      return next;
+    });
+    setActionFeedback(
+      `Cliente "${target?.clientName || clientId}" eliminado.`
+    );
+    try {
+      await fetch("/api/sheets", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sheet: "Clientes_SaaS",
+          spreadsheetId: DEFAULT_SPREADSHEET_ID,
+          id: clientId,
+        }),
+      });
+    } catch {
+      // Local removed
+    }
+  };
+
+  const handleSaveSaasModule = async (mod: SaasModuleSpec, isNew: boolean) => {
+    setModules((prev) => {
+      const next = isNew
+        ? [...prev, mod]
+        : prev.map((m) => (m.id === mod.id ? mod : m));
+      safeWriteLocalJson(MODULES_STORAGE_KEY, next);
+      return next;
+    });
+
+    // Update monthly price of clients using this module
+    setClients((prev) => {
+      const next = prev.map((c) =>
+        c.moduleId === mod.id || c.planName === mod.name
+          ? {
+              ...c,
+              planName: mod.name,
+              moduleId: mod.id,
+              monthlyPriceUsd: mod.priceUsd,
+              userLimit: Math.max(c.userLimit, mod.maxUsers),
+            }
+          : c
+      );
+      safeWriteLocalJson(CLIENTS_STORAGE_KEY, next);
+      return next;
+    });
+
+    setActionFeedback(
+      `Módulo "${mod.name}" guardado ($${mod.priceUsd}/mes).`
+    );
+
+    try {
+      await fetch("/api/sheets", {
+        method: isNew ? "POST" : "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sheet: "Modulos_SaaS",
+          spreadsheetId: DEFAULT_SPREADSHEET_ID,
+          autoCreate: true,
+          id: mod.id,
+          record: {
+            "ID Módulo": mod.id,
+            Nombre: mod.name,
+            "Precio USD": String(mod.priceUsd),
+            "Máx Usuarios": String(mod.maxUsers),
+            Resumen: mod.summary,
+            "Permisos y Alcance": mod.dataAndPermissions,
+            "Pestañas Incluidas": mod.includedTabs.join(", "),
+            Estado: mod.active ? "Activo" : "Inactivo",
+          },
+        }),
+      });
+    } catch {
+      // Local saved
+    }
+  };
+
+  const handleDeleteSaasModule = async (moduleId: string) => {
+    setModules((prev) => {
+      const next = prev.filter((m) => m.id !== moduleId);
+      safeWriteLocalJson(MODULES_STORAGE_KEY, next);
+      return next;
+    });
+    setActionFeedback(`Módulo ${moduleId} eliminado.`);
+    try {
+      await fetch("/api/sheets", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sheet: "Modulos_SaaS",
+          spreadsheetId: DEFAULT_SPREADSHEET_ID,
+          id: moduleId,
+        }),
+      });
+    } catch {
+      // Local deleted
+    }
+  };
+
+  const handleUpdateClientUsers = async (
+    clientId: string,
+    users: SaasClientAccount["users"],
+    accessPassword?: string
+  ) => {
+    let updatedAcc: SaasClientAccount | null = null;
+    setClients((prev) => {
+      const next = prev.map((c) => {
+        if (c.id !== clientId) return c;
+        updatedAcc = {
+          ...c,
+          users,
+          accessPassword: accessPassword || c.accessPassword,
+        };
+        return updatedAcc;
+      });
+      safeWriteLocalJson(CLIENTS_STORAGE_KEY, next);
+      return next;
+    });
+
+    if (updatedAcc) {
+      const acc: SaasClientAccount = updatedAcc;
+      try {
+        await fetch("/api/sheets", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sheet: "Clientes_SaaS",
+            spreadsheetId: DEFAULT_SPREADSHEET_ID,
+            id: acc.id,
+            record: {
+              "Clave Acceso": acc.accessPassword || "Crm2026*",
+              "Usuarios JSON": JSON.stringify(acc.users),
+            },
+          }),
+        });
+      } catch {
+        // Local updated
+      }
+    }
+  };
+
+  const handleSaveCashMovement = async (
+    mov: OwnerCashMovement,
+    isNew: boolean
+  ) => {
+    setCashMovements((prev) => {
+      const next = isNew
+        ? [mov, ...prev]
+        : prev.map((m) => (m.id === mov.id ? mov : m));
+      safeWriteLocalJson(CASH_STORAGE_KEY, next);
+      return next;
+    });
+    setActionFeedback(
+      `${mov.type} "${mov.concept}" ($${mov.amountUsd.toFixed(2)}) ${
+        isNew ? "registrada" : "actualizada"
+      }.`
+    );
+
+    try {
+      await fetch("/api/sheets", {
+        method: isNew ? "POST" : "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sheet: "Finanzas_Propietario",
+          spreadsheetId: DEFAULT_SPREADSHEET_ID,
+          autoCreate: true,
+          id: mov.id,
+          record: {
+            "ID Movimiento": mov.id,
+            Fecha: mov.date,
+            Tipo: mov.type,
+            Categoría: mov.category,
+            "Cliente / Proveedor": mov.counterparty,
+            Concepto: mov.concept,
+            "Monto USD": String(mov.amountUsd),
+            "Tasa BCV": String(mov.bcvRate),
+            "Monto Bs.": (mov.amountUsd * mov.bcvRate).toFixed(2),
+            "Método de Pago": mov.method,
+            Referencia: mov.reference,
+            Estado: mov.status,
+            Notas: mov.notes || "",
+          },
+        }),
+      });
+    } catch {
+      // Local saved
+    }
+  };
+
+  const handleDeleteCashMovement = async (movId: string) => {
+    setCashMovements((prev) => {
+      const next = prev.filter((m) => m.id !== movId);
+      safeWriteLocalJson(CASH_STORAGE_KEY, next);
+      return next;
+    });
+    setActionFeedback(`Movimiento ${movId} eliminado.`);
+    try {
+      await fetch("/api/sheets", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sheet: "Finanzas_Propietario",
+          spreadsheetId: DEFAULT_SPREADSHEET_ID,
+          id: movId,
+        }),
+      });
+    } catch {
+      // Local removed
+    }
+  };
+
+  const handleEnterClientCrm = (client: SaasClientAccount) => {
+    persistSelectedClient(client.id);
+    setOwnerViewingClientCrm(true);
+    setClinicalTab("Consultas");
+    setSearchTerm("");
+    setActionFeedback(
+      `Administrando CRM de "${client.clientName}" en modo Propietario.`
+    );
+  };
+
+  // Clinical Record Helpers
   const applyPatientToRecordForm = useCallback(
     (patientId: string, currentForm: Record<string, string>) => {
       const pat = patientOptions.find((p) => p.id === patientId);
@@ -3925,46 +1482,35 @@ export default function Page() {
           lower.includes("pc")
         )
           updated[col] = pat.headCircCm || "";
-        else if (lower.includes("fecha consulta") || lower === "fecha")
-          updated[col] = todayStr;
+        else if (lower.includes("fecha")) updated[col] = todayStr;
         else if (lower.includes("médico") || lower.includes("medico"))
           updated[col] =
             doctorOptions[0] || "Dr. Gustavo Brizuela (Pediatra Puericultor)";
       });
 
-      const w = parseFloat(pat.weightKg || "0");
-      const hMeters = parseFloat(pat.heightCm || "0") / 100;
+      const w = parseNumericValue(pat.weightKg);
+      const hMeters = parseNumericValue(pat.heightCm) / 100;
       if (w > 0 && hMeters > 0) {
         const imcCol = editableColumns.find((c) =>
           c.toLowerCase().includes("imc")
         );
         if (imcCol) {
-          updated[imcCol] = (w / (hMeters * hMeters)).toFixed(1);
+          updated[imcCol] = (w / (hMeters * hMeters)).toFixed(2);
         }
       }
 
       if (clinicalTab === "Vacunación") {
-        const vacCol = editableColumns.find((c) =>
-          c.toLowerCase().includes("vacuna")
-        );
-        const chosenVac =
-          VACCINE_CATALOG.find(
-            (v) => v.name === (updated[vacCol || ""] || "")
-          ) || VACCINE_CATALOG[0];
-
-        const appDate = todayStr;
+        const chosenVac = VACCINE_CATALOG[0];
         const nextDose = computeNextDoseDate(
-          appDate,
+          todayStr,
           chosenVac.nextDoseInterval
         );
-
         editableColumns.forEach((col) => {
           const lower = col.toLowerCase();
-          if (lower.includes("vacuna")) updated[col] = chosenVac.name;
-          else if (lower.includes("precio"))
-            updated[col] = `$${chosenVac.priceUsd.toFixed(2)}`;
+          if (lower.includes("vacuna") && !lower.includes("alerta"))
+            updated[col] = chosenVac.name;
           else if (lower === "dosis") updated[col] = chosenVac.defaultDose;
-          else if (lower.includes("fecha aplicación")) updated[col] = appDate;
+          else if (lower.includes("fecha aplicación")) updated[col] = todayStr;
           else if (lower.includes("lote")) updated[col] = chosenVac.lot;
           else if (lower.includes("próxima dosis")) updated[col] = nextDose;
           else if (lower.includes("inmunización"))
@@ -3995,9 +1541,8 @@ export default function Page() {
 
       editableColumns.forEach((col) => {
         const lower = col.toLowerCase();
-        if (lower.includes("vacuna")) next[col] = found.name;
-        else if (lower.includes("precio"))
-          next[col] = `$${found.priceUsd.toFixed(2)}`;
+        if (lower.includes("vacuna") && !lower.includes("alerta"))
+          next[col] = found.name;
         else if (lower === "dosis") next[col] = found.defaultDose;
         else if (lower.includes("fecha aplicación")) next[col] = appDateStr;
         else if (lower.includes("lote")) next[col] = found.lot;
@@ -4016,7 +1561,10 @@ export default function Page() {
     });
     const firstPatientId = patientOptions[0]?.id || "";
     const autofilled =
-      clinicalTab !== "Pacientes" && firstPatientId
+      clinicalTab !== "Pacientes" &&
+      clinicalTab !== "Médicos" &&
+      clinicalTab !== "CIE10" &&
+      firstPatientId
         ? applyPatientToRecordForm(firstPatientId, initial)
         : initial;
     setFormValues(autofilled);
@@ -4042,7 +1590,7 @@ export default function Page() {
         "Nombres y Apellidos (Niño/a)",
         "Nombre Paciente",
         "Paciente",
-        "Nombre",
+        "Nombre Completo y Título",
         "Médico",
       ]) || `Registro ${rowId}`;
 
@@ -4065,6 +1613,109 @@ export default function Page() {
       rowId,
       entries,
     });
+  };
+
+  const openOrdersModalForConsultationRow = (
+    row: Record<string, string>,
+    docType: ClinicalDocumentType = "Récipe Médico"
+  ) => {
+    const consId = getRecordId(row, 0);
+    const pId = pickField(row, ["ID Paciente"]);
+    const pName = pickField(row, ["Nombre Paciente", "Paciente"]);
+    const matchedPat =
+      patientOptions.find(
+        (p) =>
+          (pId && p.id.toLowerCase() === pId.toLowerCase()) ||
+          (pName && p.name.toLowerCase() === pName.toLowerCase())
+      ) || patientOptions[0];
+
+    const cie = pickField(row, ["Código CIE-10", "CIE10"]);
+    const diag = pickField(row, ["Diagnóstico CIE-10", "Diagnóstico"]);
+    const combinedDiag = [cie, diag].filter(Boolean).join(" - ");
+    const weight = pickField(row, ["Peso (kg)", "Peso"]);
+    const plan = pickField(row, ["Plan Terapéutico e Indicaciones"]);
+
+    // Ensure consultation is registered in consultationOptions for modal sync
+    const consOpt: ConsultationOption = {
+      id: consId,
+      patientId: matchedPat?.id || pId,
+      patientName: matchedPat?.name || pName,
+      date: pickField(row, ["Fecha Consulta", "Fecha"]),
+      cie10: cie,
+      diagnosis: diag,
+      weightKg: weight,
+      heightCm: pickField(row, ["Talla (cm)", "Talla"]),
+      headCircCm: pickField(row, ["Perímetro Cefálico (cm)", "PC (cm)"]),
+      vitals: pickField(row, ["Signos Vitales (T°/FC/FR/SatO2)"]),
+      anamnesis: pickField(row, ["Motivo y Anamnesis"]),
+      physicalExam: pickField(row, ["Examen Físico por Sistemas"]),
+      plan,
+      nextControl: pickField(row, ["Próximo Control"]),
+      doctor: pickField(row, ["Médico Tratante", "Médico"]),
+    };
+
+    setConsultationOptions((prev) => {
+      const exists = prev.some((c) => c.id === consOpt.id);
+      return exists
+        ? prev.map((c) => (c.id === consOpt.id ? consOpt : c))
+        : [consOpt, ...prev];
+    });
+
+    setDocsInitialType(docType);
+    setDocsInitialPatientId(matchedPat?.id);
+    setDocsInitialConsultationId(consId);
+    setDocsInitialDiagnosisText(combinedDiag || matchedPat?.lastDiagnosis);
+    setDocsInitialWeightKg(weight || matchedPat?.weightKg);
+    setDocsInitialContentText(
+      docType === "Récipe Médico" ? plan || undefined : undefined
+    );
+    setDocsModalOpen(true);
+  };
+
+  const handleQuickStatusChange = async (
+    row: Record<string, string>,
+    idx: number,
+    targetField: string,
+    newValue: string
+  ) => {
+    const rowId = getRecordId(row, idx);
+    const activeSheetId =
+      spreadsheetId.trim() ||
+      selectedClient?.spreadsheetId ||
+      DEFAULT_SPREADSHEET_ID;
+
+    const updatedRow = { ...row, [targetField]: newValue };
+
+    setRecords((prev) => {
+      const updated = prev.map((r, i) =>
+        getRecordId(r, i) === rowId ? updatedRow : r
+      );
+      const cacheKey = `${activeSheetId}::${clinicalTab}`;
+      if (sheetCacheRef.current[cacheKey]) {
+        sheetCacheRef.current[cacheKey] = {
+          ...sheetCacheRef.current[cacheKey],
+          records: updated,
+        };
+      }
+      return updated;
+    });
+
+    setActionFeedback(`"${rowId}" movido a "${newValue}" en ${clinicalTab}.`);
+
+    try {
+      await fetch("/api/sheets", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sheet: clinicalTab,
+          spreadsheetId: activeSheetId,
+          id: rowId,
+          record: { [targetField]: newValue },
+        }),
+      });
+    } catch {
+      // Local state updated
+    }
   };
 
   const handleDeleteRow = async (row: Record<string, string>, idx: number) => {
@@ -4105,7 +1756,7 @@ export default function Page() {
         }),
       });
     } catch {
-      // Actualización local aplicada
+      // Local updated
     }
 
     setActionFeedback(`Registro "${rowId}" eliminado en ${clinicalTab}.`);
@@ -4123,7 +1774,7 @@ export default function Page() {
       const idCol =
         effectiveHeaders.find((h) => {
           const k = h.trim().toLowerCase();
-          return k === "id" || k.startsWith("id ");
+          return k === "id" || k.startsWith("id ") || k.startsWith("código");
         }) ||
         effectiveHeaders[0] ||
         "ID";
@@ -4148,7 +1799,6 @@ export default function Page() {
 
       const enrichedPayload = enrichRowWithClientInfo(
         payload,
-        0,
         patientOptionsRef.current,
         clinicalTab
       );
@@ -4169,25 +1819,17 @@ export default function Page() {
       });
 
       if (clinicalTab === "Pacientes") {
-        const firstName = pickField(payload, [
-          "Nombres y Apellidos (Niño/a)",
-          "Nombre",
-          "Paciente",
-        ]);
-        const lastName = pickField(payload, ["Apellido"]);
         const fullName =
-          [firstName, lastName].filter(Boolean).join(" ").trim() ||
-          `Paciente ${newId}`;
+          pickField(payload, [
+            "Nombres y Apellidos (Niño/a)",
+            "Nombre",
+            "Paciente",
+          ]) || `Paciente ${newId}`;
 
         const newPatOption: PatientSummaryOption = {
           id: newId,
           name: fullName,
-          cedula:
-            pickField(payload, [
-              "Cédula / Partida",
-              "Cédula",
-              "Cedula",
-            ]) || "—",
+          cedula: pickField(payload, ["Cédula / Partida", "Cédula"]) || "—",
           birthDate:
             pickField(payload, ["Fecha de Nacimiento", "Fecha Nacimiento"]) ||
             "—",
@@ -4203,38 +1845,22 @@ export default function Page() {
           representativeIdDoc:
             pickField(payload, ["Cédula Representante"]) || "—",
           phone:
-            pickField(payload, [
-              "WhatsApp (584...)",
-              "Teléfono",
-              "Telefono",
-            ]) || "—",
+            pickField(payload, ["WhatsApp (584...)", "Teléfono"]) || "—",
           email: pickField(payload, ["Correo Electrónico", "Correo"]) || "—",
           address: pickField(payload, ["Dirección / Zona", "Dirección"]) || "—",
-          gestationalAge:
-            pickField(payload, ["EG al Nacer (Sem)"]) || "—",
+          gestationalAge: pickField(payload, ["EG al Nacer (Sem)"]) || "—",
           birthAnthropometry:
             pickField(payload, ["Peso / Talla al Nacer"]) || "—",
           birthApgarScreening:
             pickField(payload, ["Parto / Apgar / Tamizaje"]) || "—",
           allergies:
-            pickField(payload, [
-              "ALERTA ALERGIAS / RIESGO",
-              "Alergias",
-            ]) || "Sin alergias registradas",
-          weightKg:
-            pickField(payload, ["Peso Actual (kg)", "Peso (kg)", "Peso"]) ||
-            "",
-          heightCm:
-            pickField(payload, [
-              "Talla Actual (cm)",
-              "Talla (cm)",
-              "Talla",
-            ]) || "",
+            pickField(payload, ["ALERTA ALERGIAS / RIESGO", "Alergias"]) ||
+            "Sin alergias registradas",
+          weightKg: pickField(payload, ["Peso Actual (kg)", "Peso"]) || "",
+          heightCm: pickField(payload, ["Talla Actual (cm)", "Talla"]) || "",
           headCircCm:
-            pickField(payload, [
-              "PC Actual (cm)",
-              "Perímetro Cefálico (cm)",
-            ]) || "",
+            pickField(payload, ["PC Actual (cm)", "Perímetro Cefálico (cm)"]) ||
+            "",
           lastDiagnosis:
             pickField(payload, ["Último Diagnóstico"]) || "Control pediátrico",
           status: pickField(payload, ["Estado"]) || "Activo",
@@ -4248,12 +1874,6 @@ export default function Page() {
           patientOptionsRef.current = updatedPatients;
           return updatedPatients;
         });
-
-        Object.keys(sheetCacheRef.current).forEach((k) => {
-          if (!k.endsWith("::Pacientes")) {
-            delete sheetCacheRef.current[k];
-          }
-        });
       }
 
       if (clinicalTab === "Consultas") {
@@ -4262,47 +1882,41 @@ export default function Page() {
           pickField(payload, ["Nombre Paciente", "Paciente"]) ||
           patientOptionsRef.current[0]?.name ||
           "Paciente";
-        const cie = pickField(payload, ["Código CIE-10", "CIE10"]) || "Z00.1";
-        const diag =
-          pickField(payload, ["Diagnóstico CIE-10", "Diagnóstico"]) ||
-          "Control pediátrico";
-        const w = pickField(payload, ["Peso (kg)"]) || "7.4";
-        const doc =
-          pickField(payload, ["Médico Tratante", "Médico"]) ||
-          doctorOptions[0];
-
-        setConsultationOptions((prev) => {
-          const nextCons: ConsultationOption = {
-            id: newId,
-            patientId: pId,
-            patientName: pName,
-            date:
-              pickField(payload, ["Fecha Consulta", "Fecha"]) ||
-              new Date().toLocaleDateString("es-VE"),
-            cie10: cie,
-            diagnosis: diag,
-            weightKg: w,
-            heightCm: pickField(payload, ["Talla (cm)"]),
-            headCircCm: pickField(payload, ["Perímetro Cefálico (cm)"]),
-            vitals: pickField(payload, ["Signos Vitales (T°/FC/FR/SatO2)"]),
-            anamnesis: pickField(payload, ["Motivo y Anamnesis"]),
-            physicalExam: pickField(payload, ["Examen Físico por Sistemas"]),
-            plan: pickField(payload, ["Plan Terapéutico e Indicaciones"]),
-            nextControl: pickField(payload, ["Próximo Control"]),
-            doctor: doc,
-          };
-          return isEditing
+        const nextCons: ConsultationOption = {
+          id: newId,
+          patientId: pId,
+          patientName: pName,
+          date:
+            pickField(payload, ["Fecha Consulta", "Fecha"]) ||
+            new Date().toLocaleDateString("es-VE"),
+          cie10: pickField(payload, ["Código CIE-10", "CIE10"]) || "Z00.1",
+          diagnosis:
+            pickField(payload, ["Diagnóstico CIE-10", "Diagnóstico"]) ||
+            "Control pediátrico",
+          weightKg: pickField(payload, ["Peso (kg)", "Peso"]),
+          heightCm: pickField(payload, ["Talla (cm)", "Talla"]),
+          headCircCm: pickField(payload, ["Perímetro Cefálico (cm)"]),
+          vitals: pickField(payload, ["Signos Vitales (T°/FC/FR/SatO2)"]),
+          anamnesis: pickField(payload, ["Motivo y Anamnesis"]),
+          physicalExam: pickField(payload, ["Examen Físico por Sistemas"]),
+          plan: pickField(payload, ["Plan Terapéutico e Indicaciones"]),
+          nextControl: pickField(payload, ["Próximo Control"]),
+          doctor:
+            pickField(payload, ["Médico Tratante", "Médico"]) ||
+            doctorOptions[0],
+        };
+        setConsultationOptions((prev) =>
+          isEditing
             ? prev.map((c) => (c.id === newId ? nextCons : c))
-            : [nextCons, ...prev.filter((c) => c.id !== newId)];
-        });
+            : [nextCons, ...prev.filter((c) => c.id !== newId)]
+        );
       }
 
       if (clinicalTab === "Médicos") {
         const medName = pickField(payload, [
+          "Nombre Completo y Título",
           "Médico",
-          "Medico",
           "Nombre",
-          "Nombre Completo",
         ]);
         if (medName) {
           setDoctorOptions((prev) => Array.from(new Set([medName, ...prev])));
@@ -4321,7 +1935,7 @@ export default function Page() {
           }),
         });
       } catch {
-        // Continúa con actualización local
+        // Local update applied
       }
 
       setRecordModalOpen(false);
@@ -4343,21 +1957,18 @@ export default function Page() {
       return nextDocs;
     });
 
-    const matchedPat = patientOptionsRef.current.find(
-      (p) => p.id === doc.patientId
-    );
-
     const respaldoRow: Record<string, string> = {
       "ID Orden": doc.id,
-      Fecha: doc.createdAt,
+      "ID Consulta": doc.consultationId || "—",
+      "Fecha Emisión": doc.createdAt,
       "ID Paciente": doc.patientId,
       "Nombre Paciente": doc.patientName,
-      Representante: doc.representative || matchedPat?.representative || "—",
-      Teléfono: matchedPat?.phone || "—",
-      "Tipo de Documento": doc.docType,
+      "Peso Actual (kg)": doc.weightKg || "—",
       Diagnóstico: `${doc.cie10Code} - ${doc.diagnosisText}`,
+      "Tipo de Documento": doc.docType,
       "Medicamentos / Solicitudes": doc.contentText,
       "Posología / Indicaciones": doc.contentText,
+      "Observaciones / Reposo": `Alergias: ${doc.allergies}`,
       "Médico Emisor": doc.doctorName,
       Estado: "Emitido",
     };
@@ -4398,90 +2009,11 @@ export default function Page() {
         }),
       });
     } catch {
-      // Mantiene respaldo en sesión
+      // Session backup maintained
     }
   };
 
-  const filteredBilling = useMemo(() => {
-    return billingRecords.filter((item) => {
-      const matchesTab =
-        billingFilter === "Todos" ? true : item.status === billingFilter;
-      const q = searchTerm.trim().toLowerCase();
-      if (!q) return matchesTab;
-      return (
-        matchesTab &&
-        (item.patientName.toLowerCase().includes(q) ||
-          item.patientId.toLowerCase().includes(q) ||
-          item.concept.toLowerCase().includes(q) ||
-          item.representative.toLowerCase().includes(q) ||
-          (item.phone || "").toLowerCase().includes(q) ||
-          item.reference.toLowerCase().includes(q) ||
-          item.id.toLowerCase().includes(q))
-      );
-    });
-  }, [billingRecords, billingFilter, searchTerm]);
-
-  const billingMetrics = useMemo(() => {
-    const paidItems = billingRecords.filter((b) => b.status === "Pagado");
-    const pendingItems = billingRecords.filter(
-      (b) => b.status === "Presupuesto"
-    );
-    const paidUsd = paidItems.reduce((acc, b) => acc + b.amountUsd, 0);
-    const pendingUsd = pendingItems.reduce((acc, b) => acc + b.amountUsd, 0);
-
-    const consultUsd = billingRecords
-      .filter(
-        (b) =>
-          b.category === "Consulta" ||
-          b.concept.toLowerCase().includes("consulta") ||
-          b.concept.toLowerCase().includes("control")
-      )
-      .reduce((acc, b) => acc + b.amountUsd, 0);
-
-    const otherServicesUsd = billingRecords
-      .filter(
-        (b) =>
-          !(
-            b.category === "Consulta" ||
-            b.concept.toLowerCase().includes("consulta") ||
-            b.concept.toLowerCase().includes("control")
-          )
-      )
-      .reduce((acc, b) => acc + b.amountUsd, 0);
-
-    const byMethod = {
-      pagoMovil: paidItems
-        .filter((b) => b.method === "Pago Móvil")
-        .reduce((acc, b) => acc + b.amountUsd, 0),
-      zelle: paidItems
-        .filter((b) => b.method === "Zelle")
-        .reduce((acc, b) => acc + b.amountUsd, 0),
-      efectivo: paidItems
-        .filter((b) => b.method === "Efectivo USD")
-        .reduce((acc, b) => acc + b.amountUsd, 0),
-    };
-
-    return {
-      paidCount: paidItems.length,
-      pendingCount: pendingItems.length,
-      paidUsd,
-      paidBs: paidUsd * BCV_RATE,
-      pendingUsd,
-      pendingBs: pendingUsd * BCV_RATE,
-      consultUsd,
-      otherServicesUsd,
-      byMethod,
-    };
-  }, [billingRecords]);
-
-  const activeBillingItem = useMemo(
-    () =>
-      billingRecords.find((b) => b.id === activeBillingId) ||
-      billingRecords[billingRecords.length - 1] ||
-      null,
-    [billingRecords, activeBillingId]
-  );
-
+  // Billing CRUD with Google Sheets Sync
   const openNewBillingModal = () => {
     setEditingBillingId(null);
     const defPat = patientOptions[0] || INITIAL_PATIENTS[0];
@@ -4518,72 +2050,126 @@ export default function Page() {
     setBillingModalOpen(true);
   };
 
-  const handleDeleteBillingRecord = (id: string) => {
-    setBillingRecords((prev) => prev.filter((b) => b.id !== id));
-    if (activeBillingId === id) {
-      setActiveBillingId("");
-    }
-    setBillingModalOpen(false);
-    setActionFeedback(`Registro ${id} eliminado de Presupuestos y Caja.`);
-  };
-
-  const handleSaveBillingRecord = (e: React.FormEvent) => {
+  const handleSaveBillingRecord = async (e: React.FormEvent) => {
     e.preventDefault();
     const pat =
       patientOptions.find((p) => p.id === billingForm.patientId) ||
       INITIAL_PATIENTS[0];
     const amt = Math.max(0, parseFloat(billingForm.amountUsd) || 0);
+    const isEditing = Boolean(editingBillingId);
+    const nextId =
+      editingBillingId || `COB-${String(billingRecords.length + 1).padStart(3, "0")}`;
 
-    if (editingBillingId) {
-      setBillingRecords((prev) =>
-        prev.map((b) =>
-          b.id === editingBillingId
-            ? {
-                ...b,
-                patientId: pat.id,
-                patientName: pat.name,
-                representative:
-                  billingForm.representative.trim() || pat.representative,
-                phone: billingForm.phone.trim() || pat.phone,
-                category: billingForm.category,
-                concept: billingForm.concept.trim() || "Servicio clínico",
-                amountUsd: amt,
-                method: billingForm.method,
-                reference: billingForm.reference.trim() || "Por definir",
-                status: billingForm.status,
-                followUpNote:
-                  billingForm.followUpNote.trim() || b.followUpNote,
-              }
-            : b
-        )
-      );
-      setActionFeedback(`Cobro/Presupuesto ${editingBillingId} actualizado.`);
-    } else {
-      const nextNum = billingRecords.length + 1;
-      const newId = `COB-${String(nextNum).padStart(3, "0")}`;
-      const created: BillingRecord = {
-        id: newId,
-        date: new Date().toLocaleDateString("es-VE"),
-        patientId: pat.id,
-        patientName: pat.name,
-        representative:
-          billingForm.representative.trim() || pat.representative,
-        phone: billingForm.phone.trim() || pat.phone,
-        category: billingForm.category,
-        concept: billingForm.concept.trim() || "Consulta Pediátrica",
-        amountUsd: amt,
-        method: billingForm.method,
-        reference: billingForm.reference.trim() || "Por definir",
-        status: billingForm.status,
-        followUpNote:
-          billingForm.followUpNote.trim() ||
-          "Alta probabilidad para próxima semana",
-      };
-      setBillingRecords((prev) => [...prev, created]);
-      setActiveBillingId(newId);
-      setActionFeedback(`Registro ${newId} agregado en Presupuestos y Caja.`);
-    }
+    const recordObj: BillingRecord = {
+      id: nextId,
+      date: new Date().toLocaleDateString("es-VE"),
+      patientId: pat.id,
+      patientName: pat.name,
+      representative: billingForm.representative.trim() || pat.representative,
+      phone: billingForm.phone.trim() || pat.phone,
+      category: billingForm.category,
+      concept: billingForm.concept.trim() || "Servicio médico",
+      amountUsd: amt,
+      method: billingForm.method,
+      reference: billingForm.reference.trim() || "Por definir",
+      status: billingForm.status,
+      followUpNote: billingForm.followUpNote.trim() || "Seguimiento",
+    };
+
+    setBillingRecords((prev) =>
+      isEditing
+        ? prev.map((b) => (b.id === nextId ? recordObj : b))
+        : [...prev, recordObj]
+    );
     setBillingModalOpen(false);
+    setActionFeedback(
+      isEditing
+        ? `Cobro/Presupuesto ${nextId} actualizado.`
+        : `Cobro/Presupuesto ${nextId} registrado.`
+    );
+
+    const activeSheetId =
+      spreadsheetId.trim() ||
+      selectedClient?.spreadsheetId ||
+      DEFAULT_SPREADSHEET_ID;
+
+    try {
+      await fetch("/api/sheets", {
+        method: isEditing ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sheet: "Presupuestos y Caja",
+          spreadsheetId: activeSheetId,
+          id: nextId,
+          record: {
+            "ID Cobro": recordObj.id,
+            Fecha: recordObj.date,
+            "ID Paciente": recordObj.patientId,
+            "Nombre Paciente": recordObj.patientName,
+            Representante: recordObj.representative,
+            "Concepto / Servicio": recordObj.concept,
+            "Monto USD ($)": String(recordObj.amountUsd),
+            "Tasa BCV": String(bcvRate),
+            "Monto Bs.": (recordObj.amountUsd * bcvRate).toFixed(2),
+            "Método de Pago": recordObj.method,
+            "Referencia / Comprobante": recordObj.reference,
+            "Estado de Pago": recordObj.status,
+            "Seguimiento / Probabilidad": recordObj.followUpNote,
+          },
+        }),
+      });
+    } catch {
+      // Local updated
+    }
+  };
+
+  const handleDeleteBillingRecord = async (id: string) => {
+    setBillingRecords((prev) => prev.filter((b) => b.id !== id));
+    setBillingModalOpen(false);
+    setActionFeedback(`Registro ${id} eliminado de Presupuestos y Caja.`);
+    try {
+      await fetch("/api/sheets", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sheet: "Presupuestos y Caja",
+          spreadsheetId:
+            spreadsheetId.trim() ||
+            selectedClient?.spreadsheetId ||
+            DEFAULT_SPREADSHEET_ID,
+          id,
+        }),
+      });
+    } catch {
+      // Local removed
+    }
+  };
+
+  const handleQuickChangeBillingStatus = async (
+    item: BillingRecord,
+    nextStatus: BillingRecord["status"]
+  ) => {
+    setBillingRecords((prev) =>
+      prev.map((b) => (b.id === item.id ? { ...b, status: nextStatus } : b))
+    );
+    setActionFeedback(`Cobro ${item.id} cambiado a ${nextStatus}.`);
+    try {
+      await fetch("/api/sheets", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sheet: "Presupuestos y Caja",
+          spreadsheetId:
+            spreadsheetId.trim() ||
+            selectedClient?.spreadsheetId ||
+            DEFAULT_SPREADSHEET_ID,
+          id: item.id,
+          record: { "Estado de Pago": nextStatus },
+        }),
+      });
+    } catch {
+      // Local updated
+    }
   };
 
   const handleUpdateServiceCostPrice = (id: string, nextPriceStr: string) => {
@@ -4596,96 +2182,79 @@ export default function Page() {
     );
   };
 
-  const computedInventory = useMemo(() => {
-    return inventoryItems.map((item, idx) => {
-      const currentStock = Math.max(
-        0,
-        item.initialStock + item.inQty - item.outQty
-      );
-      const isCritical = currentStock <= item.minStock;
-      const associatedPatient =
-        patientOptions[idx % Math.max(1, patientOptions.length)];
-      return {
-        ...item,
-        currentStock,
-        isCritical,
-        statusLabel: isCritical ? "Stock Crítico" : "Disponible",
-        associatedPatientName: associatedPatient?.name || "—",
-        associatedRepresentative: associatedPatient?.representative || "—",
-        associatedPhone: associatedPatient?.phone || "—",
-      };
-    });
-  }, [inventoryItems, patientOptions]);
-
-  const filteredInventory = useMemo(() => {
-    return computedInventory.filter((item) => {
-      const matchesFilter =
-        inventoryFilter === "Todos"
-          ? true
-          : inventoryFilter === "Stock Crítico"
-          ? item.isCritical
-          : item.category === inventoryFilter;
-
-      const q = searchTerm.trim().toLowerCase();
-      if (!q) return matchesFilter;
-      return (
-        matchesFilter &&
-        (item.name.toLowerCase().includes(q) ||
-          item.id.toLowerCase().includes(q) ||
-          item.lot.toLowerCase().includes(q) ||
-          item.category.toLowerCase().includes(q) ||
-          item.associatedPatientName.toLowerCase().includes(q) ||
-          item.associatedRepresentative.toLowerCase().includes(q))
-      );
-    });
-  }, [computedInventory, inventoryFilter, searchTerm]);
-
-  const inventoryMetrics = useMemo(() => {
-    const criticalCount = computedInventory.filter(
-      (i) => i.isCritical
-    ).length;
-    const costValue = computedInventory.reduce(
-      (sum, i) => sum + i.currentStock * i.costUsd,
-      0
-    );
-    const saleValue = computedInventory.reduce(
-      (sum, i) => sum + i.currentStock * i.salePriceUsd,
-      0
-    );
-    return {
-      totalItems: computedInventory.length,
-      criticalCount,
-      costValue,
-      saleValue,
-    };
-  }, [computedInventory]);
+  // Inventory CRUD with Google Sheets Sync
+  const syncInventoryItemToSheet = async (
+    item: InventoryItemRecord,
+    isNew: boolean
+  ) => {
+    const stock = Math.max(0, item.initialStock + item.inQty - item.outQty);
+    const stateLabel =
+      stock <= item.minStock ? "⚠️ Stock Crítico" : "✅ Disponible";
+    try {
+      await fetch("/api/sheets", {
+        method: isNew ? "POST" : "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sheet: "Inventario Vacunas e Insumos",
+          spreadsheetId:
+            spreadsheetId.trim() ||
+            selectedClient?.spreadsheetId ||
+            DEFAULT_SPREADSHEET_ID,
+          id: item.id,
+          record: {
+            Código: item.id,
+            "Producto / Vacuna / Insumo": item.name,
+            Categoría: item.category,
+            Lote: item.lot,
+            "Fecha Vencimiento": item.expiryDate,
+            "Stock Inicial": String(item.initialStock),
+            Entradas: String(item.inQty),
+            Salidas: String(item.outQty),
+            "Stock Actual": String(stock),
+            "Stock Mínimo": String(item.minStock),
+            "Estado Stock": stateLabel,
+            "Costo Unitario USD": String(item.costUsd),
+            "Precio Venta USD": String(item.salePriceUsd),
+            "Valor Total Stock USD": (stock * item.costUsd).toFixed(2),
+          },
+        }),
+      });
+    } catch {
+      // Local updated
+    }
+  };
 
   const handleAdjustStock = (id: string, deltaIn: number, deltaOut: number) => {
+    let updatedItem: InventoryItemRecord | null = null;
     setInventoryItems((prev) =>
       prev.map((item) => {
         if (item.id !== id) return item;
-        const nextIn = Math.max(0, item.inQty + deltaIn);
-        const nextOut = Math.max(0, item.outQty + deltaOut);
-        return { ...item, inQty: nextIn, outQty: nextOut };
+        updatedItem = {
+          ...item,
+          inQty: Math.max(0, item.inQty + deltaIn),
+          outQty: Math.max(0, item.outQty + deltaOut),
+        };
+        return updatedItem;
       })
     );
+    if (updatedItem) {
+      void syncInventoryItemToSheet(updatedItem, false);
+    }
   };
 
-  const commitInlineCostPrice = (id: string) => {
-    const parsed = parseFloat(editingCostValue);
-    if (!Number.isNaN(parsed) && parsed >= 0) {
-      setInventoryItems((prev) =>
-        prev.map((item) =>
-          item.id === id
-            ? { ...item, costUsd: Number(parsed.toFixed(2)) }
-            : item
-        )
-      );
-      setActionFeedback(
-        `Costo actualizado a $${parsed.toFixed(2)} para ${id}.`
-      );
+  const handleCommitInlineCost = (id: string, nextCost: number) => {
+    let updatedItem: InventoryItemRecord | null = null;
+    setInventoryItems((prev) =>
+      prev.map((item) => {
+        if (item.id !== id) return item;
+        updatedItem = { ...item, costUsd: nextCost };
+        return updatedItem;
+      })
+    );
+    setActionFeedback(`Costo actualizado a $${nextCost.toFixed(2)} para ${id}.`);
+    if (updatedItem) {
+      void syncInventoryItemToSheet(updatedItem, false);
     }
-    setEditingCostId(null);
   };
 
   const openNewInventoryModal = () => {
@@ -4722,19 +2291,14 @@ export default function Page() {
     setInventoryModalOpen(true);
   };
 
-  const handleDeleteInventoryItem = (id: string) => {
-    setInventoryItems((prev) => prev.filter((item) => item.id !== id));
-    setInventoryModalOpen(false);
-    setActionFeedback(`Ítem ${id} eliminado del inventario.`);
-  };
-
   const handleSaveInventoryItem = (e: React.FormEvent) => {
     e.preventDefault();
     if (!inventoryForm.name.trim()) return;
-
-    const nextNum = inventoryItems.length + 1;
+    const isEditing = Boolean(editingInventoryId);
     const payload: InventoryItemRecord = {
-      id: editingInventoryId || `INS-${String(nextNum).padStart(3, "0")}`,
+      id:
+        editingInventoryId ||
+        `INS-${String(inventoryItems.length + 1).padStart(3, "0")}`,
       name: inventoryForm.name.trim(),
       category: inventoryForm.category,
       lot: inventoryForm.lot.trim() || "L-NUEVO",
@@ -4747,173 +2311,38 @@ export default function Page() {
       salePriceUsd: Math.max(0, parseFloat(inventoryForm.salePriceUsd) || 0),
     };
 
-    if (editingInventoryId) {
-      setInventoryItems((prev) =>
-        prev.map((i) => (i.id === editingInventoryId ? payload : i))
-      );
-      setActionFeedback(`Ítem ${payload.id} actualizado en inventario.`);
-    } else {
-      setInventoryItems((prev) => [...prev, payload]);
-      setActionFeedback(`Ítem ${payload.id} agregado al inventario.`);
-    }
+    setInventoryItems((prev) =>
+      isEditing
+        ? prev.map((i) => (i.id === editingInventoryId ? payload : i))
+        : [...prev, payload]
+    );
     setInventoryModalOpen(false);
-  };
-
-  const resetClientForm = () => {
-    setEditingClientId(null);
-    setClientName("");
-    setOwnerName("");
-    setEmail("");
-    setSelectedFormModuleId("MOD-2");
-    setStatus("Activo");
-    setDueDate("15/01/2027");
-    setUserLimit(3);
-  };
-
-  const openEditClient = (acc: SaasClientAccount) => {
-    const firstMod =
-      SAAS_MODULES.find((m) => m.name === acc.planName) || SAAS_MODULES[1];
-    setEditingClientId(acc.id);
-    setClientName(acc.clientName);
-    setOwnerName(acc.ownerName);
-    setEmail(acc.email);
-    setSelectedFormModuleId(firstMod.id);
-    setStatus(acc.status);
-    setDueDate(acc.dueDate);
-    setUserLimit(acc.userLimit);
-    setOwnerMenu("Clientes SaaS");
-    setActionFeedback("");
-  };
-
-  const handleSaveSaasClient = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!clientName.trim()) return;
-
-    const modSpec =
-      SAAS_MODULES.find((m) => m.id === selectedFormModuleId) ||
-      SAAS_MODULES[1];
-    const cleanLimit = Math.max(1, Math.min(5, Number(userLimit) || 1));
-
-    if (editingClientId) {
-      setClients((prev) =>
-        prev.map((acc) =>
-          acc.id === editingClientId
-            ? {
-                ...acc,
-                clientName: clientName.trim(),
-                ownerName: ownerName.trim() || "Titular de cuenta",
-                email: email.trim() || "acceso@cliente.com",
-                planName: modSpec.name,
-                monthlyPriceUsd: modSpec.priceUsd,
-                status,
-                dueDate: dueDate.trim() || acc.dueDate,
-                userLimit: cleanLimit,
-              }
-            : acc
-        )
-      );
-      setActionFeedback(
-        `Cliente "${clientName.trim()}" y su módulo (${modSpec.name}) actualizados.`
-      );
-    } else {
-      const nextNum = clients.length + 1;
-      const created: SaasClientAccount = {
-        id: `CTA-${String(nextNum).padStart(3, "0")}`,
-        clientName: clientName.trim(),
-        ownerName: ownerName.trim() || "Titular de cuenta",
-        email: email.trim() || "acceso@cliente.com",
-        spreadsheetId: DEFAULT_SPREADSHEET_ID,
-        planName: modSpec.name,
-        monthlyPriceUsd: modSpec.priceUsd,
-        status,
-        dueDate: dueDate.trim() || "15/01/2027",
-        moduleIds: ["MOD-1", "MOD-2", "MOD-3"],
-        userLimit: cleanLimit,
-        users: [
-          {
-            id: `USR-${Date.now()}`,
-            name: ownerName.trim() || clientName.trim(),
-            username: `${clientName
-              .trim()
-              .toLowerCase()
-              .replace(/[^a-z0-9]/g, "")
-              .slice(0, 10)}.admin`,
-            roleLabel: "Administrador Cliente",
-            active: true,
-          },
-        ],
-      };
-      setClients((prev) => [created, ...prev]);
-      persistSelectedClient(created.id);
-      setPasswordTargetUserId(created.users[0].id);
-      setActionFeedback(
-        `Cliente "${created.clientName}" creado con ${modSpec.name} ($${modSpec.priceUsd}/mes).`
-      );
-    }
-
-    resetClientForm();
-  };
-
-  const handleEnterClientModule = (acc: SaasClientAccount) => {
-    const matchedMod =
-      SAAS_MODULES.find((m) => m.name === acc.planName) || SAAS_MODULES[1];
-    persistSelectedClient(acc.id);
-    setSelectedModuleId(matchedMod.id);
-    if (acc.users[0]) setPasswordTargetUserId(acc.users[0].id);
-    setOwnerMenu("Módulos por Cliente");
-    setActionFeedback("");
-  };
-
-  const handleCreateUserForClient = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedClient) return;
-    if (selectedClient.users.length >= selectedClient.userLimit) {
-      setActionFeedback(
-        `Este cliente ya alcanzó su límite de ${selectedClient.userLimit} usuarios registrados.`
-      );
-      return;
-    }
-    if (!newUserName.trim() || !newUsername.trim()) return;
-
-    const newUser: RegisteredClientUser = {
-      id: `USR-${Date.now()}`,
-      name: newUserName.trim(),
-      username: newUsername.trim().toLowerCase(),
-      roleLabel: newUserRole,
-      active: true,
-    };
-
-    setClients((prev) =>
-      prev.map((acc) =>
-        acc.id === selectedClient.id
-          ? { ...acc, users: [...acc.users, newUser] }
-          : acc
-      )
-    );
-    setPasswordTargetUserId(newUser.id);
-    setNewUserName("");
-    setNewUsername("");
     setActionFeedback(
-      `Usuario "${newUser.username}" creado para ${selectedClient.clientName}.`
+      `Ítem ${payload.id} ${isEditing ? "actualizado" : "agregado"} al inventario.`
     );
+    void syncInventoryItemToSheet(payload, !isEditing);
   };
 
-  const handleChangeUserPassword = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedClient) return;
-    if (!nextPasswordValue.trim() || nextPasswordValue.trim().length < 4) {
-      setActionFeedback("Ingresa una nueva clave de al menos 4 caracteres.");
-      return;
+  const handleDeleteInventoryItem = async (id: string) => {
+    setInventoryItems((prev) => prev.filter((item) => item.id !== id));
+    setInventoryModalOpen(false);
+    setActionFeedback(`Ítem ${id} eliminado del inventario.`);
+    try {
+      await fetch("/api/sheets", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sheet: "Inventario Vacunas e Insumos",
+          spreadsheetId:
+            spreadsheetId.trim() ||
+            selectedClient?.spreadsheetId ||
+            DEFAULT_SPREADSHEET_ID,
+          id,
+        }),
+      });
+    } catch {
+      // Local removed
     }
-    const target = selectedClient.users.find(
-      (u) => u.id === passwordTargetUserId
-    );
-    setNextPasswordValue("");
-    setActionFeedback(
-      `Clave actualizada para el usuario "${
-        target?.username || passwordTargetUserId
-      }" en ${selectedClient.clientName}.`
-    );
   };
 
   const toggleNavigationMenu = () => {
@@ -4924,18 +2353,6 @@ export default function Page() {
     }
   };
 
-  const activeCount = clients.filter((c) => c.status === "Activo").length;
-  const dueSoonOrSuspendedCount = clients.filter(
-    (c) => c.status !== "Activo"
-  ).length;
-  const totalMrr = clients
-    .filter((c) => c.status !== "Suspendido")
-    .reduce((sum, c) => sum + c.monthlyPriceUsd, 0);
-  const totalRegisteredUsers = clients.reduce(
-    (sum, c) => sum + c.users.length,
-    0
-  );
-
   const inputBaseClass = `w-full rounded-lg border px-3 py-2 text-xs outline-none transition ${
     theme.borderClass
   } ${
@@ -4944,13 +2361,11 @@ export default function Page() {
       : "bg-slate-50/90 text-slate-900 placeholder-slate-400 focus:bg-white focus:border-sky-500"
   }`;
 
-  const OWNER_MENU_ITEMS_LIST: {
-    key: OwnerMenuKey;
-    label: string;
-  }[] = [
+  const OWNER_MENU_ITEMS_LIST: { key: OwnerMenuKey; label: string }[] = [
     { key: "Métricas y Resumen", label: "Métricas y Resumen" },
     { key: "Clientes SaaS", label: "Clientes SaaS" },
-    { key: "Módulos por Cliente", label: "Módulos por Cliente" },
+    { key: "Módulos y Precios", label: "Módulos y Precios" },
+    { key: "Caja del Propietario", label: "Caja del Propietario" },
   ];
 
   const renderHamburgerButton = (insideSidebar = false) => (
@@ -4984,12 +2399,12 @@ export default function Page() {
   const renderSidebar = (isMobileDrawer: boolean) => {
     if (!isMobileDrawer && !sidebarOpen) return null;
 
-    const items = isOwner
+    const items = showOwnerDashboard
       ? OWNER_MENU_ITEMS_LIST
-      : CLINICAL_NAV.map((n) => ({ key: n.name, label: n.name }));
+      : allowedClinicalNav.map((n) => ({ key: n.name, label: n.name }));
 
     const activeClientName =
-      selectedClient?.clientName || "CLÍNICA PEDIÁTRICA SAN JOSÉ";
+      selectedClient?.clientName || "Clínica del Niño Sano";
 
     return (
       <aside
@@ -5015,12 +2430,16 @@ export default function Page() {
                 style={{ color: theme.sidebarMuted }}
                 className="text-[10px] uppercase tracking-widest font-semibold block"
               >
-                {isOwner ? "Administración SaaS" : "CRM Clínico · Institución"}
+                {showOwnerDashboard
+                  ? "Administración SaaS"
+                  : ownerViewingClientCrm
+                  ? "Supervisión Propietario"
+                  : "CRM Clínico · Institución"}
               </span>
               <h2 className="text-sm font-bold leading-snug break-words">
-                {isOwner ? "Panel Propietario" : activeClientName}
+                {showOwnerDashboard ? "Panel Propietario" : activeClientName}
               </h2>
-              {!isOwner && selectedClient?.ownerName && (
+              {!showOwnerDashboard && selectedClient?.ownerName && (
                 <p
                   style={{ color: theme.sidebarMuted }}
                   className="text-[11px] truncate"
@@ -5039,22 +2458,14 @@ export default function Page() {
               title="Cerrar menú"
               aria-label="Cerrar menú"
             >
-              <svg
-                className="w-4 h-4"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path d="M18 6 6 18M6 6l12 12" />
-              </svg>
+              ✕
             </button>
           )}
         </div>
 
         <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
           {items.map((item) => {
-            const active = isOwner
+            const active = showOwnerDashboard
               ? ownerMenu === item.key
               : clinicalTab === item.key;
 
@@ -5063,7 +2474,7 @@ export default function Page() {
                 key={item.key}
                 type="button"
                 onClick={() => {
-                  if (isOwner) {
+                  if (showOwnerDashboard) {
                     setOwnerMenu(item.key as OwnerMenuKey);
                   } else {
                     setClinicalTab(item.key);
@@ -5078,7 +2489,7 @@ export default function Page() {
                 }
                 className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs tracking-wide transition ${
                   active
-                    ? "font-semibold shadow-2xs"
+                    ? "font-semibold shadow-sm"
                     : "font-medium hover:bg-white/10"
                 }`}
               >
@@ -5093,7 +2504,7 @@ export default function Page() {
           style={{ borderColor: theme.sidebarBorder }}
           className="p-3.5 border-t space-y-2.5"
         >
-          {!isOwner && (
+          {!showOwnerDashboard && (
             <div>
               <label
                 style={{ color: theme.sidebarMuted }}
@@ -5124,27 +2535,41 @@ export default function Page() {
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={() => {
-              setMobileMenuOpen(false);
-              if (isOwner) {
-                persistRole("cliente");
-              } else {
-                persistRole("propietario");
-              }
-            }}
-            style={{ borderColor: theme.sidebarBorder }}
-            className="w-full rounded-xl border px-3 py-2 text-xs font-semibold hover:bg-white/10 transition"
-          >
-            {isOwner ? "Cambiar a Vista Cliente" : "Cambiar a Propietario"}
-          </button>
+          {ownerViewingClientCrm ? (
+            <button
+              type="button"
+              onClick={() => {
+                setOwnerViewingClientCrm(false);
+                setMobileMenuOpen(false);
+              }}
+              style={{ backgroundColor: theme.accentHex }}
+              className="w-full rounded-xl px-3 py-2 text-xs font-bold text-white hover:opacity-95 transition"
+            >
+              ← Volver al Panel Propietario
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                if (isOwnerRole) {
+                  persistRole("cliente");
+                } else {
+                  persistRole("propietario");
+                }
+              }}
+              style={{ borderColor: theme.sidebarBorder }}
+              className="w-full rounded-xl border px-3 py-2 text-xs font-semibold hover:bg-white/10 transition"
+            >
+              {isOwnerRole ? "Cambiar a Vista Cliente" : "Cambiar a Propietario"}
+            </button>
+          )}
         </div>
       </aside>
     );
   };
 
-  if (isOwner) {
+  if (showOwnerDashboard) {
     return (
       <div
         style={{ backgroundColor: theme.canvasBg }}
@@ -5167,7 +2592,7 @@ export default function Page() {
           <main className="flex-1 max-w-7xl mx-auto p-4 md:p-6 space-y-5 min-w-0">
             <header
               style={{ backgroundColor: theme.surfaceBg }}
-              className={`border ${theme.borderClass} rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs`}
+              className={`border ${theme.borderClass} rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm`}
             >
               <div className="flex items-center gap-3">
                 {!sidebarOpen && renderHamburgerButton(false)}
@@ -5176,594 +2601,57 @@ export default function Page() {
                     style={{ color: theme.accentHex }}
                     className="text-[11px] font-bold uppercase tracking-wider block"
                   >
-                    Panel Propietario SaaS · Dashboard General
+                    Panel Propietario SaaS · Control Total
                   </span>
                   <h1 className="text-lg md:text-xl font-bold">{ownerMenu}</h1>
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  resetClientForm();
-                  setOwnerMenu("Clientes SaaS");
-                }}
-                style={{ backgroundColor: theme.accentHex }}
-                className="rounded-xl px-4 py-2 text-xs font-bold text-white shadow-2xs hover:opacity-95"
-              >
-                + Nuevo Cliente / Usuario
-              </button>
-            </header>
-
-            {actionFeedback && (
-              <div
-                style={{ backgroundColor: theme.surfaceBg }}
-                className={`border ${theme.borderClass} rounded-2xl px-4 py-3 text-xs font-semibold flex items-center justify-between gap-3`}
-              >
-                <span>{actionFeedback}</span>
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setActionFeedback("")}
-                  className={theme.textMuted}
+                  onClick={() => setOwnerMenu("Caja del Propietario")}
+                  className={`rounded-xl border ${theme.borderClass} px-3.5 py-2 text-xs font-semibold hover:bg-slate-50/70`}
                 >
-                  Cerrar
+                  + Movimiento de Dinero
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOwnerMenu("Clientes SaaS")}
+                  style={{ backgroundColor: theme.accentHex }}
+                  className="rounded-xl px-4 py-2 text-xs font-bold text-white shadow-sm hover:opacity-95"
+                >
+                  + Nuevo Cliente SaaS
                 </button>
               </div>
-            )}
+            </header>
 
-            {ownerMenu === "Métricas y Resumen" && (
-              <div className="space-y-5">
-                <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  <div
-                    style={{ backgroundColor: theme.surfaceBg }}
-                    className={`border ${theme.borderClass} rounded-2xl p-4 shadow-xs`}
-                  >
-                    <p className={`text-xs font-semibold ${theme.textMuted}`}>
-                      MRR Recurrente Mensual
-                    </p>
-                    <p className="text-2xl font-extrabold mt-1">${totalMrr}</p>
-                    <p className={`text-[11px] mt-1 ${theme.textMuted}`}>
-                      Tasa referencia BCV: Bs. {formatBs(totalMrr)}
-                    </p>
-                  </div>
-
-                  <div
-                    style={{ backgroundColor: theme.surfaceBg }}
-                    className={`border ${theme.borderClass} rounded-2xl p-4 shadow-xs`}
-                  >
-                    <p className={`text-xs font-semibold ${theme.textMuted}`}>
-                      Cuentas Activas
-                    </p>
-                    <p className="text-2xl font-extrabold mt-1">
-                      {activeCount} / {clients.length}
-                    </p>
-                    <p className={`text-[11px] mt-1 ${theme.textMuted}`}>
-                      {dueSoonOrSuspendedCount} por vencer o suspendidas
-                    </p>
-                  </div>
-
-                  <div
-                    style={{ backgroundColor: theme.surfaceBg }}
-                    className={`border ${theme.borderClass} rounded-2xl p-4 shadow-xs`}
-                  >
-                    <p className={`text-xs font-semibold ${theme.textMuted}`}>
-                      Usuarios Creados (Clientes)
-                    </p>
-                    <p className="text-2xl font-extrabold mt-1">
-                      {totalRegisteredUsers}
-                    </p>
-                    <p className={`text-[11px] mt-1 ${theme.textMuted}`}>
-                      Distribuidos en {clients.length} cuentas
-                    </p>
-                  </div>
-
-                  <div
-                    style={{ backgroundColor: theme.surfaceBg }}
-                    className={`border ${theme.borderClass} rounded-2xl p-4 shadow-xs`}
-                  >
-                    <p className={`text-xs font-semibold ${theme.textMuted}`}>
-                      Módulos SaaS Activos
-                    </p>
-                    <p className="text-2xl font-extrabold mt-1">
-                      {SAAS_MODULES.length}
-                    </p>
-                    <p className={`text-[11px] mt-1 ${theme.textMuted}`}>
-                      Esencial ($25) · Pediátrico ($45) · Pro ($75)
-                    </p>
-                  </div>
-                </section>
-
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                  <section
-                    style={{ backgroundColor: theme.surfaceBg }}
-                    className={`lg:col-span-7 border ${theme.borderClass} rounded-2xl p-5 shadow-xs space-y-3`}
-                  >
-                    <h2 className="text-sm font-bold">
-                      Estado de Clientes y Facturación Mensual
-                    </h2>
-                    <div className="overflow-x-auto rounded-xl border border-slate-200/80">
-                      <table className="w-full text-xs text-left">
-                        <thead className="bg-slate-50/90 border-b border-slate-200/80 text-slate-500 uppercase tracking-wider text-[11px]">
-                          <tr>
-                            <th className="py-3 px-3.5">Cliente</th>
-                            <th className="py-3 px-3.5">Módulo</th>
-                            <th className="py-3 px-3.5">Usuarios</th>
-                            <th className="py-3 px-3.5">Mensualidad</th>
-                            <th className="py-3 px-3.5">Estado</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                          {clients.map((acc) => (
-                            <tr
-                              key={acc.id}
-                              className="hover:bg-sky-50/40 transition-colors"
-                            >
-                              <td className="py-3.5 px-3.5">
-                                <div className="font-bold">{acc.clientName}</div>
-                                <div className="text-[11px] text-slate-500">
-                                  {acc.id} · {acc.ownerName}
-                                </div>
-                              </td>
-                              <td className="py-3.5 px-3.5">{acc.planName}</td>
-                              <td className="py-3.5 px-3.5">
-                                {acc.users.length} / {acc.userLimit}
-                              </td>
-                              <td className="py-3.5 px-3.5 font-bold">
-                                ${acc.monthlyPriceUsd}/mes
-                              </td>
-                              <td className="py-3.5 px-3.5">
-                                <span
-                                  className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold ${badgeStyle(
-                                    acc.status
-                                  )}`}
-                                >
-                                  {acc.status} · {acc.dueDate}
-                                </span>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </section>
-
-                  <section
-                    style={{ backgroundColor: theme.surfaceBg }}
-                    className={`lg:col-span-5 border ${theme.borderClass} rounded-2xl p-5 shadow-xs space-y-3`}
-                  >
-                    <h2 className="text-sm font-bold">
-                      Resumen de Módulos Generales
-                    </h2>
-                    <div className="space-y-2.5">
-                      {SAAS_MODULES.map((m) => (
-                        <div
-                          key={m.id}
-                          className="rounded-xl border border-slate-200/80 p-3.5 space-y-1 bg-slate-50/40"
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="font-bold text-xs">
-                              {m.id} · {m.name}
-                            </span>
-                            <span className="font-extrabold text-xs text-sky-700">
-                              ${m.priceUsd}/mes · Hasta {m.maxUsers} usuarios
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-slate-600">
-                            {m.summary}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  </section>
-                </div>
-              </div>
-            )}
-
-            {ownerMenu === "Clientes SaaS" && (
-              <div className="space-y-5">
-                <form
-                  onSubmit={handleSaveSaasClient}
-                  style={{ backgroundColor: theme.surfaceBg }}
-                  className={`border ${theme.borderClass} rounded-2xl p-5 shadow-xs space-y-4`}
-                >
-                  <h2 className="text-sm font-bold">
-                    {editingClientId
-                      ? `Editar Cliente (${editingClientId})`
-                      : "Registrar Nuevo Cliente SaaS"}
-                  </h2>
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                    <div>
-                      <label className="block text-[11px] font-semibold mb-1">
-                        Nombre del Cliente / Clínica
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="Ej. Clínica Pediátrica San José"
-                        value={clientName}
-                        onChange={(e) => setClientName(e.target.value)}
-                        className={inputBaseClass}
-                        required
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold mb-1">
-                        Responsable / Titular
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="Ej. Dra. Valentina Rojas"
-                        value={ownerName}
-                        onChange={(e) => setOwnerName(e.target.value)}
-                        className={inputBaseClass}
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold mb-1">
-                        Correo Electrónico
-                      </label>
-                      <input
-                        type="email"
-                        placeholder="admin@clinica.com"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        className={inputBaseClass}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                    <div>
-                      <label className="block text-[11px] font-semibold mb-1">
-                        Módulo Asignado
-                      </label>
-                      <select
-                        value={selectedFormModuleId}
-                        onChange={(e) =>
-                          setSelectedFormModuleId(e.target.value)
-                        }
-                        className={inputBaseClass}
-                      >
-                        {SAAS_MODULES.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.name} (${m.priceUsd}/mes)
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold mb-1">
-                        Estado de Cuenta
-                      </label>
-                      <select
-                        value={status}
-                        onChange={(e) =>
-                          setStatus(
-                            e.target.value as SaasClientAccount["status"]
-                          )
-                        }
-                        className={inputBaseClass}
-                      >
-                        <option value="Activo">Activo</option>
-                        <option value="Por vencer">Por vencer</option>
-                        <option value="Suspendido">Suspendido</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold mb-1">
-                        Próximo Vencimiento
-                      </label>
-                      <input
-                        type="text"
-                        value={dueDate}
-                        onChange={(e) => setDueDate(e.target.value)}
-                        className={inputBaseClass}
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold mb-1">
-                        Límite de Usuarios (1-5)
-                      </label>
-                      <input
-                        type="number"
-                        min={1}
-                        max={5}
-                        value={userLimit}
-                        onChange={(e) =>
-                          setUserLimit(parseInt(e.target.value, 10) || 1)
-                        }
-                        className={inputBaseClass}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="flex justify-end gap-2">
-                    {editingClientId && (
-                      <button
-                        type="button"
-                        onClick={resetClientForm}
-                        className={`rounded-xl border ${theme.borderClass} px-4 py-2 text-xs font-semibold`}
-                      >
-                        Cancelar edición
-                      </button>
-                    )}
-                    <button
-                      type="submit"
-                      style={{ backgroundColor: theme.accentHex }}
-                      className="rounded-xl px-4 py-2 text-xs font-bold text-white"
-                    >
-                      {editingClientId ? "Guardar Cambios" : "Guardar Cliente"}
-                    </button>
-                  </div>
-                </form>
-
-                <section
-                  style={{ backgroundColor: theme.surfaceBg }}
-                  className={`border ${theme.borderClass} rounded-2xl p-5 shadow-xs space-y-3`}
-                >
-                  <h2 className="text-sm font-bold">
-                    Clientes Registrados ({clients.length})
-                  </h2>
-                  <div className="overflow-x-auto rounded-xl border border-slate-200/80">
-                    <table className="w-full text-xs text-left">
-                      <thead className="bg-slate-50/90 border-b border-slate-200/80 text-slate-500 uppercase tracking-wider text-[11px]">
-                        <tr>
-                          <th className="py-3 px-3.5">Cliente</th>
-                          <th className="py-3 px-3.5">Titular y Contacto</th>
-                          <th className="py-3 px-3.5">Módulo y Mensualidad</th>
-                          <th className="py-3 px-3.5">Usuarios</th>
-                          <th className="py-3 px-3.5">Estado</th>
-                          <th className="py-3 px-3.5 text-right">Acciones</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {clients.map((acc) => (
-                          <tr
-                            key={acc.id}
-                            className="hover:bg-sky-50/40 transition-colors"
-                          >
-                            <td className="py-3.5 px-3.5">
-                              <div className="text-[11px] font-bold text-sky-700">
-                                {acc.id}
-                              </div>
-                              <div className="font-bold text-sm">
-                                {acc.clientName}
-                              </div>
-                            </td>
-                            <td className="py-3.5 px-3.5">
-                              <div className="font-medium text-slate-800">
-                                {acc.ownerName}
-                              </div>
-                              <div className="text-[11px] text-slate-500">
-                                {acc.email}
-                              </div>
-                            </td>
-                            <td className="py-3.5 px-3.5">
-                              <div className="font-semibold">
-                                {acc.planName}
-                              </div>
-                              <div className="text-[11px] text-slate-500">
-                                ${acc.monthlyPriceUsd}/mes · Vence {acc.dueDate}
-                              </div>
-                            </td>
-                            <td className="py-3.5 px-3.5">
-                              <div className="font-semibold">
-                                {acc.users.length} / {acc.userLimit}
-                              </div>
-                              <div className="text-[11px] text-slate-500">
-                                {acc.users.map((u) => u.username).join(", ")}
-                              </div>
-                            </td>
-                            <td className="py-3.5 px-3.5">
-                              <span
-                                className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold ${badgeStyle(
-                                  acc.status
-                                )}`}
-                              >
-                                {acc.status}
-                              </span>
-                            </td>
-                            <td className="py-3.5 px-3.5 text-right whitespace-nowrap">
-                              <div className="inline-flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => openEditClient(acc)}
-                                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-[11px] font-semibold hover:bg-slate-50"
-                                >
-                                  Editar
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleEnterClientModule(acc)}
-                                  style={{ backgroundColor: theme.accentHex }}
-                                  className="rounded-lg px-3 py-1.5 text-[11px] font-bold text-white hover:opacity-95"
-                                >
-                                  Gestionar Módulos
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </section>
-              </div>
-            )}
-
-            {ownerMenu === "Módulos por Cliente" && selectedClient && (
-              <div className="space-y-5">
-                <section
-                  style={{ backgroundColor: theme.surfaceBg }}
-                  className={`border ${theme.borderClass} rounded-2xl p-5 shadow-xs space-y-4`}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h2 className="text-base font-bold">
-                        {selectedClient.clientName} — {selectedClient.planName}
-                      </h2>
-                      <p className={`text-xs ${theme.textMuted}`}>
-                        Titular: {selectedClient.ownerName} · Correo:{" "}
-                        {selectedClient.email} · Usuarios:{" "}
-                        {selectedClient.users.length} de{" "}
-                        {selectedClient.userLimit}
-                      </p>
-                    </div>
-                    <select
-                      value={selectedClient.id}
-                      onChange={(e) => persistSelectedClient(e.target.value)}
-                      className={`${inputBaseClass} sm:w-64`}
-                    >
-                      {clients.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.clientName} ({c.users.length} usuarios)
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                    {SAAS_MODULES.map((mod) => {
-                      const activeMod = mod.id === selectedModule.id;
-                      return (
-                        <div
-                          key={mod.id}
-                          onClick={() => setSelectedModuleId(mod.id)}
-                          className={`cursor-pointer rounded-xl border p-4 space-y-2 text-xs transition ${
-                            activeMod
-                              ? "border-sky-600 bg-sky-50/40 ring-1 ring-sky-600"
-                              : "border-slate-200 hover:bg-slate-50"
-                          }`}
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="font-bold text-sky-700">
-                              {mod.id}
-                            </span>
-                            <span className="font-extrabold">
-                              ${mod.priceUsd}/mes
-                            </span>
-                          </div>
-                          <h3 className="font-bold text-sm">{mod.name}</h3>
-                          <p className="text-slate-600">{mod.summary}</p>
-                          <p className="text-[11px] text-slate-500">
-                            {mod.dataAndPermissions}
-                          </p>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  <div className="pt-3 border-t border-slate-200 space-y-2.5">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                      Usuarios Registrados en {selectedClient.clientName} (
-                      {selectedClient.users.length})
-                    </h3>
-                    <div className="overflow-x-auto rounded-xl border border-slate-200/80">
-                      <table className="w-full text-xs text-left">
-                        <thead className="bg-slate-50/90 border-b border-slate-200/80 text-slate-500 uppercase tracking-wider text-[11px]">
-                          <tr>
-                            <th className="py-2.5 px-3.5">Nombre</th>
-                            <th className="py-2.5 px-3.5">Usuario</th>
-                            <th className="py-2.5 px-3.5">Rol</th>
-                            <th className="py-2.5 px-3.5">Estado</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                          {selectedClient.users.map((u) => (
-                            <tr key={u.id} className="hover:bg-slate-50/70">
-                              <td className="py-2.5 px-3.5 font-bold text-slate-900">
-                                {u.name}
-                              </td>
-                              <td className="py-2.5 px-3.5 text-slate-700">
-                                @{u.username}
-                              </td>
-                              <td className="py-2.5 px-3.5 text-slate-600">
-                                {u.roleLabel}
-                              </td>
-                              <td className="py-2.5 px-3.5">
-                                <span className="px-2.5 py-0.5 rounded-full border text-[11px] font-semibold bg-emerald-50 text-emerald-700 border-emerald-200">
-                                  {u.active ? "Activo" : "Inactivo"}
-                                </span>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-
-                  <form
-                    onSubmit={handleCreateUserForClient}
-                    className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 pt-3 border-t border-slate-200"
-                  >
-                    <input
-                      type="text"
-                      placeholder="Nombre completo del usuario"
-                      value={newUserName}
-                      onChange={(e) => setNewUserName(e.target.value)}
-                      className={inputBaseClass}
-                      required
-                    />
-                    <input
-                      type="text"
-                      placeholder="Usuario login (ej. jperez.medico)"
-                      value={newUsername}
-                      onChange={(e) => setNewUsername(e.target.value)}
-                      className={inputBaseClass}
-                      required
-                    />
-                    <select
-                      value={newUserRole}
-                      onChange={(e) => setNewUserRole(e.target.value)}
-                      className={inputBaseClass}
-                    >
-                      <option value="Médico">Médico</option>
-                      <option value="Recepción">Recepción</option>
-                      <option value="Enfermería">Enfermería</option>
-                      <option value="Administrador Clínica">
-                        Administrador Clínica
-                      </option>
-                    </select>
-                    <button
-                      type="submit"
-                      style={{ backgroundColor: theme.accentHex }}
-                      className="rounded-xl px-4 py-2 text-xs font-bold text-white"
-                    >
-                      + Crear Usuario
-                    </button>
-                  </form>
-
-                  <form
-                    onSubmit={handleChangeUserPassword}
-                    className="flex flex-wrap gap-2 pt-3 border-t border-slate-200"
-                  >
-                    <select
-                      value={passwordTargetUserId}
-                      onChange={(e) => setPasswordTargetUserId(e.target.value)}
-                      className={`${inputBaseClass} max-w-xs`}
-                    >
-                      {selectedClient.users.map((u) => (
-                        <option key={u.id} value={u.id}>
-                          {u.name} (@{u.username})
-                        </option>
-                      ))}
-                    </select>
-                    <input
-                      type="password"
-                      placeholder="Nueva clave de acceso"
-                      value={nextPasswordValue}
-                      onChange={(e) => setNextPasswordValue(e.target.value)}
-                      className={`${inputBaseClass} max-w-xs`}
-                    />
-                    <button
-                      type="submit"
-                      className={`rounded-xl border ${theme.borderClass} px-4 py-2 text-xs font-bold`}
-                    >
-                      Actualizar Clave
-                    </button>
-                  </form>
-                </section>
-              </div>
-            )}
+            <OwnerWorkspace
+              ownerMenu={ownerMenu}
+              setOwnerMenu={setOwnerMenu}
+              theme={theme}
+              bcvRate={bcvRate}
+              onChangeBcvRate={(r) => void handleChangeBcvRate(r)}
+              clients={clients}
+              selectedClientId={selectedClientId}
+              onSelectClient={persistSelectedClient}
+              onSaveClient={(acc, isNew) => void handleSaveSaasClient(acc, isNew)}
+              onDeleteClient={(id) => void handleDeleteSaasClient(id)}
+              onEnterClientCrm={handleEnterClientCrm}
+              modules={modules}
+              onSaveModule={(mod, isNew) => void handleSaveSaasModule(mod, isNew)}
+              onDeleteModule={(id) => void handleDeleteSaasModule(id)}
+              onUpdateClientUsers={(cid, users, pwd) =>
+                void handleUpdateClientUsers(cid, users, pwd)
+              }
+              cashMovements={cashMovements}
+              onSaveCashMovement={(mov, isNew) =>
+                void handleSaveCashMovement(mov, isNew)
+              }
+              onDeleteCashMovement={(id) => void handleDeleteCashMovement(id)}
+              actionFeedback={actionFeedback}
+              setActionFeedback={setActionFeedback}
+            />
           </main>
         </div>
       </div>
@@ -5773,7 +2661,7 @@ export default function Page() {
   const canEditCurrentModule = EDITABLE_MODULES.has(clinicalTab);
   const canDeleteCurrentModule = DELETABLE_MODULES.has(clinicalTab);
   const activeClientName =
-    selectedClient?.clientName || "CLÍNICA PEDIÁTRICA SAN JOSÉ";
+    selectedClient?.clientName || clinicConfig.clinicName || "Clínica Pediátrica";
   const currentTabMeta = CLINICAL_NAV.find((n) => n.name === clinicalTab);
 
   const sourceRecordsForTab =
@@ -5785,9 +2673,7 @@ export default function Page() {
 
   const enrichedStandardRecords = sourceRecordsForTab
     .filter((row) => !isBannerOrHeaderNoiseRow(row))
-    .map((row, rIdx) =>
-      enrichRowWithClientInfo(row, rIdx, patientOptions, clinicalTab)
-    );
+    .map((row) => enrichRowWithClientInfo(row, patientOptions, clinicalTab));
 
   const filteredStandardRecords = enrichedStandardRecords.filter((row) => {
     const q = searchTerm.trim().toLowerCase();
@@ -5815,829 +2701,243 @@ export default function Page() {
         </div>
       )}
 
+      {ownerViewingClientCrm && (
+        <div className="bg-slate-900 text-white px-4 py-2 text-xs flex flex-wrap items-center justify-between gap-2 border-b border-slate-700">
+          <div className="flex items-center gap-2">
+            <span className="rounded-md bg-sky-600 px-2 py-0.5 text-[10px] font-extrabold uppercase">
+              Modo Propietario
+            </span>
+            <span>
+              Viendo y administrando el CRM interno de:{" "}
+              <strong>{activeClientName}</strong> ({selectedClient?.planName})
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setOwnerViewingClientCrm(false)}
+            className="rounded-lg bg-white text-slate-900 px-3 py-1 text-[11px] font-bold hover:bg-slate-100"
+          >
+            ← Volver al Panel Propietario
+          </button>
+        </div>
+      )}
+
       <div className="flex min-h-screen">
         {renderSidebar(false)}
 
         <main className="flex-1 max-w-7xl mx-auto p-4 md:p-6 space-y-5 min-w-0">
           {clinicalTab === "Presupuestos y Caja" ? (
-            <>
-              <header
-                style={{ backgroundColor: theme.surfaceBg }}
-                className={`border ${theme.borderClass} rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs`}
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  {!sidebarOpen && renderHamburgerButton(false)}
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        style={{ color: theme.accentHex }}
-                        className="text-xs font-extrabold uppercase tracking-wide"
-                      >
-                        {activeClientName}
-                      </span>
-                      <span
-                        className={`text-[11px] px-2 py-0.5 rounded-md border ${theme.borderClass} ${theme.textMuted}`}
-                      >
-                        {selectedClient?.planName ||
-                          "Módulo Pediátrico Integral"}
-                      </span>
-                      <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200">
-                        Tasa BCV: Bs. {formattedBcvRate} / $
-                      </span>
-                    </div>
-                    <h1 className="text-lg md:text-xl font-bold mt-0.5">
-                      Presupuestos y Caja
-                    </h1>
-                    <p className={`text-xs ${theme.textMuted}`}>
-                      Cobros y movimiento de caja · {billingRecords.length}{" "}
-                      registro(s)
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setActionFeedback(
-                        `Caja sincronizada con Tasa BCV: Bs. ${formattedBcvRate} / $.`
-                      )
-                    }
-                    className={`rounded-xl border ${theme.borderClass} px-3.5 py-2 text-xs font-semibold hover:bg-slate-50`}
-                  >
-                    Actualizar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={openNewBillingModal}
-                    style={{ backgroundColor: theme.accentHex }}
-                    className="rounded-xl px-4 py-2 text-xs font-bold text-white hover:opacity-95"
-                  >
-                    + Registrar Cobro
-                  </button>
-                </div>
-              </header>
-
-              {actionFeedback && (
-                <div
-                  style={{ backgroundColor: theme.surfaceBg }}
-                  className={`border ${theme.borderClass} rounded-2xl px-4 py-3 text-xs font-semibold flex items-center justify-between gap-3`}
-                >
-                  <span>{actionFeedback}</span>
-                  <button
-                    type="button"
-                    onClick={() => setActionFeedback("")}
-                    className={theme.textMuted}
-                  >
-                    Cerrar
-                  </button>
-                </div>
-              )}
-
-              <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div
-                  style={{ backgroundColor: theme.surfaceBg }}
-                  className={`border ${theme.borderClass} rounded-2xl p-4 shadow-xs`}
-                >
-                  <p className={`text-xs font-semibold ${theme.textMuted}`}>
-                    Cobrado
-                  </p>
-                  <p className="text-2xl font-extrabold text-emerald-700 mt-1">
-                    ${billingMetrics.paidUsd.toFixed(2)}
-                  </p>
-                  <p className={`text-xs mt-1 ${theme.textMuted}`}>
-                    Bs. {formatBs(billingMetrics.paidUsd)} en{" "}
-                    {billingMetrics.paidCount} cobros
-                  </p>
-                </div>
-
-                <div
-                  style={{ backgroundColor: theme.surfaceBg }}
-                  className={`border ${theme.borderClass} rounded-2xl p-4 shadow-xs`}
-                >
-                  <p className={`text-xs font-semibold ${theme.textMuted}`}>
-                    Por cobrar / Presupuestos
-                  </p>
-                  <p className="text-2xl font-extrabold text-amber-700 mt-1">
-                    ${billingMetrics.pendingUsd.toFixed(2)}
-                  </p>
-                  <p className={`text-xs mt-1 ${theme.textMuted}`}>
-                    Bs. {formatBs(billingMetrics.pendingUsd)} en{" "}
-                    {billingMetrics.pendingCount} presupuesto
-                  </p>
-                </div>
-
-                <div
-                  style={{ backgroundColor: theme.surfaceBg }}
-                  className={`border ${theme.borderClass} rounded-2xl p-4 shadow-xs`}
-                >
-                  <p className={`text-xs font-semibold ${theme.textMuted}`}>
-                    Métodos de pago
-                  </p>
-                  <div className="mt-1.5 space-y-1 text-xs">
-                    <div className="flex justify-between">
-                      <span>Pago Móvil:</span>
-                      <strong>
-                        ${billingMetrics.byMethod.pagoMovil.toFixed(2)}
-                      </strong>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>Zelle:</span>
-                      <strong>${billingMetrics.byMethod.zelle.toFixed(2)}</strong>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>Efectivo USD:</span>
-                      <strong>
-                        ${billingMetrics.byMethod.efectivo.toFixed(2)}
-                      </strong>
-                    </div>
-                  </div>
-                </div>
-              </section>
-
-              <section
-                style={{ backgroundColor: theme.surfaceBg }}
-                className={`border ${theme.borderClass} rounded-2xl p-5 shadow-xs space-y-3`}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h2 className="text-sm font-bold">
-                      Origen de Montos: Consultas vs. Costos de Otros Servicios
-                    </h2>
-                    <p className={`text-xs ${theme.textMuted}`}>
-                      Monto en consultas: ${billingMetrics.consultUsd.toFixed(2)}{" "}
-                      (Bs. {formatBs(billingMetrics.consultUsd)}) · Otros
-                      servicios / presupuestos: $
-                      {billingMetrics.otherServicesUsd.toFixed(2)} (Bs.{" "}
-                      {formatBs(billingMetrics.otherServicesUsd)}) · Tasa BCV:
-                      Bs. {formattedBcvRate} / $
-                    </p>
-                  </div>
-                </div>
-
-                <div className="overflow-x-auto rounded-xl border border-slate-200/80">
-                  <table className="w-full text-xs text-left">
-                    <thead className="bg-slate-50/90 border-b border-slate-200/80 text-slate-500 uppercase tracking-wider text-[11px]">
-                      <tr>
-                        <th className="py-3 px-3.5">Rubro / Servicio</th>
-                        <th className="py-3 px-3.5">Tipo</th>
-                        <th className="py-3 px-3.5">Detalle</th>
-                        <th className="py-3 px-3.5">Costo (USD / Bs. BCV)</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {serviceCosts.map((sc) => (
-                        <tr
-                          key={sc.id}
-                          className="hover:bg-sky-50/40 transition-colors"
-                        >
-                          <td className="py-3 px-3.5 font-semibold">
-                            {sc.serviceName}
-                          </td>
-                          <td className="py-3 px-3.5">
-                            <span className="px-2.5 py-0.5 rounded-full border text-[11px] font-semibold bg-sky-50 text-sky-700 border-sky-200">
-                              {sc.category}
-                            </span>
-                          </td>
-                          <td className={`py-3 px-3.5 ${theme.textMuted}`}>
-                            {sc.notes}
-                          </td>
-                          <td className="py-3 px-3.5 whitespace-nowrap">
-                            <div className="flex items-center gap-2">
-                              <span>$</span>
-                              <input
-                                type="number"
-                                step="0.01"
-                                value={sc.priceUsd}
-                                onChange={(e) =>
-                                  handleUpdateServiceCostPrice(
-                                    sc.id,
-                                    e.target.value
-                                  )
-                                }
-                                className="w-20 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-bold text-slate-900"
-                              />
-                              <span className={theme.textMuted}>
-                                · Bs. {formatBs(sc.priceUsd)}
-                              </span>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
-
-              <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-                <section
-                  style={{ backgroundColor: theme.surfaceBg }}
-                  className={`xl:col-span-8 border ${theme.borderClass} rounded-2xl p-5 shadow-xs space-y-4`}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-1.5">
-                      {(
-                        [
-                          {
-                            key: "Todos",
-                            label: `Todos (${billingRecords.length})`,
-                          },
-                          {
-                            key: "Pagado",
-                            label: `Pagados (${billingMetrics.paidCount})`,
-                          },
-                          {
-                            key: "Presupuesto",
-                            label: `Presupuestos (${billingMetrics.pendingCount})`,
-                          },
-                        ] as const
-                      ).map((tab) => (
-                        <button
-                          key={tab.key}
-                          type="button"
-                          onClick={() => setBillingFilter(tab.key)}
-                          className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
-                            billingFilter === tab.key
-                              ? "bg-sky-600 text-white shadow-2xs"
-                              : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                          }`}
-                        >
-                          {tab.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    <input
-                      type="text"
-                      value={searchTerm}
-                      onChange={(e) => setSearchTerm(e.target.value)}
-                      placeholder="Buscar paciente, concepto o referencia..."
-                      className={`${inputBaseClass} sm:w-64`}
-                    />
-                  </div>
-
-                  <div className="overflow-x-auto rounded-xl border border-slate-200/80">
-                    <table className="w-full text-xs text-left">
-                      <thead className="bg-slate-50/90 border-b border-slate-200/80 text-slate-500 uppercase tracking-wider text-[11px]">
-                        <tr>
-                          <th className="py-3 px-3.5">Paciente y fecha</th>
-                          <th className="py-3 px-3.5">Representante y tel.</th>
-                          <th className="py-3 px-3.5">Concepto</th>
-                          <th className="py-3 px-3.5">Monto</th>
-                          <th className="py-3 px-3.5">Método y ref.</th>
-                          <th className="py-3 px-3.5">Estado</th>
-                          <th className="py-3 px-3.5 text-right">Acciones</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {filteredBilling.map((row) => {
-                          const isSelected = activeBillingItem?.id === row.id;
-                          const matchedPat = patientOptions.find(
-                            (p) => p.id === row.patientId
-                          );
-                          const displayPhone =
-                            row.phone || matchedPat?.phone || "—";
-                          return (
-                            <tr
-                              key={row.id}
-                              onClick={() => setActiveBillingId(row.id)}
-                              className={`cursor-pointer transition-colors ${
-                                isSelected
-                                  ? "bg-sky-50/70"
-                                  : "hover:bg-slate-50/80"
-                              }`}
-                            >
-                              <td className="py-3.5 px-3.5">
-                                <div className="font-bold">
-                                  {row.patientName}
-                                </div>
-                                <div className={`text-[11px] ${theme.textMuted}`}>
-                                  {row.patientId} · {row.date}
-                                </div>
-                              </td>
-                              <td className="py-3.5 px-3.5">
-                                <div className="font-medium">
-                                  {row.representative}
-                                </div>
-                                <div className={`text-[11px] ${theme.textMuted}`}>
-                                  Tel: {displayPhone}
-                                </div>
-                              </td>
-                              <td className="py-3.5 px-3.5">
-                                <div className="font-medium">{row.concept}</div>
-                                <div className={`text-[11px] ${theme.textMuted}`}>
-                                  {row.category}
-                                </div>
-                              </td>
-                              <td className="py-3.5 px-3.5 whitespace-nowrap">
-                                <div className="font-bold">
-                                  ${row.amountUsd.toFixed(2)}
-                                </div>
-                                <div className={`text-[11px] ${theme.textMuted}`}>
-                                  Bs. {formatBs(row.amountUsd)}
-                                </div>
-                              </td>
-                              <td className="py-3.5 px-3.5">
-                                <div className="font-medium">{row.method}</div>
-                                <div className={`text-[11px] ${theme.textMuted}`}>
-                                  {row.reference}
-                                </div>
-                              </td>
-                              <td className="py-3.5 px-3.5 whitespace-nowrap">
-                                <span
-                                  className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold ${badgeStyle(
-                                    row.status
-                                  )}`}
-                                >
-                                  {row.status}
-                                </span>
-                              </td>
-                              <td
-                                className="py-3.5 px-3.5 whitespace-nowrap text-right"
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                <div className="inline-flex items-center gap-1.5">
-                                  <button
-                                    type="button"
-                                    onClick={() => openEditBillingModal(row)}
-                                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
-                                  >
-                                    Editar
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setReceiptBilling(row)}
-                                    className="rounded-lg bg-sky-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-sky-700"
-                                  >
-                                    Recibo
-                                  </button>
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </section>
-
-                {activeBillingItem && (
-                  <aside
-                    style={{ backgroundColor: theme.surfaceBg }}
-                    className={`xl:col-span-4 border ${theme.borderClass} rounded-2xl p-4 shadow-xs space-y-3`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-sky-700">
-                        Seguimiento y Caja · {activeBillingItem.id}
-                      </span>
-                      <span
-                        className={`px-2.5 py-0.5 rounded-full border text-[10px] font-semibold ${badgeStyle(
-                          activeBillingItem.status
-                        )}`}
-                      >
-                        {activeBillingItem.status}
-                      </span>
-                    </div>
-
-                    <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-1 text-xs">
-                      <p className="font-bold text-slate-900">
-                        {activeBillingItem.patientName}
-                      </p>
-                      <p className="text-slate-600">
-                        Representante: {activeBillingItem.representative}
-                      </p>
-                      <p className="text-slate-600">
-                        Teléfono:{" "}
-                        {activeBillingItem.phone ||
-                          patientOptions.find(
-                            (p) => p.id === activeBillingItem.patientId
-                          )?.phone ||
-                          "—"}
-                      </p>
-                      <p className="text-slate-600">
-                        Concepto: {activeBillingItem.concept}
-                      </p>
-                    </div>
-
-                    <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900">
-                      <p className="font-bold">Detalle de seguimiento:</p>
-                      <p className="mt-0.5">{activeBillingItem.followUpNote}</p>
-                    </div>
-
-                    <div className="rounded-xl bg-sky-50 border border-sky-200 p-3 text-xs text-sky-950 flex items-center justify-between">
-                      <span>Tasa BCV aplicada:</span>
-                      <strong>Bs. {formattedBcvRate} / $</strong>
-                    </div>
-
-                    <div className="flex items-center gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const msg = encodeURIComponent(
-                            `Hola ${activeBillingItem.representative}, saludos de ${activeClientName}. Le compartimos el detalle de ${activeBillingItem.concept} para ${activeBillingItem.patientName}: $${activeBillingItem.amountUsd.toFixed(2)} (Bs. ${formatBs(
-                              activeBillingItem.amountUsd
-                            )} a tasa BCV Bs. ${formattedBcvRate}).`
-                          );
-                          window.open(
-                            `https://wa.me/?text=${msg}`,
-                            "_blank",
-                            "noopener,noreferrer"
-                          );
-                        }}
-                        className="w-full rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 transition"
-                      >
-                        Enviar por WhatsApp
-                      </button>
-                    </div>
-                  </aside>
-                )}
-              </div>
-            </>
+            <BillingView
+              activeClientName={activeClientName}
+              planName={selectedClient?.planName || "Módulo Pediátrico Integral"}
+              bcvRate={bcvRate}
+              theme={theme}
+              billingRecords={billingRecords}
+              serviceCosts={serviceCosts}
+              patientOptions={patientOptions}
+              searchTerm={searchTerm}
+              setSearchTerm={setSearchTerm}
+              onUpdateServiceCostPrice={handleUpdateServiceCostPrice}
+              onOpenNewBilling={openNewBillingModal}
+              onOpenEditBilling={openEditBillingModal}
+              onQuickChangeBillingStatus={(item, st) =>
+                void handleQuickChangeBillingStatus(item, st)
+              }
+              onRefreshFromSheets={() =>
+                void loadClinicalSheet("Presupuestos y Caja", undefined, true)
+              }
+              sidebarOpen={sidebarOpen}
+              renderHamburgerButton={renderHamburgerButton}
+              actionFeedback={actionFeedback}
+              setActionFeedback={setActionFeedback}
+              inputBaseClass={inputBaseClass}
+            />
           ) : clinicalTab === "Inventario Vacunas e Insumos" ? (
-            <>
-              <header
-                style={{ backgroundColor: theme.surfaceBg }}
-                className={`border ${theme.borderClass} rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs`}
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  {!sidebarOpen && renderHamburgerButton(false)}
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        style={{ color: theme.accentHex }}
-                        className="text-xs font-extrabold uppercase tracking-wide"
-                      >
-                        {activeClientName}
-                      </span>
-                      <span
-                        className={`text-[11px] px-2 py-0.5 rounded-md border ${theme.borderClass} ${theme.textMuted}`}
-                      >
-                        {selectedClient?.planName ||
-                          "Módulo Pediátrico Integral"}
-                      </span>
-                    </div>
-                    <h1 className="text-lg md:text-xl font-bold mt-0.5">
-                      Inventario Vacunas e Insumos
-                    </h1>
-                    <p className={`text-xs ${theme.textMuted}`}>
-                      Existencias, lotes e insumos ·{" "}
-                      {inventoryMetrics.totalItems} registro(s)
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setActionFeedback(
-                        "Inventario verificado con lotes y existencias actuales."
-                      )
-                    }
-                    className={`rounded-xl border ${theme.borderClass} px-3 py-2 text-xs font-semibold hover:bg-slate-50`}
-                  >
-                    Actualizar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const target = computedInventory[0];
-                      if (target) openEditInventoryModal(target);
-                    }}
-                    className={`rounded-xl border ${theme.borderClass} px-3 py-2 text-xs font-semibold hover:bg-slate-50`}
-                  >
-                    Registrar Movimiento
-                  </button>
-                  <button
-                    type="button"
-                    onClick={openNewInventoryModal}
-                    style={{ backgroundColor: theme.accentHex }}
-                    className="rounded-xl px-4 py-2 text-xs font-bold text-white hover:opacity-95"
-                  >
-                    + Nuevo Ítem
-                  </button>
-                </div>
-              </header>
-
-              {actionFeedback && (
-                <div
-                  style={{ backgroundColor: theme.surfaceBg }}
-                  className={`border ${theme.borderClass} rounded-2xl px-4 py-3 text-xs font-semibold flex items-center justify-between gap-3`}
-                >
-                  <span>{actionFeedback}</span>
-                  <button
-                    type="button"
-                    onClick={() => setActionFeedback("")}
-                    className={theme.textMuted}
-                  >
-                    Cerrar
-                  </button>
-                </div>
-              )}
-
-              <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div
-                  style={{ backgroundColor: theme.surfaceBg }}
-                  className={`border ${theme.borderClass} rounded-2xl p-4 shadow-xs`}
-                >
-                  <p className={`text-xs font-semibold ${theme.textMuted}`}>
-                    Ítems Activos
-                  </p>
-                  <p className="text-2xl font-extrabold mt-1">
-                    {inventoryMetrics.totalItems} Ítems activos
-                  </p>
-                </div>
-
-                <div
-                  style={{ backgroundColor: theme.surfaceBg }}
-                  className="border border-amber-300 bg-amber-50/40 rounded-2xl p-4 shadow-xs"
-                >
-                  <p className="text-xs font-semibold text-amber-800">
-                    Alerta de Reposición
-                  </p>
-                  <p className="text-2xl font-extrabold text-amber-700 mt-1">
-                    {inventoryMetrics.criticalCount} Stock crítico
-                  </p>
-                </div>
-
-                <div
-                  style={{ backgroundColor: theme.surfaceBg }}
-                  className={`border ${theme.borderClass} rounded-2xl p-4 shadow-xs`}
-                >
-                  <p className={`text-xs font-semibold ${theme.textMuted}`}>
-                    Valor Inventario (Costo)
-                  </p>
-                  <p className="text-2xl font-extrabold mt-1">
-                    Valor costo: $
-                    {inventoryMetrics.costValue.toLocaleString("en-US", {
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2,
-                    })}
-                  </p>
-                </div>
-
-                <div
-                  style={{ backgroundColor: theme.surfaceBg }}
-                  className={`border ${theme.borderClass} rounded-2xl p-4 shadow-xs`}
-                >
-                  <p className={`text-xs font-semibold ${theme.textMuted}`}>
-                    Valor Inventario (Venta)
-                  </p>
-                  <p className="text-2xl font-extrabold text-sky-700 mt-1">
-                    Valor venta: $
-                    {inventoryMetrics.saleValue.toLocaleString("en-US", {
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2,
-                    })}
-                  </p>
-                </div>
-              </section>
-
-              <section
-                style={{ backgroundColor: theme.surfaceBg }}
-                className={`border ${theme.borderClass} rounded-2xl p-5 shadow-xs space-y-4`}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {(
-                      [
-                        {
-                          key: "Todos",
-                          label: `Todos (${computedInventory.length})`,
-                        },
-                        {
-                          key: "Stock Crítico",
-                          label: `Stock Crítico (${inventoryMetrics.criticalCount})`,
-                        },
-                        {
-                          key: "Biológicos / Vacunas",
-                          label: `Biológicos / Vacunas (${
-                            computedInventory.filter(
-                              (i) => i.category === "Biológicos / Vacunas"
-                            ).length
-                          })`,
-                        },
-                        {
-                          key: "Descartables",
-                          label: `Descartables (${
-                            computedInventory.filter(
-                              (i) => i.category === "Descartables"
-                            ).length
-                          })`,
-                        },
-                      ] as const
-                    ).map((chip) => (
-                      <button
-                        key={chip.key}
-                        type="button"
-                        onClick={() => setInventoryFilter(chip.key)}
-                        className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
-                          inventoryFilter === chip.key
-                            ? "bg-sky-600 text-white shadow-2xs"
-                            : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                        }`}
-                      >
-                        {chip.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  <input
-                    type="text"
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    placeholder="Buscar vacuna, insumo, código o lote..."
-                    className={`${inputBaseClass} sm:w-72`}
-                  />
-                </div>
-
-                <div className="overflow-x-auto rounded-xl border border-slate-200/80">
-                  <table className="w-full text-xs text-left">
-                    <thead className="bg-slate-50/90 border-b border-slate-200/80 text-slate-500 uppercase tracking-wider text-[11px]">
-                      <tr>
-                        <th className="py-3 px-3.5">Ítem / Lote</th>
-                        <th className="py-3 px-3.5">Categoría / Vence</th>
-                        <th className="py-3 px-3.5">Cliente / Paciente</th>
-                        <th className="py-3 px-3.5">Stock Actual</th>
-                        <th className="py-3 px-3.5">Estado</th>
-                        <th className="py-3 px-3.5">Costo (Editable)</th>
-                        <th className="py-3 px-3.5 text-right">Acciones</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {filteredInventory.map((item) => (
-                        <tr
-                          key={item.id}
-                          className="hover:bg-sky-50/40 transition-colors"
-                        >
-                          <td className="py-3.5 px-3.5">
-                            <div className="font-bold">
-                              {item.id} · {item.name}
-                            </div>
-                            <div className={`text-[11px] ${theme.textMuted}`}>
-                              Lote {item.lot}
-                            </div>
-                          </td>
-                          <td className="py-3.5 px-3.5">
-                            <div>{item.category}</div>
-                            <div className={`text-[11px] ${theme.textMuted}`}>
-                              Vence {item.expiryDate}
-                            </div>
-                          </td>
-                          <td className="py-3.5 px-3.5">
-                            <div className="font-semibold">
-                              {item.associatedPatientName}
-                            </div>
-                            <div className={`text-[11px] ${theme.textMuted}`}>
-                              Rep.: {item.associatedRepresentative} · Tel:{" "}
-                              {item.associatedPhone}
-                            </div>
-                          </td>
-                          <td className="py-3.5 px-3.5 whitespace-nowrap">
-                            <span className="font-extrabold text-sm">
-                              {item.currentStock}
-                            </span>{" "}
-                            <span className={`text-[11px] ${theme.textMuted}`}>
-                              unidades (Mín. {item.minStock})
-                            </span>
-                          </td>
-                          <td className="py-3.5 px-3.5 whitespace-nowrap">
-                            <span
-                              className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold ${badgeStyle(
-                                item.statusLabel
-                              )}`}
-                            >
-                              {item.statusLabel}
-                            </span>
-                          </td>
-                          <td className="py-3.5 px-3.5 whitespace-nowrap">
-                            {editingCostId === item.id ? (
-                              <input
-                                type="number"
-                                step="0.01"
-                                autoFocus
-                                value={editingCostValue}
-                                onChange={(e) =>
-                                  setEditingCostValue(e.target.value)
-                                }
-                                onBlur={() => commitInlineCostPrice(item.id)}
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter") {
-                                    commitInlineCostPrice(item.id);
-                                  }
-                                }}
-                                className="w-24 rounded-lg border border-sky-500 bg-white px-2 py-1 text-xs font-bold text-slate-900"
-                              />
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingCostId(item.id);
-                                  setEditingCostValue(String(item.costUsd));
-                                }}
-                                title="Clic para editar costo"
-                                className="inline-flex items-center gap-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 px-2.5 py-1 text-xs font-bold text-slate-900"
-                              >
-                                ${item.costUsd.toFixed(2)} ✎
-                              </button>
-                            )}
-                          </td>
-                          <td className="py-3.5 px-3.5 whitespace-nowrap text-right">
-                            <div className="inline-flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => handleAdjustStock(item.id, 1, 0)}
-                                title="Sumar stock (+)"
-                                className="rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-bold px-2.5 py-1 text-[11px]"
-                              >
-                                +
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleAdjustStock(item.id, 0, 1)}
-                                title="Restar stock (-)"
-                                className="rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold px-2.5 py-1 text-[11px]"
-                              >
-                                -
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => openEditInventoryModal(item)}
-                                className="rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-semibold px-2.5 py-1 text-[11px]"
-                              >
-                                Editar
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
-            </>
+            <InventoryView
+              activeClientName={activeClientName}
+              planName={selectedClient?.planName || "Módulo Pediátrico Integral"}
+              theme={theme}
+              inventoryItems={inventoryItems}
+              patientOptions={patientOptions}
+              searchTerm={searchTerm}
+              setSearchTerm={setSearchTerm}
+              onAdjustStock={handleAdjustStock}
+              onCommitInlineCost={handleCommitInlineCost}
+              onOpenNewInventory={openNewInventoryModal}
+              onOpenEditInventory={openEditInventoryModal}
+              onRefreshFromSheets={() =>
+                void loadClinicalSheet(
+                  "Inventario Vacunas e Insumos",
+                  undefined,
+                  true
+                )
+              }
+              sidebarOpen={sidebarOpen}
+              renderHamburgerButton={renderHamburgerButton}
+              actionFeedback={actionFeedback}
+              setActionFeedback={setActionFeedback}
+              inputBaseClass={inputBaseClass}
+            />
           ) : clinicalTab === "Configuracion" ? (
             <section
               style={{ backgroundColor: theme.surfaceBg }}
-              className={`border ${theme.borderClass} rounded-2xl p-5 shadow-xs space-y-5`}
+              className={`border ${theme.borderClass} rounded-2xl p-5 shadow-sm space-y-6`}
             >
-              <div>
-                <h2 className="text-base font-bold">
-                  Configuración — {activeClientName}
-                </h2>
-                <p className={`text-xs ${theme.textMuted}`}>
-                  Personaliza la apariencia ejecutiva del CRM y la conexión con
-                  Google Sheets.
-                </p>
+              <div className="flex items-center gap-3">
+                {!sidebarOpen && renderHamburgerButton(false)}
+                <div>
+                  <h2 className="text-base font-bold">
+                    Configuración — {activeClientName}
+                  </h2>
+                  <p className={`text-xs ${theme.textMuted}`}>
+                    Personaliza la apariencia ejecutiva, datos de cabecera médica para PDFs, tasa BCV y Google Sheets.
+                  </p>
+                </div>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                {Object.values(THEME_PRESETS).map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => persistTheme(preset.id)}
-                    className={`rounded-xl border p-3.5 text-left transition ${
-                      themeId === preset.id
-                        ? "border-sky-600 ring-2 ring-sky-500/20"
-                        : theme.borderClass
-                    }`}
-                  >
-                    <div className="flex items-center gap-2 mb-2">
-                      <span
-                        style={{ backgroundColor: preset.sidebarBg }}
-                        className="w-5 h-5 rounded-md inline-block"
-                      />
-                      <span
-                        style={{ backgroundColor: preset.accentHex }}
-                        className="w-5 h-5 rounded-md inline-block"
-                      />
-                    </div>
-                    <p className="text-xs font-bold">{preset.name}</p>
-                  </button>
-                ))}
+
+              <div className="space-y-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  Tema Visual del CRM
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {Object.values(THEME_PRESETS).map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => persistTheme(preset.id)}
+                      className={`rounded-xl border p-3.5 text-left transition ${
+                        themeId === preset.id
+                          ? "border-sky-600 ring-2 ring-sky-500/20"
+                          : theme.borderClass
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 mb-2">
+                        <span
+                          style={{ backgroundColor: preset.sidebarBg }}
+                          className="w-5 h-5 rounded-md inline-block"
+                        />
+                        <span
+                          style={{ backgroundColor: preset.accentHex }}
+                          className="w-5 h-5 rounded-md inline-block"
+                        />
+                      </div>
+                      <p className="text-xs font-bold">{preset.name}</p>
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="space-y-2 pt-3 border-t border-slate-200/80">
-                <label className="block text-xs font-semibold">
-                  ID de Hoja de Cálculo (Google Sheets)
-                </label>
-                <div className="flex flex-wrap gap-2">
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-slate-200/80">
+                <div>
+                  <label className="block text-xs font-semibold mb-1">
+                    Nombre del Consultorio / Clínica (para PDFs)
+                  </label>
                   <input
                     type="text"
-                    value={spreadsheetId}
-                    onChange={(e) => persistSpreadsheetId(e.target.value)}
-                    className={`${inputBaseClass} max-w-lg`}
+                    value={clinicConfig.clinicName}
+                    onChange={(e) =>
+                      setClinicConfig((p) => ({
+                        ...p,
+                        clinicName: e.target.value,
+                      }))
+                    }
+                    className={inputBaseClass}
                   />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void loadClinicalSheet("Pacientes", undefined, true);
-                      setClinicalTab("Pacientes");
-                    }}
-                    style={{ backgroundColor: theme.accentHex }}
-                    className="rounded-xl px-4 py-2 text-xs font-bold text-white"
-                  >
-                    Recargar Pacientes desde Sheets
-                  </button>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">
+                    Especialidad / Subtítulo
+                  </label>
+                  <input
+                    type="text"
+                    value={clinicConfig.specialty}
+                    onChange={(e) =>
+                      setClinicConfig((p) => ({
+                        ...p,
+                        specialty: e.target.value,
+                      }))
+                    }
+                    className={inputBaseClass}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">
+                    Credenciales (MPPS / Colegio)
+                  </label>
+                  <input
+                    type="text"
+                    value={clinicConfig.mpps}
+                    onChange={(e) =>
+                      setClinicConfig((p) => ({ ...p, mpps: e.target.value }))
+                    }
+                    className={inputBaseClass}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">
+                    Dirección y Teléfono
+                  </label>
+                  <input
+                    type="text"
+                    value={clinicConfig.addressPhone}
+                    onChange={(e) =>
+                      setClinicConfig((p) => ({
+                        ...p,
+                        addressPhone: e.target.value,
+                      }))
+                    }
+                    className={inputBaseClass}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-slate-200/80">
+                <div>
+                  <label className="block text-xs font-semibold mb-1">
+                    Tasa BCV Oficial (Bs. / USD)
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={bcvRate}
+                      onChange={(e) => {
+                        const val = parseFloat(e.target.value);
+                        if (Number.isFinite(val) && val > 0) {
+                          void handleChangeBcvRate(val);
+                        }
+                      }}
+                      className={`${inputBaseClass} max-w-xs`}
+                    />
+                    <span className="self-center text-xs font-bold text-sky-700">
+                      Bs. {formatBcvRate(bcvRate)}
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold mb-1">
+                    ID de Hoja de Cálculo (Google Sheets)
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    <input
+                      type="text"
+                      value={spreadsheetId}
+                      onChange={(e) => persistSpreadsheetId(e.target.value)}
+                      className={`${inputBaseClass} flex-1`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void loadClinicalSheet("Consultas", undefined, true);
+                        setClinicalTab("Consultas");
+                      }}
+                      style={{ backgroundColor: theme.accentHex }}
+                      className="rounded-xl px-4 py-2 text-xs font-bold text-white"
+                    >
+                      Recargar desde Sheets
+                    </button>
+                  </div>
                 </div>
               </div>
             </section>
@@ -6645,7 +2945,7 @@ export default function Page() {
             <>
               <header
                 style={{ backgroundColor: theme.surfaceBg }}
-                className={`border ${theme.borderClass} rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs`}
+                className={`border ${theme.borderClass} rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm`}
               >
                 <div className="flex items-center gap-3 min-w-0">
                   {!sidebarOpen && renderHamburgerButton(false)}
@@ -6680,7 +2980,7 @@ export default function Page() {
                     onClick={() =>
                       void loadClinicalSheet(clinicalTab, undefined, true)
                     }
-                    className={`rounded-xl border ${theme.borderClass} px-3.5 py-2 text-xs font-semibold hover:bg-slate-50`}
+                    className={`rounded-xl border ${theme.borderClass} px-3.5 py-2 text-xs font-semibold hover:bg-slate-50/70`}
                   >
                     Actualizar
                   </button>
@@ -6746,7 +3046,7 @@ export default function Page() {
 
               <section
                 style={{ backgroundColor: theme.surfaceBg }}
-                className={`border ${theme.borderClass} rounded-2xl p-5 shadow-xs space-y-4`}
+                className={`border ${theme.borderClass} rounded-2xl p-5 shadow-sm space-y-4`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
@@ -6756,18 +3056,25 @@ export default function Page() {
                     </span>
                   </div>
 
-                  <input
-                    type="text"
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    placeholder={`Buscar en ${clinicalTab}...`}
-                    className={`${inputBaseClass} sm:w-72`}
-                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <ViewModeToggle
+                      value={clinicalViewMode}
+                      onChange={setClinicalViewMode}
+                      theme={theme}
+                    />
+                    <input
+                      type="text"
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                      placeholder={`Buscar en ${clinicalTab}...`}
+                      className={`${inputBaseClass} sm:w-64`}
+                    />
+                  </div>
                 </div>
 
                 {loadingSheet && filteredStandardRecords.length === 0 && (
                   <p className={`text-xs ${theme.textMuted}`}>
-                    Cargando registros de {clinicalTab}...
+                    Cargando registros de {clinicalTab} desde Google Sheets...
                   </p>
                 )}
 
@@ -6779,8 +3086,32 @@ export default function Page() {
 
                 {!loadingSheet && filteredStandardRecords.length === 0 ? (
                   <p className={`text-xs ${theme.textMuted}`}>
-                    No hay registros en "{clinicalTab}".
+                    No hay registros en «{clinicalTab}».
                   </p>
+                ) : clinicalViewMode !== "table" ? (
+                  <ClinicalKanbanBoard
+                    tabName={clinicalTab}
+                    records={filteredStandardRecords}
+                    orientation={
+                      clinicalViewMode === "kanban_h"
+                        ? "horizontal"
+                        : "vertical"
+                    }
+                    theme={theme}
+                    canEdit={canEditCurrentModule}
+                    canDelete={canDeleteCurrentModule}
+                    onViewDetail={openDetailModal}
+                    onEditRow={openEditModal}
+                    onDeleteRow={(row, idx) => void handleDeleteRow(row, idx)}
+                    onQuickStatusChange={(row, idx, field, newVal) =>
+                      void handleQuickStatusChange(row, idx, field, newVal)
+                    }
+                    onOpenOrderForConsultation={
+                      clinicalTab === "Consultas"
+                        ? openOrdersModalForConsultationRow
+                        : undefined
+                    }
+                  />
                 ) : (
                   <div className="overflow-x-auto rounded-xl border border-slate-200/80">
                     <table className="w-full text-xs text-left">
@@ -6794,9 +3125,11 @@ export default function Page() {
                               {h}
                             </th>
                           ))}
-                          {(canEditCurrentModule || canDeleteCurrentModule) && (
+                          {(canEditCurrentModule ||
+                            canDeleteCurrentModule ||
+                            clinicalTab === "Consultas") && (
                             <th className="py-3 px-3.5 text-right whitespace-nowrap">
-                              Acciones
+                              Acciones / Órdenes PDF
                             </th>
                           )}
                         </tr>
@@ -6816,7 +3149,8 @@ export default function Page() {
                                 const isStatusCol =
                                   lowerCol.includes("estado") ||
                                   lowerCol.includes("inmunización") ||
-                                  lowerCol.includes("alergia");
+                                  lowerCol.includes("alergia") ||
+                                  lowerCol.includes("tipo de documento");
                                 const isPrimaryPatientCol =
                                   cIdx === 1 ||
                                   lowerCol.includes("nombres y apellidos") ||
@@ -6837,7 +3171,7 @@ export default function Page() {
                                         {val}
                                       </span>
                                     ) : isPrimaryPatientCol ? (
-                                      <span className="font-bold text-slate-900">
+                                      <span className="font-bold">
                                         {val}
                                       </span>
                                     ) : (
@@ -6850,12 +3184,67 @@ export default function Page() {
                               })}
 
                               {(canEditCurrentModule ||
-                                canDeleteCurrentModule) && (
+                                canDeleteCurrentModule ||
+                                clinicalTab === "Consultas") && (
                                 <td
                                   className="py-3.5 px-3.5 whitespace-nowrap text-right align-top"
                                   onClick={(e) => e.stopPropagation()}
                                 >
-                                  <div className="inline-flex items-center gap-1.5">
+                                  <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                                    {clinicalTab === "Consultas" && (
+                                      <div className="inline-flex items-center gap-1">
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            openOrdersModalForConsultationRow(
+                                              row,
+                                              "Récipe Médico"
+                                            )
+                                          }
+                                          style={{
+                                            backgroundColor: theme.accentHex,
+                                          }}
+                                          className="rounded-lg px-2.5 py-1 text-[11px] font-bold text-white hover:opacity-95"
+                                          title="Crear Récipes, Informes, Laboratorio, Rx o Justificativo en PDF para esta consulta"
+                                        >
+                                          📄 Crear Orden PDF
+                                        </button>
+                                        <select
+                                          value=""
+                                          aria-label="Tipo rápido de orden PDF"
+                                          onChange={(e) => {
+                                            if (e.target.value) {
+                                              openOrdersModalForConsultationRow(
+                                                row,
+                                                e.target
+                                                  .value as ClinicalDocumentType
+                                              );
+                                            }
+                                          }}
+                                          className="rounded-lg border border-sky-300 bg-sky-50 px-1.5 py-1 text-[10px] font-bold text-sky-900"
+                                        >
+                                          <option value="">+ Tipo PDF</option>
+                                          <option value="Récipe Médico">
+                                            Récipe Médico
+                                          </option>
+                                          <option value="Informe Médico">
+                                            Informe Médico
+                                          </option>
+                                          <option value="Orden de Laboratorio">
+                                            Orden Laboratorio
+                                          </option>
+                                          <option value="Estudios / Eco / Rx">
+                                            Estudios / Eco / Rx
+                                          </option>
+                                          <option value="Justificativo / Reposo">
+                                            Justificativo / Reposo
+                                          </option>
+                                          <option value="Constancia Niño Sano">
+                                            Constancia Niño Sano
+                                          </option>
+                                        </select>
+                                      </div>
+                                    )}
                                     {canEditCurrentModule && (
                                       <button
                                         type="button"
@@ -6892,6 +3281,7 @@ export default function Page() {
         </main>
       </div>
 
+      {/* Row Detail Modal */}
       {detailRowModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
           <div className="w-full max-w-2xl rounded-2xl bg-white text-slate-900 border border-slate-200 shadow-2xl overflow-hidden">
@@ -6926,24 +3316,35 @@ export default function Page() {
               ))}
             </div>
             <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
-              {clinicalTab === "Pacientes" && (
+              {(clinicalTab === "Pacientes" || clinicalTab === "Consultas") && (
                 <button
                   type="button"
                   onClick={() => {
+                    const rowId = detailRowModal.rowId;
+                    setDetailRowModal(null);
+                    if (clinicalTab === "Consultas") {
+                      const foundRow = filteredStandardRecords.find(
+                        (r, i) => getRecordId(r, i) === rowId
+                      );
+                      if (foundRow) {
+                        openOrdersModalForConsultationRow(
+                          foundRow,
+                          "Récipe Médico"
+                        );
+                        return;
+                      }
+                    }
                     setDocsInitialType("Récipe Médico");
-                    setDocsInitialPatientId(detailRowModal.rowId);
+                    setDocsInitialPatientId(rowId);
                     setDocsInitialConsultationId(undefined);
-                    const pat = patientOptions.find(
-                      (p) => p.id === detailRowModal.rowId
-                    );
+                    const pat = patientOptions.find((p) => p.id === rowId);
                     setDocsInitialDiagnosisText(pat?.lastDiagnosis);
                     setDocsInitialWeightKg(pat?.weightKg);
-                    setDetailRowModal(null);
                     setDocsModalOpen(true);
                   }}
                   className="rounded-xl bg-sky-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-sky-700"
                 >
-                  Emitir Récipe / Orden
+                  Emitir Récipe / Orden PDF
                 </button>
               )}
               <button
@@ -6958,6 +3359,7 @@ export default function Page() {
         </div>
       )}
 
+      {/* Create / Edit Record Modal */}
       {recordModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 overflow-y-auto">
           <div className="w-full max-w-xl rounded-2xl bg-white text-slate-900 border border-slate-200 shadow-2xl overflow-hidden my-auto">
@@ -7017,7 +3419,9 @@ export default function Page() {
                 {editableColumns.map((col) => {
                   const lower = col.toLowerCase();
                   const isVaccineSelect =
-                    clinicalTab === "Vacunación" && lower.includes("vacuna");
+                    clinicalTab === "Vacunación" &&
+                    lower.includes("vacuna") &&
+                    !lower.includes("alerta");
 
                   return (
                     <div key={col}>
@@ -7080,10 +3484,11 @@ export default function Page() {
         </div>
       )}
 
+      {/* Billing Modal */}
       {billingModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 overflow-y-auto">
           <div className="w-full max-w-lg rounded-2xl bg-white text-slate-900 border border-slate-200 shadow-2xl overflow-hidden my-auto">
-            <form onSubmit={handleSaveBillingRecord}>
+            <form onSubmit={(e) => void handleSaveBillingRecord(e)}>
               <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
                 <h2 className="text-base font-bold">
                   {editingBillingId
@@ -7198,6 +3603,7 @@ export default function Page() {
                     >
                       <option value="Pagado">Pagado</option>
                       <option value="Presupuesto">Presupuesto</option>
+                      <option value="Pendiente">Pendiente</option>
                     </select>
                   </div>
                 </div>
@@ -7256,6 +3662,7 @@ export default function Page() {
                       <option value="Pago Móvil">Pago Móvil</option>
                       <option value="Zelle">Zelle</option>
                       <option value="Efectivo USD">Efectivo USD</option>
+                      <option value="Transferencia">Transferencia</option>
                       <option value="Pendiente">Pendiente</option>
                     </select>
                   </div>
@@ -7300,7 +3707,9 @@ export default function Page() {
                   {editingBillingId && (
                     <button
                       type="button"
-                      onClick={() => handleDeleteBillingRecord(editingBillingId)}
+                      onClick={() =>
+                        void handleDeleteBillingRecord(editingBillingId)
+                      }
                       className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-1.5 font-semibold text-rose-700 hover:bg-rose-100"
                     >
                       Eliminar
@@ -7329,75 +3738,7 @@ export default function Page() {
         </div>
       )}
 
-      {receiptBilling && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white text-slate-900 border border-slate-200 shadow-2xl overflow-hidden">
-            <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
-              <div>
-                <p className="text-[10px] uppercase tracking-wider text-sky-300 font-bold">
-                  {activeClientName}
-                </p>
-                <h2 className="text-base font-bold">
-                  Comprobante · {receiptBilling.id}
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setReceiptBilling(null)}
-                className="text-slate-300 hover:text-white"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="p-6 space-y-2.5 text-xs">
-              <div className="flex justify-between">
-                <span className="text-slate-500">Paciente:</span>
-                <strong>{receiptBilling.patientName}</strong>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Representante:</span>
-                <span>{receiptBilling.representative}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Concepto:</span>
-                <span>{receiptBilling.concept}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Método / Ref.:</span>
-                <span>
-                  {receiptBilling.method} · {receiptBilling.reference}
-                </span>
-              </div>
-              <div className="flex justify-between pt-2 border-t border-slate-200 text-sm">
-                <span className="font-bold">Total:</span>
-                <strong className="text-emerald-700">
-                  ${receiptBilling.amountUsd.toFixed(2)} (Bs.{" "}
-                  {formatBs(receiptBilling.amountUsd)})
-                </strong>
-              </div>
-            </div>
-
-            <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2 text-xs">
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-100"
-              >
-                Imprimir
-              </button>
-              <button
-                type="button"
-                onClick={() => setReceiptBilling(null)}
-                className="rounded-xl bg-sky-600 px-4 py-1.5 font-bold text-white hover:bg-sky-700"
-              >
-                Cerrar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
+      {/* Inventory Modal */}
       {inventoryModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 overflow-y-auto">
           <div className="w-full max-w-lg rounded-2xl bg-white text-slate-900 border border-slate-200 shadow-2xl overflow-hidden my-auto">
@@ -7457,6 +3798,9 @@ export default function Page() {
                         Biológicos / Vacunas
                       </option>
                       <option value="Descartables">Descartables</option>
+                      <option value="Medicamentos Pediátricos">
+                        Medicamentos Pediátricos
+                      </option>
                     </select>
                   </div>
                   <div>
@@ -7604,7 +3948,7 @@ export default function Page() {
                     <button
                       type="button"
                       onClick={() =>
-                        handleDeleteInventoryItem(editingInventoryId)
+                        void handleDeleteInventoryItem(editingInventoryId)
                       }
                       className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-1.5 font-semibold text-rose-700 hover:bg-rose-100"
                     >
@@ -7640,12 +3984,13 @@ export default function Page() {
         patients={patientOptions}
         consultations={consultationOptions}
         doctors={doctorOptions}
+        doctorProfiles={doctorProfiles}
         defaultDoctor={doctorOptions[0]}
         clinicHeader={{
           clinicName: activeClientName,
-          specialty: "Pediatría Médica y Puericultura",
-          mpps: "MPPS: 98.412 · CM: 14.205",
-          addressPhone: "Valencia, Edo. Carabobo · Tel: (0412) 000-0000",
+          specialty: clinicConfig.specialty,
+          mpps: clinicConfig.mpps,
+          addressPhone: clinicConfig.addressPhone,
         }}
         onSaveDocument={handleSaveClinicalDoc}
         initialDocType={docsInitialType}

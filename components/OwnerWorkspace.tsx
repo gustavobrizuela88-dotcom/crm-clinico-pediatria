@@ -1,0 +1,2307 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import {
+  ALL_CLINICAL_TABS,
+  badgeStyle,
+  DEFAULT_SPREADSHEET_ID,
+  formatBcvRate,
+  formatBs,
+} from "@/lib/crm-data";
+import {
+  OwnerCashMovement,
+  OwnerMenuKey,
+  SaasClientAccount,
+  SaasModuleSpec,
+  ThemePreset,
+  ViewMode,
+} from "@/lib/types";
+import { ViewModeToggle } from "./KanbanBoard";
+
+interface OwnerWorkspaceProps {
+  ownerMenu: OwnerMenuKey;
+  setOwnerMenu: (menu: OwnerMenuKey) => void;
+  theme: ThemePreset;
+  bcvRate: number;
+  onChangeBcvRate: (nextRate: number) => void;
+  clients: SaasClientAccount[];
+  selectedClientId: string;
+  onSelectClient: (clientId: string) => void;
+  onSaveClient: (client: SaasClientAccount, isNew: boolean) => void;
+  onDeleteClient: (clientId: string) => void;
+  onEnterClientCrm: (client: SaasClientAccount) => void;
+  modules: SaasModuleSpec[];
+  onSaveModule: (mod: SaasModuleSpec, isNew: boolean) => void;
+  onDeleteModule: (moduleId: string) => void;
+  onUpdateClientUsers: (
+    clientId: string,
+    users: SaasClientAccount["users"],
+    accessPassword?: string
+  ) => void;
+  cashMovements: OwnerCashMovement[];
+  onSaveCashMovement: (mov: OwnerCashMovement, isNew: boolean) => void;
+  onDeleteCashMovement: (movId: string) => void;
+  actionFeedback: string;
+  setActionFeedback: (msg: string) => void;
+}
+
+const EXPENSE_CATEGORIES = [
+  "Infraestructura / Hosting (Vercel)",
+  "Dominio / SSL / DNS",
+  "Google Workspace / APIs",
+  "Publicidad y Marketing",
+  "Soporte Técnico / Desarrollo",
+  "Impuestos / Comisiones",
+  "Otros Servicios",
+];
+
+const INCOME_CATEGORIES = [
+  "Suscripción Mensual SaaS",
+  "Implementación / Onboarding",
+  "Módulo Adicional / Upgrade",
+  "Soporte Personalizado",
+  "Otro Ingreso",
+];
+
+export function OwnerWorkspace({
+  ownerMenu,
+  setOwnerMenu,
+  theme,
+  bcvRate,
+  onChangeBcvRate,
+  clients,
+  selectedClientId,
+  onSelectClient,
+  onSaveClient,
+  onDeleteClient,
+  onEnterClientCrm,
+  modules,
+  onSaveModule,
+  onDeleteModule,
+  onUpdateClientUsers,
+  cashMovements,
+  onSaveCashMovement,
+  onDeleteCashMovement,
+  actionFeedback,
+  setActionFeedback,
+}: OwnerWorkspaceProps) {
+  const [clientViewMode, setClientViewMode] = useState<ViewMode>("table");
+  const [cashViewMode, setCashViewMode] = useState<ViewMode>("table");
+  const [clientSearch, setClientSearch] = useState("");
+  const [confirmDeleteClientId, setConfirmDeleteClientId] = useState<string | null>(
+    null
+  );
+  const [confirmDeleteMovId, setConfirmDeleteMovId] = useState<string | null>(
+    null
+  );
+
+  // Client Form State
+  const [editingClientId, setEditingClientId] = useState<string | null>(null);
+  const [clientName, setClientName] = useState("");
+  const [ownerName, setOwnerName] = useState("");
+  const [email, setEmail] = useState("");
+  const [accessPassword, setAccessPassword] = useState("");
+  const [clientSheetId, setClientSheetId] = useState(DEFAULT_SPREADSHEET_ID);
+  const [selectedFormModuleId, setSelectedFormModuleId] = useState(
+    modules[0]?.id || "MOD-2"
+  );
+  const [status, setStatus] = useState<SaasClientAccount["status"]>("Activo");
+  const [dueDate, setDueDate] = useState("15/01/2027");
+  const [userLimit, setUserLimit] = useState(5);
+  const [clientNotes, setClientNotes] = useState("");
+
+  // Module Editor State
+  const [editingModuleId, setEditingModuleId] = useState<string | null>(
+    modules[0]?.id || null
+  );
+  const [modForm, setModForm] = useState<SaasModuleSpec>(() => ({
+    ...(modules[0] || {
+      id: "MOD-NEW",
+      name: "Nuevo Módulo",
+      priceUsd: 35,
+      maxUsers: 3,
+      summary: "",
+      dataAndPermissions: "",
+      includedTabs: ALL_CLINICAL_TABS,
+      active: true,
+    }),
+  }));
+  const [isCreatingModule, setIsCreatingModule] = useState(false);
+
+  // Client Users & Passwords
+  const [newUserName, setNewUserName] = useState("");
+  const [newUsername, setNewUsername] = useState("");
+  const [newUserRole, setNewUserRole] = useState("Médico");
+  const [passwordTargetUserId, setPasswordTargetUserId] = useState("");
+  const [nextPasswordValue, setNextPasswordValue] = useState("");
+
+  // Owner Cashflow Form State
+  const [cashFilter, setCashFilter] = useState<
+    "Todos" | "Entrada" | "Salida" | "Pendiente"
+  >("Todos");
+  const [cashSearch, setCashSearch] = useState("");
+  const [editingMovId, setEditingMovId] = useState<string | null>(null);
+  const [movForm, setMovForm] = useState<{
+    date: string;
+    type: "Entrada" | "Salida";
+    category: string;
+    counterparty: string;
+    clientId: string;
+    concept: string;
+    amountUsd: string;
+    method: OwnerCashMovement["method"];
+    reference: string;
+    status: OwnerCashMovement["status"];
+    notes: string;
+  }>({
+    date: new Date().toLocaleDateString("es-VE"),
+    type: "Entrada",
+    category: INCOME_CATEGORIES[0],
+    counterparty: clients[0]?.clientName || "",
+    clientId: clients[0]?.id || "",
+    concept: "Mensualidad SaaS",
+    amountUsd: String(clients[0]?.monthlyPriceUsd || 45),
+    method: "Pago Móvil",
+    reference: "",
+    status: "Recibido",
+    notes: "",
+  });
+
+  // BCV quick input
+  const [bcvInput, setBcvInput] = useState(String(bcvRate));
+
+  const selectedClient = useMemo(
+    () => clients.find((c) => c.id === selectedClientId) || clients[0] || null,
+    [clients, selectedClientId]
+  );
+
+  const inputBaseClass = `w-full rounded-lg border px-3 py-2 text-xs outline-none transition ${
+    theme.borderClass
+  } ${
+    theme.isDark
+      ? "bg-slate-800/90 text-slate-100 placeholder-slate-400 focus:border-sky-400"
+      : "bg-slate-50/90 text-slate-900 placeholder-slate-400 focus:bg-white focus:border-sky-500"
+  }`;
+
+  // Financial & SaaS KPIs
+  const metrics = useMemo(() => {
+    const activeClients = clients.filter((c) => c.status === "Activo");
+    const pendingClients = clients.filter((c) => c.status !== "Activo");
+    const totalMrr = clients
+      .filter((c) => c.status !== "Suspendido")
+      .reduce((sum, c) => sum + c.monthlyPriceUsd, 0);
+    const totalUsers = clients.reduce((sum, c) => sum + c.users.length, 0);
+
+    const totalEntradasRecibidas = cashMovements
+      .filter((m) => m.type === "Entrada" && m.status !== "Pendiente")
+      .reduce((sum, m) => sum + m.amountUsd, 0);
+
+    const totalEntradasPendientes = cashMovements
+      .filter((m) => m.type === "Entrada" && m.status === "Pendiente")
+      .reduce((sum, m) => sum + m.amountUsd, 0);
+
+    const totalSalidasPagadas = cashMovements
+      .filter((m) => m.type === "Salida" && m.status !== "Pendiente")
+      .reduce((sum, m) => sum + m.amountUsd, 0);
+
+    const totalSalidasPendientes = cashMovements
+      .filter((m) => m.type === "Salida" && m.status === "Pendiente")
+      .reduce((sum, m) => sum + m.amountUsd, 0);
+
+    const balanceNeto = totalEntradasRecibidas - totalSalidasPagadas;
+
+    const expenseByCategory: Record<string, number> = {};
+    cashMovements
+      .filter((m) => m.type === "Salida")
+      .forEach((m) => {
+        expenseByCategory[m.category] =
+          (expenseByCategory[m.category] || 0) + m.amountUsd;
+      });
+
+    const incomeByClient: Record<string, number> = {};
+    cashMovements
+      .filter((m) => m.type === "Entrada")
+      .forEach((m) => {
+        const key = m.counterparty || "Otros";
+        incomeByClient[key] = (incomeByClient[key] || 0) + m.amountUsd;
+      });
+
+    return {
+      activeCount: activeClients.length,
+      pendingCount: pendingClients.length,
+      totalMrr,
+      totalUsers,
+      totalEntradasRecibidas,
+      totalEntradasPendientes,
+      totalSalidasPagadas,
+      totalSalidasPendientes,
+      balanceNeto,
+      expenseByCategory: Object.entries(expenseByCategory).sort(
+        (a, b) => b[1] - a[1]
+      ),
+      incomeByClient: Object.entries(incomeByClient).sort(
+        (a, b) => b[1] - a[1]
+      ),
+    };
+  }, [clients, cashMovements]);
+
+  const filteredClients = useMemo(() => {
+    const q = clientSearch.trim().toLowerCase();
+    if (!q) return clients;
+    return clients.filter(
+      (c) =>
+        c.clientName.toLowerCase().includes(q) ||
+        c.ownerName.toLowerCase().includes(q) ||
+        c.email.toLowerCase().includes(q) ||
+        c.id.toLowerCase().includes(q) ||
+        c.planName.toLowerCase().includes(q)
+    );
+  }, [clients, clientSearch]);
+
+  const filteredMovements = useMemo(() => {
+    return cashMovements.filter((m) => {
+      const matchesFilter =
+        cashFilter === "Todos"
+          ? true
+          : cashFilter === "Pendiente"
+          ? m.status === "Pendiente"
+          : m.type === cashFilter;
+      const q = cashSearch.trim().toLowerCase();
+      if (!q) return matchesFilter;
+      return (
+        matchesFilter &&
+        (m.counterparty.toLowerCase().includes(q) ||
+          m.concept.toLowerCase().includes(q) ||
+          m.category.toLowerCase().includes(q) ||
+          m.reference.toLowerCase().includes(q) ||
+          m.id.toLowerCase().includes(q))
+      );
+    });
+  }, [cashMovements, cashFilter, cashSearch]);
+
+  // Client CRUD Handlers
+  const resetClientForm = () => {
+    setEditingClientId(null);
+    setClientName("");
+    setOwnerName("");
+    setEmail("");
+    setAccessPassword("Crm2026*");
+    setClientSheetId(DEFAULT_SPREADSHEET_ID);
+    setSelectedFormModuleId(modules[1]?.id || modules[0]?.id || "MOD-2");
+    setStatus("Activo");
+    setDueDate("15/01/2027");
+    setUserLimit(5);
+    setClientNotes("");
+  };
+
+  const openEditClient = (acc: SaasClientAccount) => {
+    const matchedMod =
+      modules.find(
+        (m) => m.id === acc.moduleId || m.name === acc.planName
+      ) ||
+      modules[0];
+    setEditingClientId(acc.id);
+    setClientName(acc.clientName);
+    setOwnerName(acc.ownerName);
+    setEmail(acc.email);
+    setAccessPassword(acc.accessPassword || "");
+    setClientSheetId(acc.spreadsheetId || DEFAULT_SPREADSHEET_ID);
+    setSelectedFormModuleId(matchedMod?.id || "MOD-2");
+    setStatus(acc.status);
+    setDueDate(acc.dueDate);
+    setUserLimit(acc.userLimit);
+    setClientNotes(acc.notes || "");
+    setOwnerMenu("Clientes SaaS");
+    setActionFeedback("");
+  };
+
+  const handleSubmitClient = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!clientName.trim()) return;
+
+    const modSpec =
+      modules.find((m) => m.id === selectedFormModuleId) || modules[0];
+    const cleanLimit = Math.max(1, Math.min(20, Number(userLimit) || 3));
+    const existing = editingClientId
+      ? clients.find((c) => c.id === editingClientId)
+      : null;
+
+    const nextId =
+      editingClientId ||
+      `CLI-${String(clients.length + 1).padStart(3, "0")}`;
+
+    const account: SaasClientAccount = {
+      id: nextId,
+      clientName: clientName.trim(),
+      ownerName: ownerName.trim() || "Titular de cuenta",
+      email: email.trim() || "acceso@clinica.com",
+      accessPassword:
+        accessPassword.trim() || existing?.accessPassword || "Crm2026*",
+      spreadsheetId: clientSheetId.trim() || DEFAULT_SPREADSHEET_ID,
+      planName: modSpec?.name || "Módulo Pediátrico Integral",
+      moduleId: modSpec?.id || "MOD-2",
+      monthlyPriceUsd: modSpec?.priceUsd || 45,
+      status,
+      dueDate: dueDate.trim() || "15/01/2027",
+      moduleIds: existing?.moduleIds || [modSpec?.id || "MOD-2"],
+      userLimit: cleanLimit,
+      users: existing?.users || [
+        {
+          id: `USR-${Date.now()}`,
+          name: ownerName.trim() || clientName.trim(),
+          username: `${clientName
+            .trim()
+            .toLowerCase()
+            .replace(/[^a-z0-9]/g, "")
+            .slice(0, 10)}.admin`,
+          password: accessPassword.trim() || "Crm2026*",
+          roleLabel: "Administrador Clínica",
+          active: true,
+        },
+      ],
+      notes: clientNotes.trim(),
+    };
+
+    onSaveClient(account, !editingClientId);
+    resetClientForm();
+  };
+
+  // Module Editor Handlers
+  const selectModuleToEdit = (mod: SaasModuleSpec) => {
+    setIsCreatingModule(false);
+    setEditingModuleId(mod.id);
+    setModForm({ ...mod, includedTabs: [...mod.includedTabs] });
+  };
+
+  const startCreateNewModule = () => {
+    setIsCreatingModule(true);
+    setEditingModuleId(null);
+    setModForm({
+      id: `MOD-${modules.length + 1}`,
+      name: "",
+      priceUsd: 55,
+      maxUsers: 4,
+      summary: "",
+      dataAndPermissions: "",
+      includedTabs: [...ALL_CLINICAL_TABS],
+      active: true,
+    });
+  };
+
+  const handleToggleModuleTab = (tab: string) => {
+    setModForm((prev) => ({
+      ...prev,
+      includedTabs: prev.includedTabs.includes(tab)
+        ? prev.includedTabs.filter((t) => t !== tab)
+        : [...prev.includedTabs, tab],
+    }));
+  };
+
+  const handleSubmitModule = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!modForm.name.trim()) return;
+    const cleanMod: SaasModuleSpec = {
+      ...modForm,
+      id: modForm.id.trim() || `MOD-${Date.now().toString().slice(-3)}`,
+      name: modForm.name.trim(),
+      priceUsd: Math.max(0, Number(modForm.priceUsd) || 0),
+      maxUsers: Math.max(1, Number(modForm.maxUsers) || 1),
+    };
+    onSaveModule(cleanMod, isCreatingModule);
+    setIsCreatingModule(false);
+    setEditingModuleId(cleanMod.id);
+  };
+
+  // Client Users Handlers
+  const handleCreateUserForClient = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedClient) return;
+    if (selectedClient.users.length >= selectedClient.userLimit) {
+      setActionFeedback(
+        `Este cliente alcanzó su límite de ${selectedClient.userLimit} usuarios.`
+      );
+      return;
+    }
+    if (!newUserName.trim() || !newUsername.trim()) return;
+
+    const newUser = {
+      id: `USR-${Date.now().toString().slice(-5)}`,
+      name: newUserName.trim(),
+      username: newUsername.trim().toLowerCase(),
+      password: nextPasswordValue.trim() || "Crm2026*",
+      roleLabel: newUserRole,
+      active: true,
+    };
+
+    onUpdateClientUsers(selectedClient.id, [...selectedClient.users, newUser]);
+    setPasswordTargetUserId(newUser.id);
+    setNewUserName("");
+    setNewUsername("");
+    setActionFeedback(
+      `Usuario "${newUser.username}" creado en ${selectedClient.clientName}.`
+    );
+  };
+
+  const handleChangeUserPassword = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedClient) return;
+    if (!nextPasswordValue.trim() || nextPasswordValue.trim().length < 4) {
+      setActionFeedback("Ingresa una clave de al menos 4 caracteres.");
+      return;
+    }
+
+    if (passwordTargetUserId === "__CLIENT_MASTER__") {
+      onUpdateClientUsers(
+        selectedClient.id,
+        selectedClient.users,
+        nextPasswordValue.trim()
+      );
+      setNextPasswordValue("");
+      setActionFeedback(
+        `Clave principal de acceso actualizada para ${selectedClient.clientName}.`
+      );
+      return;
+    }
+
+    const updatedUsers = selectedClient.users.map((u) =>
+      u.id === passwordTargetUserId
+        ? { ...u, password: nextPasswordValue.trim() }
+        : u
+    );
+    onUpdateClientUsers(selectedClient.id, updatedUsers);
+    setNextPasswordValue("");
+    setActionFeedback(
+      `Contraseña actualizada y guardada para el usuario en ${selectedClient.clientName}.`
+    );
+  };
+
+  const handleToggleUserActive = (userId: string) => {
+    if (!selectedClient) return;
+    const updatedUsers = selectedClient.users.map((u) =>
+      u.id === userId ? { ...u, active: !u.active } : u
+    );
+    onUpdateClientUsers(selectedClient.id, updatedUsers);
+  };
+
+  const handleDeleteUser = (userId: string) => {
+    if (!selectedClient) return;
+    const updatedUsers = selectedClient.users.filter((u) => u.id !== userId);
+    onUpdateClientUsers(selectedClient.id, updatedUsers);
+    setActionFeedback("Usuario eliminado de la cuenta cliente.");
+  };
+
+  // Cash Movement Handlers
+  const openRegisterClientPayment = (acc: SaasClientAccount) => {
+    setEditingMovId(null);
+    setMovForm({
+      date: new Date().toLocaleDateString("es-VE"),
+      type: "Entrada",
+      category: INCOME_CATEGORIES[0],
+      counterparty: acc.clientName,
+      clientId: acc.id,
+      concept: `Mensualidad ${acc.planName}`,
+      amountUsd: String(acc.monthlyPriceUsd),
+      method: "Pago Móvil",
+      reference: "",
+      status: "Recibido",
+      notes: `Cobro registrado desde ficha de ${acc.clientName}`,
+    });
+    setOwnerMenu("Caja del Propietario");
+  };
+
+  const openEditMovement = (m: OwnerCashMovement) => {
+    setEditingMovId(m.id);
+    setMovForm({
+      date: m.date,
+      type: m.type,
+      category: m.category,
+      counterparty: m.counterparty,
+      clientId: m.clientId || "",
+      concept: m.concept,
+      amountUsd: String(m.amountUsd),
+      method: m.method,
+      reference: m.reference,
+      status: m.status,
+      notes: m.notes || "",
+    });
+  };
+
+  const resetMovForm = () => {
+    setEditingMovId(null);
+    setMovForm({
+      date: new Date().toLocaleDateString("es-VE"),
+      type: "Entrada",
+      category: INCOME_CATEGORIES[0],
+      counterparty: clients[0]?.clientName || "",
+      clientId: clients[0]?.id || "",
+      concept: "",
+      amountUsd: "45",
+      method: "Pago Móvil",
+      reference: "",
+      status: "Recibido",
+      notes: "",
+    });
+  };
+
+  const handleSubmitMovement = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!movForm.concept.trim()) return;
+    const amount = Math.max(0, parseFloat(movForm.amountUsd) || 0);
+    const mov: OwnerCashMovement = {
+      id:
+        editingMovId ||
+        `FIN-${String(cashMovements.length + 1).padStart(3, "0")}-${Date.now()
+          .toString()
+          .slice(-3)}`,
+      date: movForm.date.trim() || new Date().toLocaleDateString("es-VE"),
+      type: movForm.type,
+      category: movForm.category,
+      counterparty: movForm.counterparty.trim() || "General",
+      clientId: movForm.clientId || undefined,
+      concept: movForm.concept.trim(),
+      amountUsd: amount,
+      bcvRate,
+      method: movForm.method,
+      reference: movForm.reference.trim() || "N/A",
+      status: movForm.status,
+      notes: movForm.notes.trim(),
+    };
+    onSaveCashMovement(mov, !editingMovId);
+    resetMovForm();
+  };
+
+  const maxBarScale = Math.max(
+    1,
+    metrics.totalEntradasRecibidas,
+    metrics.totalSalidasPagadas,
+    metrics.totalMrr
+  );
+
+  return (
+    <div className="space-y-5">
+      {actionFeedback && (
+        <div
+          style={{ backgroundColor: theme.surfaceBg }}
+          className={`border ${theme.borderClass} rounded-2xl px-4 py-3 text-xs font-semibold flex items-center justify-between gap-3 shadow-sm`}
+        >
+          <span>{actionFeedback}</span>
+          <button
+            type="button"
+            onClick={() => setActionFeedback("")}
+            className={`${theme.textMuted} hover:opacity-75`}
+          >
+            Cerrar
+          </button>
+        </div>
+      )}
+
+      {ownerMenu === "Métricas y Resumen" && (
+        <div className="space-y-5">
+          {/* KPI Cards */}
+          <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
+            <div
+              style={{ backgroundColor: theme.surfaceBg }}
+              className={`border ${theme.borderClass} rounded-2xl p-4 shadow-sm`}
+            >
+              <p className={`text-[11px] font-bold uppercase ${theme.textMuted}`}>
+                Entradas Recibidas
+              </p>
+              <p className="text-2xl font-extrabold text-emerald-600 mt-1">
+                +${metrics.totalEntradasRecibidas.toFixed(2)}
+              </p>
+              <p className={`text-[11px] mt-1 ${theme.textMuted}`}>
+                Bs. {formatBs(metrics.totalEntradasRecibidas, bcvRate)}
+              </p>
+            </div>
+
+            <div
+              style={{ backgroundColor: theme.surfaceBg }}
+              className={`border ${theme.borderClass} rounded-2xl p-4 shadow-sm`}
+            >
+              <p className={`text-[11px] font-bold uppercase ${theme.textMuted}`}>
+                Salidas / Servicios Pagados
+              </p>
+              <p className="text-2xl font-extrabold text-rose-600 mt-1">
+                -${metrics.totalSalidasPagadas.toFixed(2)}
+              </p>
+              <p className={`text-[11px] mt-1 ${theme.textMuted}`}>
+                Bs. {formatBs(metrics.totalSalidasPagadas, bcvRate)}
+              </p>
+            </div>
+
+            <div
+              style={{ backgroundColor: theme.surfaceBg }}
+              className={`border ${theme.borderClass} rounded-2xl p-4 shadow-sm`}
+            >
+              <p className={`text-[11px] font-bold uppercase ${theme.textMuted}`}>
+                Utilidad / Balance Neto
+              </p>
+              <p
+                className={`text-2xl font-extrabold mt-1 ${
+                  metrics.balanceNeto >= 0 ? "text-sky-600" : "text-rose-600"
+                }`}
+              >
+                ${metrics.balanceNeto.toFixed(2)}
+              </p>
+              <p className={`text-[11px] mt-1 ${theme.textMuted}`}>
+                Bs. {formatBs(metrics.balanceNeto, bcvRate)} neto en caja
+              </p>
+            </div>
+
+            <div
+              style={{ backgroundColor: theme.surfaceBg }}
+              className={`border ${theme.borderClass} rounded-2xl p-4 shadow-sm`}
+            >
+              <p className={`text-[11px] font-bold uppercase ${theme.textMuted}`}>
+                MRR Proyectado Mensual
+              </p>
+              <p className="text-2xl font-extrabold mt-1">
+                ${metrics.totalMrr.toFixed(2)}
+              </p>
+              <p className={`text-[11px] mt-1 ${theme.textMuted}`}>
+                {metrics.activeCount} activas · {metrics.pendingCount} atención
+              </p>
+            </div>
+
+            <div
+              style={{ backgroundColor: theme.surfaceBg }}
+              className={`border ${theme.borderClass} rounded-2xl p-4 shadow-sm`}
+            >
+              <p className={`text-[11px] font-bold uppercase ${theme.textMuted}`}>
+                Tasa BCV Oficial
+              </p>
+              <div className="flex items-center gap-1.5 mt-1">
+                <span className="text-sm font-bold">Bs.</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={bcvInput}
+                  onChange={(e) => setBcvInput(e.target.value)}
+                  className="w-20 rounded-lg border border-slate-300 bg-white px-2 py-1 text-sm font-extrabold text-slate-900"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const parsed = parseFloat(bcvInput);
+                    if (Number.isFinite(parsed) && parsed > 0) {
+                      onChangeBcvRate(parsed);
+                    }
+                  }}
+                  style={{ backgroundColor: theme.accentHex }}
+                  className="rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-white"
+                >
+                  Fijar
+                </button>
+              </div>
+              <p className={`text-[11px] mt-1 ${theme.textMuted}`}>
+                Actual: Bs. {formatBcvRate(bcvRate)} / $
+              </p>
+            </div>
+          </section>
+
+          {/* Financial Charts & Breakdown */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <section
+              style={{ backgroundColor: theme.surfaceBg }}
+              className={`lg:col-span-6 border ${theme.borderClass} rounded-2xl p-5 shadow-sm space-y-4`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-bold">
+                    Flujo de Dinero: Entradas vs. Salidas y MRR
+                  </h2>
+                  <p className={`text-xs ${theme.textMuted}`}>
+                    Control real de ingresos de clientes contra pagos de servicios
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setOwnerMenu("Caja del Propietario")}
+                  style={{ backgroundColor: theme.accentHex }}
+                  className="rounded-xl px-3 py-1.5 text-[11px] font-bold text-white"
+                >
+                  Gestionar Caja
+                </button>
+              </div>
+
+              <div className="space-y-3 pt-1">
+                {[
+                  {
+                    label: "Entradas Recibidas (Clientes)",
+                    amount: metrics.totalEntradasRecibidas,
+                    color: "bg-emerald-500",
+                    textColor: "text-emerald-700",
+                  },
+                  {
+                    label: "Salidas / Servicios Pagados",
+                    amount: metrics.totalSalidasPagadas,
+                    color: "bg-rose-500",
+                    textColor: "text-rose-700",
+                  },
+                  {
+                    label: "Balance Neto en Caja",
+                    amount: Math.max(0, metrics.balanceNeto),
+                    color: "bg-sky-500",
+                    textColor: "text-sky-700",
+                  },
+                  {
+                    label: "Facturación Mensual Recurrente (MRR)",
+                    amount: metrics.totalMrr,
+                    color: "bg-indigo-500",
+                    textColor: "text-indigo-700",
+                  },
+                ].map((bar) => {
+                  const pct = Math.min(
+                    100,
+                    Math.round((bar.amount / maxBarScale) * 100)
+                  );
+                  return (
+                    <div key={bar.label} className="space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-semibold">{bar.label}</span>
+                        <span className={`font-extrabold ${bar.textColor}`}>
+                          ${bar.amount.toFixed(2)} · Bs.{" "}
+                          {formatBs(bar.amount, bcvRate)}
+                        </span>
+                      </div>
+                      <div className="h-3 w-full rounded-full bg-slate-200/70 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all ${bar.color}`}
+                          style={{ width: `${Math.max(4, pct)}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-200/70 text-xs">
+                <div className="rounded-xl bg-amber-50 border border-amber-200 p-3">
+                  <p className="font-semibold text-amber-900">
+                    Por Cobrar (Clientes)
+                  </p>
+                  <p className="text-lg font-extrabold text-amber-800">
+                    ${metrics.totalEntradasPendientes.toFixed(2)}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
+                  <p className="font-semibold text-slate-700">
+                    Servicios por Pagar
+                  </p>
+                  <p className="text-lg font-extrabold text-slate-900">
+                    ${metrics.totalSalidasPendientes.toFixed(2)}
+                  </p>
+                </div>
+              </div>
+            </section>
+
+            <section
+              style={{ backgroundColor: theme.surfaceBg }}
+              className={`lg:col-span-6 border ${theme.borderClass} rounded-2xl p-5 shadow-sm space-y-4`}
+            >
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-bold">
+                  Desglose por Cliente y Categoría de Servicios
+                </h2>
+                <span className={`text-[11px] ${theme.textMuted}`}>
+                  {cashMovements.length} movimientos
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3.5 space-y-2">
+                  <h3 className="font-bold text-emerald-900">
+                    Top Ingresos por Cliente
+                  </h3>
+                  {metrics.incomeByClient.length === 0 ? (
+                    <p className={theme.textMuted}>Sin entradas registradas.</p>
+                  ) : (
+                    metrics.incomeByClient.slice(0, 5).map(([name, val]) => (
+                      <div
+                        key={name}
+                        className="flex items-center justify-between gap-2 border-b border-emerald-200/60 pb-1 last:border-0"
+                      >
+                        <span className="truncate font-medium text-slate-800">
+                          {name}
+                        </span>
+                        <span className="font-bold text-emerald-700 shrink-0">
+                          +${val.toFixed(2)}
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                <div className="rounded-xl border border-rose-200 bg-rose-50/40 p-3.5 space-y-2">
+                  <h3 className="font-bold text-rose-900">
+                    Gastos / Pago de Servicios
+                  </h3>
+                  {metrics.expenseByCategory.length === 0 ? (
+                    <p className={theme.textMuted}>Sin gastos registrados.</p>
+                  ) : (
+                    metrics.expenseByCategory.slice(0, 5).map(([cat, val]) => (
+                      <div
+                        key={cat}
+                        className="flex items-center justify-between gap-2 border-b border-rose-200/60 pb-1 last:border-0"
+                      >
+                        <span className="truncate font-medium text-slate-800">
+                          {cat}
+                        </span>
+                        <span className="font-bold text-rose-700 shrink-0">
+                          -${val.toFixed(2)}
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </section>
+          </div>
+
+          {/* Quick Clients Overview */}
+          <section
+            style={{ backgroundColor: theme.surfaceBg }}
+            className={`border ${theme.borderClass} rounded-2xl p-5 shadow-sm space-y-3`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-bold">
+                Acceso Directo a CRMs de Clientes ({clients.length})
+              </h2>
+              <button
+                type="button"
+                onClick={() => setOwnerMenu("Clientes SaaS")}
+                className="text-xs font-bold text-sky-600 hover:underline"
+              >
+                Administrar todos los clientes →
+              </button>
+            </div>
+            <div className="overflow-x-auto rounded-xl border border-slate-200/80">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-slate-50/90 border-b border-slate-200/80 text-slate-500 uppercase tracking-wider text-[11px]">
+                  <tr>
+                    <th className="py-3 px-3.5">Cliente / Consultorio</th>
+                    <th className="py-3 px-3.5">Módulo</th>
+                    <th className="py-3 px-3.5">Mensualidad</th>
+                    <th className="py-3 px-3.5">Estado</th>
+                    <th className="py-3 px-3.5 text-right">Acciones Propietario</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {clients.map((acc) => (
+                    <tr
+                      key={acc.id}
+                      className="hover:bg-sky-50/40 transition-colors"
+                    >
+                      <td className="py-3 px-3.5">
+                        <div className="font-bold">{acc.clientName}</div>
+                        <div className={`text-[11px] ${theme.textMuted}`}>
+                          {acc.id} · {acc.ownerName} · {acc.email}
+                        </div>
+                      </td>
+                      <td className="py-3 px-3.5">{acc.planName}</td>
+                      <td className="py-3 px-3.5 font-bold">
+                        ${acc.monthlyPriceUsd}/mes
+                      </td>
+                      <td className="py-3 px-3.5">
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${badgeStyle(
+                            acc.status
+                          )}`}
+                        >
+                          {acc.status} · {acc.dueDate}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3.5 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => onEnterClientCrm(acc)}
+                            style={{ backgroundColor: theme.accentHex }}
+                            className="rounded-lg px-2.5 py-1 text-[11px] font-bold text-white hover:opacity-95"
+                          >
+                            Entrar al CRM
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openRegisterClientPayment(acc)}
+                            className="rounded-lg bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100"
+                          >
+                            + Cobro
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openEditClient(acc)}
+                            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                          >
+                            Editar
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {ownerMenu === "Clientes SaaS" && (
+        <div className="space-y-5">
+          <form
+            onSubmit={handleSubmitClient}
+            style={{ backgroundColor: theme.surfaceBg }}
+            className={`border ${theme.borderClass} rounded-2xl p-5 shadow-sm space-y-4`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-bold">
+                {editingClientId
+                  ? `Editar Cliente SaaS (${editingClientId})`
+                  : "Registrar Nuevo Cliente / Consultorio / Doctor"}
+              </h2>
+              {editingClientId && (
+                <button
+                  type="button"
+                  onClick={resetClientForm}
+                  className="text-xs font-semibold text-slate-500 hover:text-slate-800"
+                >
+                  + Cambiar a nuevo registro
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold mb-1">
+                  Nombre de Clínica / Doctor
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ej. Consultorio Dr. Pérez"
+                  value={clientName}
+                  onChange={(e) => setClientName(e.target.value)}
+                  className={inputBaseClass}
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold mb-1">
+                  Responsable / Titular
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ej. Dra. Vanessa Rojas"
+                  value={ownerName}
+                  onChange={(e) => setOwnerName(e.target.value)}
+                  className={inputBaseClass}
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold mb-1">
+                  Correo de Acceso
+                </label>
+                <input
+                  type="email"
+                  placeholder="admin@clinica.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className={inputBaseClass}
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold mb-1">
+                  Clave de Acceso
+                </label>
+                <input
+                  type="text"
+                  placeholder="Clave del cliente"
+                  value={accessPassword}
+                  onChange={(e) => setAccessPassword(e.target.value)}
+                  className={inputBaseClass}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
+              <div className="md:col-span-2">
+                <label className="block text-[11px] font-semibold mb-1">
+                  Spreadsheet ID (Google Sheets del Cliente)
+                </label>
+                <input
+                  type="text"
+                  placeholder={DEFAULT_SPREADSHEET_ID}
+                  value={clientSheetId}
+                  onChange={(e) => setClientSheetId(e.target.value)}
+                  className={inputBaseClass}
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold mb-1">
+                  Módulo Asignado
+                </label>
+                <select
+                  value={selectedFormModuleId}
+                  onChange={(e) => {
+                    setSelectedFormModuleId(e.target.value);
+                    const found = modules.find((m) => m.id === e.target.value);
+                    if (found) setUserLimit(found.maxUsers);
+                  }}
+                  className={inputBaseClass}
+                >
+                  {modules.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name} (${m.priceUsd}/mes)
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold mb-1">
+                  Estado
+                </label>
+                <select
+                  value={status}
+                  onChange={(e) =>
+                    setStatus(e.target.value as SaasClientAccount["status"])
+                  }
+                  className={inputBaseClass}
+                >
+                  <option value="Activo">Activo</option>
+                  <option value="Por vencer">Por vencer</option>
+                  <option value="Suspendido">Suspendido</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold mb-1">
+                  Vencimiento / Límite Usuarios
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={dueDate}
+                    onChange={(e) => setDueDate(e.target.value)}
+                    placeholder="dd/mm/aaaa"
+                    className={inputBaseClass}
+                  />
+                  <input
+                    type="number"
+                    min={1}
+                    max={20}
+                    value={userLimit}
+                    onChange={(e) =>
+                      setUserLimit(parseInt(e.target.value, 10) || 1)
+                    }
+                    className={`${inputBaseClass} w-16`}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <input
+                type="text"
+                value={clientNotes}
+                onChange={(e) => setClientNotes(e.target.value)}
+                placeholder="Notas internas del propietario (ej. condiciones especiales, teléfono de soporte...)"
+                className={`${inputBaseClass} md:max-w-lg`}
+              />
+              <div className="flex items-center gap-2">
+                {editingClientId && (
+                  <button
+                    type="button"
+                    onClick={resetClientForm}
+                    className={`rounded-xl border ${theme.borderClass} px-4 py-2 text-xs font-semibold`}
+                  >
+                    Cancelar
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  style={{ backgroundColor: theme.accentHex }}
+                  className="rounded-xl px-4 py-2 text-xs font-bold text-white hover:opacity-95"
+                >
+                  {editingClientId ? "Guardar Cambios" : "Crear Cliente SaaS"}
+                </button>
+              </div>
+            </div>
+          </form>
+
+          <section
+            style={{ backgroundColor: theme.surfaceBg }}
+            className={`border ${theme.borderClass} rounded-2xl p-5 shadow-sm space-y-4`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-sm font-bold">
+                Clientes Registrados ({filteredClients.length})
+              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <ViewModeToggle
+                  value={clientViewMode}
+                  onChange={setClientViewMode}
+                  theme={theme}
+                />
+                <input
+                  type="text"
+                  value={clientSearch}
+                  onChange={(e) => setClientSearch(e.target.value)}
+                  placeholder="Buscar clínica, doctor, correo..."
+                  className={`${inputBaseClass} sm:w-64`}
+                />
+              </div>
+            </div>
+
+            {clientViewMode === "table" ? (
+              <div className="overflow-x-auto rounded-xl border border-slate-200/80">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-50/90 border-b border-slate-200/80 text-slate-500 uppercase tracking-wider text-[11px]">
+                    <tr>
+                      <th className="py-3 px-3.5">Cliente</th>
+                      <th className="py-3 px-3.5">Titular y Contacto</th>
+                      <th className="py-3 px-3.5">Módulo y Mensualidad</th>
+                      <th className="py-3 px-3.5">Usuarios</th>
+                      <th className="py-3 px-3.5">Estado</th>
+                      <th className="py-3 px-3.5 text-right">Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredClients.map((acc) => (
+                      <tr
+                        key={acc.id}
+                        className="hover:bg-sky-50/40 transition-colors"
+                      >
+                        <td className="py-3.5 px-3.5">
+                          <div className="text-[11px] font-bold text-sky-700">
+                            {acc.id}
+                          </div>
+                          <div className="font-bold text-sm">
+                            {acc.clientName}
+                          </div>
+                          <div className={`text-[10px] ${theme.textMuted}`}>
+                            Sheet: {acc.spreadsheetId.slice(0, 14)}...
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-3.5">
+                          <div className="font-medium">{acc.ownerName}</div>
+                          <div className={`text-[11px] ${theme.textMuted}`}>
+                            {acc.email}
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-3.5">
+                          <div className="font-semibold">{acc.planName}</div>
+                          <div className={`text-[11px] ${theme.textMuted}`}>
+                            ${acc.monthlyPriceUsd}/mes · Vence {acc.dueDate}
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-3.5">
+                          <div className="font-semibold">
+                            {acc.users.length} / {acc.userLimit}
+                          </div>
+                          <div className={`text-[11px] ${theme.textMuted}`}>
+                            {acc.users.map((u) => u.username).join(", ") || "—"}
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-3.5">
+                          <span
+                            className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold ${badgeStyle(
+                              acc.status
+                            )}`}
+                          >
+                            {acc.status}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-3.5 text-right whitespace-nowrap">
+                          <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => onEnterClientCrm(acc)}
+                              style={{ backgroundColor: theme.accentHex }}
+                              className="rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-white hover:opacity-95"
+                            >
+                              Ver / Editar CRM
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openRegisterClientPayment(acc)}
+                              className="rounded-lg bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100"
+                            >
+                              + Cobro
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEditClient(acc)}
+                              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                            >
+                              Editar
+                            </button>
+                            {confirmDeleteClientId === acc.id ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onDeleteClient(acc.id);
+                                  setConfirmDeleteClientId(null);
+                                }}
+                                className="rounded-lg bg-rose-600 px-2.5 py-1.5 text-[11px] font-bold text-white"
+                              >
+                                Confirmar Eliminar
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteClientId(acc.id)}
+                                className="rounded-lg bg-rose-50 border border-rose-200 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+                              >
+                                Eliminar
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div
+                className={
+                  clientViewMode === "kanban_h"
+                    ? "flex gap-4 overflow-x-auto pb-2"
+                    : "space-y-4"
+                }
+              >
+                {(["Activo", "Por vencer", "Suspendido"] as const).map(
+                  (laneStatus) => {
+                    const laneClients = filteredClients.filter(
+                      (c) => c.status === laneStatus
+                    );
+                    return (
+                      <div
+                        key={laneStatus}
+                        className={`${
+                          clientViewMode === "kanban_h"
+                            ? "w-80 shrink-0"
+                            : "w-full"
+                        } rounded-2xl border ${theme.borderClass} p-3.5 space-y-3 ${
+                          theme.isDark ? "bg-slate-900/60" : "bg-slate-50/90"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full border text-xs font-bold ${badgeStyle(
+                              laneStatus
+                            )}`}
+                          >
+                            {laneStatus}
+                          </span>
+                          <span className="text-xs font-bold text-slate-500">
+                            {laneClients.length}
+                          </span>
+                        </div>
+                        <div
+                          className={
+                            clientViewMode === "kanban_v"
+                              ? "grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3"
+                              : "space-y-2.5"
+                          }
+                        >
+                          {laneClients.map((acc) => (
+                            <div
+                              key={acc.id}
+                              style={{ backgroundColor: theme.surfaceBg }}
+                              className={`rounded-xl border ${theme.borderClass} p-3.5 shadow-sm space-y-2 text-xs`}
+                            >
+                              <div className="flex justify-between gap-2">
+                                <div>
+                                  <span className="text-[10px] font-bold text-sky-600">
+                                    {acc.id}
+                                  </span>
+                                  <h4 className="font-bold text-sm">
+                                    {acc.clientName}
+                                  </h4>
+                                </div>
+                                <span className="font-extrabold text-emerald-600">
+                                  ${acc.monthlyPriceUsd}/m
+                                </span>
+                              </div>
+                              <p className={`text-[11px] ${theme.textMuted}`}>
+                                {acc.ownerName} · {acc.planName}
+                              </p>
+                              <p className={`text-[11px] ${theme.textMuted}`}>
+                                Vence: {acc.dueDate} · Usuarios:{" "}
+                                {acc.users.length}/{acc.userLimit}
+                              </p>
+                              <div className="flex flex-wrap gap-1.5 pt-2 border-t border-slate-200/70">
+                                <button
+                                  type="button"
+                                  onClick={() => onEnterClientCrm(acc)}
+                                  style={{ backgroundColor: theme.accentHex }}
+                                  className="rounded-lg px-2.5 py-1 text-[11px] font-bold text-white"
+                                >
+                                  Entrar al CRM
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openEditClient(acc)}
+                                  className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700"
+                                >
+                                  Editar
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openRegisterClientPayment(acc)}
+                                  className="rounded-lg bg-emerald-50 border border-emerald-200 px-2 py-1 text-[11px] font-semibold text-emerald-700"
+                                >
+                                  + Cobro
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => onDeleteClient(acc.id)}
+                                  className="rounded-lg bg-rose-50 border border-rose-200 px-2 py-1 text-[11px] font-semibold text-rose-700"
+                                >
+                                  Eliminar
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  }
+                )}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {ownerMenu === "Módulos y Precios" && (
+        <div className="space-y-5">
+          {/* Catalog of Editable Modules */}
+          <section
+            style={{ backgroundColor: theme.surfaceBg }}
+            className={`border ${theme.borderClass} rounded-2xl p-5 shadow-sm space-y-4`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold">
+                  Catálogo de Módulos SaaS y Precios ({modules.length})
+                </h2>
+                <p className={`text-xs ${theme.textMuted}`}>
+                  Modifica nombres, precios en USD, límite de usuarios y pestañas habilitadas por módulo.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={startCreateNewModule}
+                style={{ backgroundColor: theme.accentHex }}
+                className="rounded-xl px-3.5 py-2 text-xs font-bold text-white"
+              >
+                + Nuevo Módulo
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {modules.map((mod) => {
+                const selected = !isCreatingModule && editingModuleId === mod.id;
+                return (
+                  <div
+                    key={mod.id}
+                    onClick={() => selectModuleToEdit(mod)}
+                    className={`cursor-pointer rounded-xl border p-4 space-y-2 text-xs transition ${
+                      selected
+                        ? "border-sky-600 bg-sky-50/40 ring-1 ring-sky-600"
+                        : `${theme.borderClass} hover:bg-slate-50/60`
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-sky-600">{mod.id}</span>
+                      <span className="font-extrabold text-sm text-emerald-700">
+                        ${mod.priceUsd}/mes
+                      </span>
+                    </div>
+                    <h3 className="font-bold text-sm">{mod.name}</h3>
+                    <p className={theme.textMuted}>{mod.summary}</p>
+                    <div className="flex flex-wrap gap-1 pt-1">
+                      <span className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                        Hasta {mod.maxUsers} usuarios
+                      </span>
+                      <span className="rounded bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700">
+                        {mod.includedTabs.length} pestañas
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Module Edit Form */}
+            <form
+              onSubmit={handleSubmitModule}
+              className={`rounded-xl border ${theme.borderClass} p-4 space-y-3 ${
+                theme.isDark ? "bg-slate-900/50" : "bg-slate-50/80"
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-bold uppercase tracking-wider">
+                  {isCreatingModule
+                    ? "Crear Nuevo Módulo SaaS"
+                    : `Editando Módulo: ${modForm.id}`}
+                </h3>
+                {!isCreatingModule && modules.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => onDeleteModule(modForm.id)}
+                    className="rounded-lg bg-rose-50 border border-rose-200 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+                  >
+                    Eliminar Módulo
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-semibold mb-1">
+                    Nombre del Módulo
+                  </label>
+                  <input
+                    type="text"
+                    value={modForm.name}
+                    onChange={(e) =>
+                      setModForm((p) => ({ ...p, name: e.target.value }))
+                    }
+                    className={inputBaseClass}
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold mb-1">
+                    Precio Mensual (USD)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={modForm.priceUsd}
+                    onChange={(e) =>
+                      setModForm((p) => ({
+                        ...p,
+                        priceUsd: parseFloat(e.target.value) || 0,
+                      }))
+                    }
+                    className={inputBaseClass}
+                    required
+                  />
+                  <span className={`text-[10px] ${theme.textMuted}`}>
+                    ≈ Bs. {formatBs(modForm.priceUsd || 0, bcvRate)}
+                  </span>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold mb-1">
+                    Límite de Usuarios
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    value={modForm.maxUsers}
+                    onChange={(e) =>
+                      setModForm((p) => ({
+                        ...p,
+                        maxUsers: parseInt(e.target.value, 10) || 1,
+                      }))
+                    }
+                    className={inputBaseClass}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-semibold mb-1">
+                    Descripción / Resumen
+                  </label>
+                  <input
+                    type="text"
+                    value={modForm.summary}
+                    onChange={(e) =>
+                      setModForm((p) => ({ ...p, summary: e.target.value }))
+                    }
+                    className={inputBaseClass}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold mb-1">
+                    Permisos y Alcance
+                  </label>
+                  <input
+                    type="text"
+                    value={modForm.dataAndPermissions}
+                    onChange={(e) =>
+                      setModForm((p) => ({
+                        ...p,
+                        dataAndPermissions: e.target.value,
+                      }))
+                    }
+                    className={inputBaseClass}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold mb-1.5">
+                  Pestañas y Funciones Habilitadas en este Módulo
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  {ALL_CLINICAL_TABS.map((tab) => {
+                    const checked = modForm.includedTabs.includes(tab);
+                    return (
+                      <label
+                        key={tab}
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
+                          checked
+                            ? "border-sky-500 bg-sky-50 text-sky-900"
+                            : "border-slate-300 bg-white text-slate-600"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => handleToggleModuleTab(tab)}
+                        />
+                        <span>{tab}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  style={{ backgroundColor: theme.accentHex }}
+                  className="rounded-xl px-4 py-2 text-xs font-bold text-white"
+                >
+                  {isCreatingModule
+                    ? "Guardar Nuevo Módulo"
+                    : "Guardar Cambios del Módulo"}
+                </button>
+              </div>
+            </form>
+          </section>
+
+          {/* Users per Client Management */}
+          {selectedClient && (
+            <section
+              style={{ backgroundColor: theme.surfaceBg }}
+              className={`border ${theme.borderClass} rounded-2xl p-5 shadow-sm space-y-4`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-bold">
+                    Usuarios y Accesos de: {selectedClient.clientName}
+                  </h2>
+                  <p className={`text-xs ${theme.textMuted}`}>
+                    Plan: {selectedClient.planName} (${selectedClient.monthlyPriceUsd}
+                    /mes) · Usuarios: {selectedClient.users.length} de{" "}
+                    {selectedClient.userLimit}
+                  </p>
+                </div>
+                <select
+                  value={selectedClient.id}
+                  onChange={(e) => onSelectClient(e.target.value)}
+                  className={`${inputBaseClass} sm:w-64`}
+                >
+                  {clients.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.clientName} ({c.users.length} usuarios)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="overflow-x-auto rounded-xl border border-slate-200/80">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-50/90 border-b border-slate-200/80 text-slate-500 uppercase tracking-wider text-[11px]">
+                    <tr>
+                      <th className="py-2.5 px-3.5">Nombre</th>
+                      <th className="py-2.5 px-3.5">Usuario</th>
+                      <th className="py-2.5 px-3.5">Rol</th>
+                      <th className="py-2.5 px-3.5">Estado</th>
+                      <th className="py-2.5 px-3.5 text-right">Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {selectedClient.users.map((u) => (
+                      <tr key={u.id} className="hover:bg-slate-50/70">
+                        <td className="py-2.5 px-3.5 font-bold">{u.name}</td>
+                        <td className="py-2.5 px-3.5">@{u.username}</td>
+                        <td className="py-2.5 px-3.5">{u.roleLabel}</td>
+                        <td className="py-2.5 px-3.5">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleUserActive(u.id)}
+                            className={`px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${
+                              u.active
+                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                : "bg-rose-50 text-rose-700 border-rose-200"
+                            }`}
+                          >
+                            {u.active ? "Activo" : "Suspendido"}
+                          </button>
+                        </td>
+                        <td className="py-2.5 px-3.5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteUser(u.id)}
+                            className="rounded-lg bg-rose-50 border border-rose-200 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+                          >
+                            Eliminar
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <form
+                onSubmit={handleCreateUserForClient}
+                className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 pt-3 border-t border-slate-200"
+              >
+                <input
+                  type="text"
+                  placeholder="Nombre completo del usuario"
+                  value={newUserName}
+                  onChange={(e) => setNewUserName(e.target.value)}
+                  className={inputBaseClass}
+                  required
+                />
+                <input
+                  type="text"
+                  placeholder="Usuario login (ej. jperez.medico)"
+                  value={newUsername}
+                  onChange={(e) => setNewUsername(e.target.value)}
+                  className={inputBaseClass}
+                  required
+                />
+                <select
+                  value={newUserRole}
+                  onChange={(e) => setNewUserRole(e.target.value)}
+                  className={inputBaseClass}
+                >
+                  <option value="Médico">Médico</option>
+                  <option value="Recepción">Recepción</option>
+                  <option value="Enfermería">Enfermería</option>
+                  <option value="Administrador Clínica">
+                    Administrador Clínica
+                  </option>
+                </select>
+                <button
+                  type="submit"
+                  style={{ backgroundColor: theme.accentHex }}
+                  className="rounded-xl px-4 py-2 text-xs font-bold text-white"
+                >
+                  + Crear Usuario
+                </button>
+              </form>
+
+              <form
+                onSubmit={handleChangeUserPassword}
+                className="flex flex-wrap gap-2 pt-3 border-t border-slate-200"
+              >
+                <select
+                  value={
+                    passwordTargetUserId ||
+                    selectedClient.users[0]?.id ||
+                    "__CLIENT_MASTER__"
+                  }
+                  onChange={(e) => setPasswordTargetUserId(e.target.value)}
+                  className={`${inputBaseClass} max-w-xs`}
+                >
+                  <option value="__CLIENT_MASTER__">
+                    Cuenta Principal ({selectedClient.email})
+                  </option>
+                  {selectedClient.users.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.name} (@{u.username})
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="password"
+                  placeholder="Nueva clave de acceso"
+                  value={nextPasswordValue}
+                  onChange={(e) => setNextPasswordValue(e.target.value)}
+                  className={`${inputBaseClass} max-w-xs`}
+                />
+                <button
+                  type="submit"
+                  className={`rounded-xl border ${theme.borderClass} px-4 py-2 text-xs font-bold`}
+                >
+                  Actualizar Clave
+                </button>
+              </form>
+            </section>
+          )}
+        </div>
+      )}
+
+      {ownerMenu === "Caja del Propietario" && (
+        <div className="space-y-5">
+          {/* Summary Bar */}
+          <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div
+              style={{ backgroundColor: theme.surfaceBg }}
+              className={`border ${theme.borderClass} rounded-2xl p-4 shadow-sm`}
+            >
+              <p className={`text-xs font-semibold ${theme.textMuted}`}>
+                Total Entradas (Clientes)
+              </p>
+              <p className="text-2xl font-extrabold text-emerald-600 mt-1">
+                +${metrics.totalEntradasRecibidas.toFixed(2)}
+              </p>
+              <p className={`text-[11px] ${theme.textMuted}`}>
+                Bs. {formatBs(metrics.totalEntradasRecibidas, bcvRate)} · Pendiente:
+                ${metrics.totalEntradasPendientes.toFixed(2)}
+              </p>
+            </div>
+            <div
+              style={{ backgroundColor: theme.surfaceBg }}
+              className={`border ${theme.borderClass} rounded-2xl p-4 shadow-sm`}
+            >
+              <p className={`text-xs font-semibold ${theme.textMuted}`}>
+                Total Salidas (Pago de Servicios)
+              </p>
+              <p className="text-2xl font-extrabold text-rose-600 mt-1">
+                -${metrics.totalSalidasPagadas.toFixed(2)}
+              </p>
+              <p className={`text-[11px] ${theme.textMuted}`}>
+                Bs. {formatBs(metrics.totalSalidasPagadas, bcvRate)} · Por pagar:
+                ${metrics.totalSalidasPendientes.toFixed(2)}
+              </p>
+            </div>
+            <div
+              style={{ backgroundColor: theme.surfaceBg }}
+              className={`border ${theme.borderClass} rounded-2xl p-4 shadow-sm`}
+            >
+              <p className={`text-xs font-semibold ${theme.textMuted}`}>
+                Balance Neto Disponible
+              </p>
+              <p
+                className={`text-2xl font-extrabold mt-1 ${
+                  metrics.balanceNeto >= 0 ? "text-sky-600" : "text-rose-600"
+                }`}
+              >
+                ${metrics.balanceNeto.toFixed(2)}
+              </p>
+              <p className={`text-[11px] ${theme.textMuted}`}>
+                Bs. {formatBs(metrics.balanceNeto, bcvRate)} (Tasa{" "}
+                {formatBcvRate(bcvRate)})
+              </p>
+            </div>
+          </section>
+
+          {/* Form for Income / Expense */}
+          <form
+            onSubmit={handleSubmitMovement}
+            style={{ backgroundColor: theme.surfaceBg }}
+            className={`border ${theme.borderClass} rounded-2xl p-5 shadow-sm space-y-4`}
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-bold">
+                {editingMovId
+                  ? `Editar Movimiento (${editingMovId})`
+                  : "Registrar Entrada de Cliente o Pago de Servicio"}
+              </h2>
+              {editingMovId && (
+                <button
+                  type="button"
+                  onClick={resetMovForm}
+                  className="text-xs font-semibold text-slate-500"
+                >
+                  Cancelar edición
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold mb-1">
+                  Tipo de Movimiento
+                </label>
+                <select
+                  value={movForm.type}
+                  onChange={(e) => {
+                    const nextType = e.target.value as "Entrada" | "Salida";
+                    setMovForm((p) => ({
+                      ...p,
+                      type: nextType,
+                      category:
+                        nextType === "Entrada"
+                          ? INCOME_CATEGORIES[0]
+                          : EXPENSE_CATEGORIES[0],
+                      status: nextType === "Entrada" ? "Recibido" : "Pagado",
+                    }));
+                  }}
+                  className={inputBaseClass}
+                >
+                  <option value="Entrada">Entrada (+) Cobro Cliente</option>
+                  <option value="Salida">Salida (-) Pago Servicio</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold mb-1">
+                  Categoría
+                </label>
+                <select
+                  value={movForm.category}
+                  onChange={(e) =>
+                    setMovForm((p) => ({ ...p, category: e.target.value }))
+                  }
+                  className={inputBaseClass}
+                >
+                  {(movForm.type === "Entrada"
+                    ? INCOME_CATEGORIES
+                    : EXPENSE_CATEGORIES
+                  ).map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold mb-1">
+                  {movForm.type === "Entrada"
+                    ? "Cliente / Consultorio"
+                    : "Proveedor / Servicio"}
+                </label>
+                {movForm.type === "Entrada" ? (
+                  <select
+                    value={movForm.clientId}
+                    onChange={(e) => {
+                      const c = clients.find((x) => x.id === e.target.value);
+                      setMovForm((p) => ({
+                        ...p,
+                        clientId: e.target.value,
+                        counterparty: c?.clientName || p.counterparty,
+                        amountUsd: c
+                          ? String(c.monthlyPriceUsd)
+                          : p.amountUsd,
+                      }));
+                    }}
+                    className={inputBaseClass}
+                  >
+                    <option value="">-- Otro / Manual --</option>
+                    {clients.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.clientName} (${c.monthlyPriceUsd})
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    placeholder="Ej. Vercel, Namecheap, Google..."
+                    value={movForm.counterparty}
+                    onChange={(e) =>
+                      setMovForm((p) => ({
+                        ...p,
+                        counterparty: e.target.value,
+                      }))
+                    }
+                    className={inputBaseClass}
+                  />
+                )}
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold mb-1">
+                  Fecha
+                </label>
+                <input
+                  type="text"
+                  value={movForm.date}
+                  onChange={(e) =>
+                    setMovForm((p) => ({ ...p, date: e.target.value }))
+                  }
+                  className={inputBaseClass}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
+              <div className="sm:col-span-2">
+                <label className="block text-[11px] font-semibold mb-1">
+                  Concepto / Detalle
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ej. Mensualidad Diciembre o Pago servidor Vercel"
+                  value={movForm.concept}
+                  onChange={(e) =>
+                    setMovForm((p) => ({ ...p, concept: e.target.value }))
+                  }
+                  className={inputBaseClass}
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold mb-1">
+                  Monto USD ($)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={movForm.amountUsd}
+                  onChange={(e) =>
+                    setMovForm((p) => ({ ...p, amountUsd: e.target.value }))
+                  }
+                  className={inputBaseClass}
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold mb-1">
+                  Método / Referencia
+                </label>
+                <div className="flex gap-1.5">
+                  <select
+                    value={movForm.method}
+                    onChange={(e) =>
+                      setMovForm((p) => ({
+                        ...p,
+                        method: e.target.value as OwnerCashMovement["method"],
+                      }))
+                    }
+                    className={inputBaseClass}
+                  >
+                    <option value="Pago Móvil">Pago Móvil</option>
+                    <option value="Zelle">Zelle</option>
+                    <option value="Efectivo USD">Efectivo USD</option>
+                    <option value="Transferencia">Transferencia</option>
+                    <option value="Tarjeta / Online">Tarjeta / Online</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold mb-1">
+                  Estado
+                </label>
+                <select
+                  value={movForm.status}
+                  onChange={(e) =>
+                    setMovForm((p) => ({
+                      ...p,
+                      status: e.target.value as OwnerCashMovement["status"],
+                    }))
+                  }
+                  className={inputBaseClass}
+                >
+                  <option value="Recibido">Recibido</option>
+                  <option value="Pagado">Pagado</option>
+                  <option value="Pendiente">Pendiente</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-2 flex-1">
+                <input
+                  type="text"
+                  placeholder="Referencia / Nro Comprobante"
+                  value={movForm.reference}
+                  onChange={(e) =>
+                    setMovForm((p) => ({ ...p, reference: e.target.value }))
+                  }
+                  className={`${inputBaseClass} sm:w-56`}
+                />
+                <input
+                  type="text"
+                  placeholder="Observaciones"
+                  value={movForm.notes}
+                  onChange={(e) =>
+                    setMovForm((p) => ({ ...p, notes: e.target.value }))
+                  }
+                  className={`${inputBaseClass} sm:flex-1`}
+                />
+              </div>
+              <button
+                type="submit"
+                style={{ backgroundColor: theme.accentHex }}
+                className="rounded-xl px-4 py-2 text-xs font-bold text-white"
+              >
+                {editingMovId ? "Actualizar Movimiento" : "Registrar Movimiento"}
+              </button>
+            </div>
+          </form>
+
+          {/* List of Cash Movements */}
+          <section
+            style={{ backgroundColor: theme.surfaceBg }}
+            className={`border ${theme.borderClass} rounded-2xl p-5 shadow-sm space-y-4`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(["Todos", "Entrada", "Salida", "Pendiente"] as const).map(
+                  (f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      onClick={() => setCashFilter(f)}
+                      className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                        cashFilter === f
+                          ? "bg-sky-600 text-white"
+                          : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                      }`}
+                    >
+                      {f === "Entrada"
+                        ? "Entradas (+)"
+                        : f === "Salida"
+                        ? "Salidas (-)"
+                        : f}
+                    </button>
+                  )
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <ViewModeToggle
+                  value={cashViewMode}
+                  onChange={setCashViewMode}
+                  theme={theme}
+                />
+                <input
+                  type="text"
+                  value={cashSearch}
+                  onChange={(e) => setCashSearch(e.target.value)}
+                  placeholder="Buscar cliente, servicio, ref..."
+                  className={`${inputBaseClass} sm:w-64`}
+                />
+              </div>
+            </div>
+
+            {cashViewMode === "table" ? (
+              <div className="overflow-x-auto rounded-xl border border-slate-200/80">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-50/90 border-b border-slate-200/80 text-slate-500 uppercase tracking-wider text-[11px]">
+                    <tr>
+                      <th className="py-3 px-3.5">Fecha / ID</th>
+                      <th className="py-3 px-3.5">Tipo / Categoría</th>
+                      <th className="py-3 px-3.5">Cliente / Proveedor</th>
+                      <th className="py-3 px-3.5">Concepto</th>
+                      <th className="py-3 px-3.5">Monto</th>
+                      <th className="py-3 px-3.5">Estado</th>
+                      <th className="py-3 px-3.5 text-right">Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredMovements.map((m) => (
+                      <tr
+                        key={m.id}
+                        className="hover:bg-sky-50/40 transition-colors"
+                      >
+                        <td className="py-3 px-3.5">
+                          <div className="font-bold">{m.date}</div>
+                          <div className={`text-[11px] ${theme.textMuted}`}>
+                            {m.id}
+                          </div>
+                        </td>
+                        <td className="py-3 px-3.5">
+                          <span
+                            className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${
+                              m.type === "Entrada"
+                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                : "bg-rose-50 text-rose-700 border-rose-200"
+                            }`}
+                          >
+                            {m.type === "Entrada" ? "+ Entrada" : "- Salida"}
+                          </span>
+                          <div className={`text-[11px] mt-0.5 ${theme.textMuted}`}>
+                            {m.category}
+                          </div>
+                        </td>
+                        <td className="py-3 px-3.5 font-semibold">
+                          {m.counterparty}
+                        </td>
+                        <td className="py-3 px-3.5">
+                          <div>{m.concept}</div>
+                          <div className={`text-[11px] ${theme.textMuted}`}>
+                            {m.method} · {m.reference}
+                          </div>
+                        </td>
+                        <td className="py-3 px-3.5 whitespace-nowrap">
+                          <div
+                            className={`font-extrabold ${
+                              m.type === "Entrada"
+                                ? "text-emerald-700"
+                                : "text-rose-700"
+                            }`}
+                          >
+                            {m.type === "Entrada" ? "+" : "-"}$
+                            {m.amountUsd.toFixed(2)}
+                          </div>
+                          <div className={`text-[11px] ${theme.textMuted}`}>
+                            Bs. {formatBs(m.amountUsd, m.bcvRate || bcvRate)}
+                          </div>
+                        </td>
+                        <td className="py-3 px-3.5">
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${badgeStyle(
+                              m.status
+                            )}`}
+                          >
+                            {m.status}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3.5 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openEditMovement(m)}
+                              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                            >
+                              Editar
+                            </button>
+                            {confirmDeleteMovId === m.id ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onDeleteCashMovement(m.id);
+                                  setConfirmDeleteMovId(null);
+                                }}
+                                className="rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white"
+                              >
+                                Confirmar
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteMovId(m.id)}
+                                className="rounded-lg bg-rose-50 border border-rose-200 px-2.5 py-1 text-[11px] font-semibold text-rose-700"
+                              >
+                                Eliminar
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div
+                className={
+                  cashViewMode === "kanban_h"
+                    ? "flex gap-4 overflow-x-auto pb-2"
+                    : "space-y-4"
+                }
+              >
+                {(["Entrada", "Salida"] as const).map((laneType) => {
+                  const laneItems = filteredMovements.filter(
+                    (m) => m.type === laneType
+                  );
+                  return (
+                    <div
+                      key={laneType}
+                      className={`${
+                        cashViewMode === "kanban_h"
+                          ? "w-96 shrink-0"
+                          : "w-full"
+                      } rounded-2xl border ${theme.borderClass} p-3.5 space-y-3 ${
+                        theme.isDark ? "bg-slate-900/60" : "bg-slate-50/90"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full border text-xs font-bold ${
+                            laneType === "Entrada"
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                              : "bg-rose-50 text-rose-700 border-rose-200"
+                          }`}
+                        >
+                          {laneType === "Entrada"
+                            ? "Entradas de Clientes (+)"
+                            : "Salidas / Servicios Pagados (-)"}
+                        </span>
+                        <span className="text-xs font-bold text-slate-500">
+                          {laneItems.length}
+                        </span>
+                      </div>
+                      <div
+                        className={
+                          cashViewMode === "kanban_v"
+                            ? "grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3"
+                            : "space-y-2.5"
+                        }
+                      >
+                        {laneItems.map((m) => (
+                          <div
+                            key={m.id}
+                            style={{ backgroundColor: theme.surfaceBg }}
+                            className={`rounded-xl border ${theme.borderClass} p-3.5 shadow-sm space-y-2 text-xs`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div>
+                                <span className={`text-[10px] ${theme.textMuted}`}>
+                                  {m.id} · {m.date}
+                                </span>
+                                <h4 className="font-bold">{m.counterparty}</h4>
+                              </div>
+                              <span
+                                className={`font-extrabold ${
+                                  m.type === "Entrada"
+                                    ? "text-emerald-700"
+                                    : "text-rose-700"
+                                }`}
+                              >
+                                {m.type === "Entrada" ? "+" : "-"}$
+                                {m.amountUsd.toFixed(2)}
+                              </span>
+                            </div>
+                            <p className={theme.textMuted}>{m.concept}</p>
+                            <div className="flex items-center justify-between pt-2 border-t border-slate-200/70">
+                              <span
+                                className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold ${badgeStyle(
+                                  m.status
+                                )}`}
+                              >
+                                {m.status}
+                              </span>
+                              <div className="flex gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => openEditMovement(m)}
+                                  className="rounded border border-slate-300 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700"
+                                >
+                                  Editar
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => onDeleteCashMovement(m.id)}
+                                  className="rounded border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700"
+                                >
+                                  Eliminar
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}
