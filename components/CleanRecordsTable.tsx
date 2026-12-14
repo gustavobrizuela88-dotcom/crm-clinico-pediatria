@@ -10,7 +10,9 @@ export interface TableColumn<T> {
   render: (row: T) => React.ReactNode;
 }
 
-interface CleanRecordsTableProps<T> {
+export type CleanTableColumn<T> = TableColumn<T>;
+
+export interface CleanRecordsTableProps<T> {
   title: string;
   subtitle?: string;
   searchPlaceholder?: string;
@@ -26,7 +28,7 @@ interface CleanRecordsTableProps<T> {
 export function CleanRecordsTable<T>({
   title,
   subtitle,
-  searchPlaceholder = "Buscar registros...",
+  searchPlaceholder = "Buscar...",
   searchValue = "",
   onSearchChange,
   columns,
@@ -116,3 +118,5 @@ export function CleanRecordsTable<T>({
     </section>
   );
 }
+
+export default CleanRecordsTable;
