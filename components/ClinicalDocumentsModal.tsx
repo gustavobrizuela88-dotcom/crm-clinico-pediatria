@@ -42,12 +42,25 @@ export interface SavedClinicalDocument {
   weightKg: string;
   contentText: string;
   createdAt: string;
+  pdfUrl?: string;
 }
 
 export interface FarmaciaOrdenItem {
   id: string;
+  patientId?: string;
+  patientName: string;
+  consultationId: string;
+  consultationLabel?: string;
+  docType?: ClinicalDocumentType | string;
   indicacionResumen: string;
   posologiaIndicaciones: string;
+  pdfUrl?: string;
+  createdAt?: string;
+  doctorName?: string;
+  cie10Code?: string;
+  diagnosisText?: string;
+  allergies?: string;
+  weightKg?: string;
 }
 
 export interface FarmaciaOrdenesSectionProps {
@@ -55,6 +68,83 @@ export interface FarmaciaOrdenesSectionProps {
   busqueda: string;
   onBusquedaChange: (valor: string) => void;
   onDeleteItem?: (id: string) => Promise<void> | void;
+  onOpenConsultation?: (consultationId: string, patientId?: string) => void;
+  onViewPdf?: (item: FarmaciaOrdenItem) => void;
+  clinicHeader?: {
+    clinicName: string;
+    specialty: string;
+    mpps: string;
+    addressPhone: string;
+  };
+}
+
+function escapeHtmlSafe(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function openOrderPdfWindow(
+  item: FarmaciaOrdenItem,
+  clinicHeader = {
+    clinicName: "Unidad de Pediatría y Puericultura",
+    specialty: "Pediatría Médica y Puericultura",
+    mpps: "MPPS: 98.412 · CM: 14.205",
+    addressPhone: "Valencia, Edo. Carabobo · Tel: (0412) 000-0000",
+  }
+) {
+  if (item.pdfUrl && item.pdfUrl.trim()) {
+    window.open(item.pdfUrl, "_blank", "noopener,noreferrer");
+    return;
+  }
+
+  const printWin = window.open("", "_blank", "width=850,height=950");
+  if (!printWin) return;
+
+  const docTitle = item.docType || "Orden / Récipe Médico";
+  const html = `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtmlSafe(docTitle)} - ${escapeHtmlSafe(item.id)}</title>
+  <style>
+    @page { size: letter; margin: 12mm; }
+    body { font-family: Arial, Helvetica, sans-serif; color: #0f172a; margin: 0; padding: 0; font-size: 13px; line-height: 1.5; }
+    .header { background: #0f172a; color: #ffffff; padding: 16px 18px; border-radius: 8px; }
+    .header h1 { margin: 0; font-size: 18px; }
+    .header p { margin: 3px 0 0; font-size: 11px; color: #cbd5e1; }
+    .doc-title { margin: 14px 0 8px; font-size: 16px; font-weight: bold; text-transform: uppercase; border-bottom: 2px solid #0284c7; padding-bottom: 4px; }
+    .meta-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; font-size: 12px; }
+    .content-box { min-height: 240px; white-space: pre-line; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; }
+    .footer { margin-top: 24px; border-top: 1px solid #94a3b8; padding-top: 10px; display: flex; justify-content: space-between; font-size: 11px; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>${escapeHtmlSafe(clinicHeader.clinicName)}</h1>
+    <p>${escapeHtmlSafe(clinicHeader.specialty)} · ${escapeHtmlSafe(clinicHeader.mpps)}</p>
+    <p>${escapeHtmlSafe(clinicHeader.addressPhone)}</p>
+  </div>
+  <div class="doc-title">${escapeHtmlSafe(docTitle)}</div>
+  <div class="meta-box">
+    <div><strong>Paciente:</strong> ${escapeHtmlSafe(item.patientName || "—")} &nbsp;|&nbsp; <strong>Consulta:</strong> ${escapeHtmlSafe(item.consultationLabel || item.consultationId || "—")}</div>
+    <div><strong>Orden / Código:</strong> ${escapeHtmlSafe(item.id)} ${item.cie10Code ? `&nbsp;|&nbsp; <strong>CIE-10:</strong> ${escapeHtmlSafe(item.cie10Code)}` : ""}</div>
+    ${item.allergies ? `<div><strong>Alergias:</strong> ${escapeHtmlSafe(item.allergies)}</div>` : ""}
+  </div>
+  <div class="content-box"><strong>${escapeHtmlSafe(item.indicacionResumen)}</strong>\n\n${escapeHtmlSafe(item.posologiaIndicaciones)}</div>
+  <div class="footer">
+    <div><strong>Médico:</strong> ${escapeHtmlSafe(item.doctorName || "Médico Tratante")}</div>
+    <div><strong>Fecha:</strong> ${escapeHtmlSafe(item.createdAt || new Date().toLocaleDateString("es-VE"))}</div>
+  </div>
+  <script>window.onload = function () { window.print(); };</script>
+</body>
+</html>`;
+
+  printWin.document.open();
+  printWin.document.write(html);
+  printWin.document.close();
 }
 
 export function FarmaciaOrdenesSection({
@@ -62,6 +152,9 @@ export function FarmaciaOrdenesSection({
   busqueda,
   onBusquedaChange,
   onDeleteItem,
+  onOpenConsultation,
+  onViewPdf,
+  clinicHeader,
 }: FarmaciaOrdenesSectionProps) {
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
@@ -69,8 +162,12 @@ export function FarmaciaOrdenesSection({
     const texto = busqueda.trim().toLowerCase();
     if (!texto) return true;
     return (
-      item.indicacionResumen.toLowerCase().includes(texto) ||
-      item.posologiaIndicaciones.toLowerCase().includes(texto)
+      (item.patientName || "").toLowerCase().includes(texto) ||
+      (item.consultationId || "").toLowerCase().includes(texto) ||
+      (item.consultationLabel || "").toLowerCase().includes(texto) ||
+      (item.id || "").toLowerCase().includes(texto) ||
+      (item.indicacionResumen || "").toLowerCase().includes(texto) ||
+      (item.posologiaIndicaciones || "").toLowerCase().includes(texto)
     );
   });
 
@@ -84,13 +181,59 @@ export function FarmaciaOrdenesSection({
     }
   };
 
+  const handleAbrirPdf = (row: FarmaciaOrdenItem) => {
+    if (onViewPdf) {
+      onViewPdf(row);
+      return;
+    }
+    openOrderPdfWindow(row, clinicHeader);
+  };
+
   const columnas: TableColumn<FarmaciaOrdenItem>[] = [
     {
+      key: "pacienteConsulta",
+      header: "Paciente / Consulta",
+      headerClassName: "w-56",
+      cellClassName: "w-56",
+      render: (row) => (
+        <div className="space-y-1">
+          <div className="font-semibold text-slate-900">
+            {row.patientName || "Paciente"}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            {onOpenConsultation && row.consultationId ? (
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenConsultation(row.consultationId, row.patientId)
+                }
+                className="inline-flex items-center rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 font-medium text-sky-700 hover:bg-sky-100"
+              >
+                Consulta: {row.consultationLabel || row.consultationId}
+              </button>
+            ) : (
+              <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-slate-600">
+                Consulta: {row.consultationLabel || row.consultationId || "—"}
+              </span>
+            )}
+          </div>
+        </div>
+      ),
+    },
+    {
       key: "indicacionResumen",
-      header: "Ítem / Resumen",
-      headerClassName: "w-48 sm:w-60",
-      cellClassName: "w-48 sm:w-60 font-medium text-slate-800",
-      render: (row) => <span>{row.indicacionResumen}</span>,
+      header: "Orden / Ítem",
+      headerClassName: "w-48 sm:w-56",
+      cellClassName: "w-48 sm:w-56 font-medium text-slate-800",
+      render: (row) => (
+        <div className="space-y-0.5">
+          <div>{row.indicacionResumen}</div>
+          <div className="text-[11px] text-slate-500">
+            {row.docType ? `${row.docType} · ` : ""}
+            {row.id}
+          </div>
+        </div>
+      ),
     },
     {
       key: "posologiaIndicaciones",
@@ -101,6 +244,21 @@ export function FarmaciaOrdenesSection({
         <div className="whitespace-normal break-words leading-relaxed">
           {row.posologiaIndicaciones}
         </div>
+      ),
+    },
+    {
+      key: "pdfOrden",
+      header: "PDF / Orden",
+      headerClassName: "w-32",
+      cellClassName: "w-32 whitespace-nowrap",
+      render: (row) => (
+        <button
+          type="button"
+          onClick={() => handleAbrirPdf(row)}
+          className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-800 transition hover:bg-sky-100"
+        >
+          <span>{row.pdfUrl ? "Ver PDF" : "PDF / Imprimir"}</span>
+        </button>
       ),
     },
     ...(onDeleteItem
@@ -128,7 +286,7 @@ export function FarmaciaOrdenesSection({
   return (
     <CleanRecordsTable
       title={`Registros en Farmacia y Órdenes (${filtrados.length})`}
-      searchPlaceholder="Buscar en Farmacia y Órdenes..."
+      searchPlaceholder="Buscar por paciente, consulta, código u orden..."
       searchValue={busqueda}
       onSearchChange={onBusquedaChange}
       columns={columnas}
@@ -241,11 +399,7 @@ function formatClinicalSentence(raw: string): string {
 }
 
 function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+  return escapeHtmlSafe(value);
 }
 
 export interface ClinicalDocumentsModalProps {
