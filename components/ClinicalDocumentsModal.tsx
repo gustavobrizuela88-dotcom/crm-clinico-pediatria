@@ -1,112 +1,155 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  escapeHtml,
-  formatClinicalSentence,
-  INITIAL_PATIENTS,
-  isValidPatientName,
-  MODAL_CIE10_OPTIONS,
-  MODAL_DOCUMENT_TYPES,
-  MODAL_IMAGING_ITEMS,
-  MODAL_LAB_ITEMS,
-  MODAL_PEDIATRIC_DRUGS,
-} from "@/lib/crm-data";
-import {
-  ClinicalDocumentType,
-  ConsultationOption,
-  DoctorProfile,
-  PatientSummaryOption,
-  SavedClinicalDocument,
-} from "@/lib/types";
+import React, { useEffect, useMemo, useState } from "react";
 
-function buildContentForDocumentType(
-  targetType: ClinicalDocumentType,
-  patient: PatientSummaryOption | null,
-  consultation: ConsultationOption | null,
-  weight: string,
-  prescriptionLines: string[],
-  freePrescriptionText: string,
-  selectedChecks: string[],
-  extraStudyText: string,
-  indicationsPrepText: string,
-  certificationText: string,
-  aptitudeText: string,
-  observationsText: string
-): string {
-  if (targetType === "Récipe Médico") {
-    if (freePrescriptionText.trim()) return freePrescriptionText.trim();
-    if (prescriptionLines.length > 0) return prescriptionLines.join("\n");
-    if (consultation?.plan) return consultation.plan;
-    return `Indicación médica para ${
-      patient?.name || "paciente"
-    } (${weight || patient?.weightKg || "—"} kg).`;
-  }
+export type ClinicalDocumentType =
+  | "Récipe Médico"
+  | "Orden de Laboratorio"
+  | "Estudios / Eco / Rx"
+  | "Constancia Niño Sano"
+  | "Justificativo / Reposo"
+  | "Informe Médico";
 
-  if (
-    targetType === "Orden de Laboratorio" ||
-    targetType === "Estudios / Eco / Rx"
-  ) {
-    const chunks: string[] = [];
-    if (selectedChecks.length > 0) {
-      const relevant =
-        targetType === "Orden de Laboratorio"
-          ? selectedChecks.filter((c) => MODAL_LAB_ITEMS.includes(c))
-          : selectedChecks.filter((c) => MODAL_IMAGING_ITEMS.includes(c));
-      const listToUse = relevant.length > 0 ? relevant : selectedChecks;
-      chunks.push(listToUse.map((item) => `• ${item}`).join("\n"));
-    } else if (targetType === "Orden de Laboratorio") {
-      chunks.push(
-        "• Hematología Completa + Plaquetas\n• Proteína C Reactiva (PCR) Cuantitativa\n• Examen General de Orina (Uroanálisis)"
-      );
-    } else {
-      chunks.push(
-        "• Radiografía de Tórax (PA y Lateral Pediátrica)\n• Evaluación imagenológica pediátrica según criterio clínico"
-      );
-    }
+export interface PatientSummaryOption {
+  id: string;
+  name: string;
+  age: string;
+  representative: string;
+  allergies: string;
+  weightKg?: string;
+}
 
-    if (extraStudyText.trim()) {
-      chunks.push(
-        `Estudio adicional: ${formatClinicalSentence(extraStudyText)}`
-      );
-    }
-    if (indicationsPrepText.trim()) {
-      chunks.push(
-        `Indicaciones / Preparación: ${formatClinicalSentence(
-          indicationsPrepText
-        )}`
-      );
-    }
-    return chunks.join("\n\n");
-  }
+export interface ConsultationOption {
+  id: string;
+  patientId?: string;
+  patientName?: string;
+  date?: string;
+  cie10?: string;
+  diagnosis?: string;
+}
 
-  const headerLine =
-    targetType === "Justificativo / Reposo"
-      ? `Se hace constar que el(la) paciente ${
-          patient?.name || "—"
-        } fue evaluado(a) en consulta pediátrica, ameritando reposo y cuidados domiciliarios según indicación médica.`
-      : targetType === "Constancia Niño Sano"
-      ? `Se certifica que el(la) paciente ${
-          patient?.name || "—"
-        } acudió a control pediátrico de Puericultura / Niño Sano, encontrándose en adecuadas condiciones clínicas.`
-      : "";
+export interface SavedClinicalDocument {
+  id: string;
+  docType: ClinicalDocumentType;
+  patientId: string;
+  patientName: string;
+  consultationId: string;
+  doctorName: string;
+  cie10Code: string;
+  diagnosisText: string;
+  allergies: string;
+  weightKg: string;
+  contentText: string;
+  createdAt: string;
+}
 
-  const parts = [
-    headerLine,
-    certificationText.trim()
-      ? formatClinicalSentence(certificationText)
-      : "",
-    aptitudeText.trim()
-      ? `Indicaciones / Conducta: ${formatClinicalSentence(aptitudeText)}`
-      : "",
-    observationsText.trim()
-      ? `Observaciones / Reposo / Signos de alarma: ${formatClinicalSentence(
-          observationsText
-        )}`
-      : "",
-  ].filter(Boolean);
+interface PediatricDrugPreset {
+  id: string;
+  label: string;
+  presentation: string;
+  mgPerKgPerDay: number;
+  dosesPerDay: number;
+  mgPer5Ml: number;
+  defaultSchedule: string;
+}
 
-  return parts.join("\n\n");
+const DOCUMENT_TYPES: ClinicalDocumentType[] = [
+  "Récipe Médico",
+  "Orden de Laboratorio",
+  "Estudios / Eco / Rx",
+  "Constancia Niño Sano",
+  "Justificativo / Reposo",
+  "Informe Médico",
+];
+
+const PEDIATRIC_DRUGS: PediatricDrugPreset[] = [
+  {
+    id: "acetaminofen",
+    label: "Acetaminofén (Paracetamol)",
+    presentation: "Jarabe 120 mg / 5 mL",
+    mgPerKgPerDay: 45,
+    dosesPerDay: 3,
+    mgPer5Ml: 120,
+    defaultSchedule: "Cada 8 horas por 3 días si hay fiebre o dolor.",
+  },
+  {
+    id: "ibuprofeno",
+    label: "Ibuprofeno Pediátrico",
+    presentation: "Suspensión 100 mg / 5 mL",
+    mgPerKgPerDay: 30,
+    dosesPerDay: 3,
+    mgPer5Ml: 100,
+    defaultSchedule: "Cada 8 horas después de las comidas por 3 días.",
+  },
+  {
+    id: "amoxicilina",
+    label: "Amoxicilina",
+    presentation: "Suspensión 250 mg / 5 mL",
+    mgPerKgPerDay: 50,
+    dosesPerDay: 3,
+    mgPer5Ml: 250,
+    defaultSchedule: "Cada 8 horas por 7 días completos.",
+  },
+  {
+    id: "cetirizina",
+    label: "Cetirizina",
+    presentation: "Jarabe 5 mg / 5 mL",
+    mgPerKgPerDay: 0.25,
+    dosesPerDay: 1,
+    mgPer5Ml: 5,
+    defaultSchedule: "Una toma diaria por 5 días.",
+  },
+];
+
+const LAB_ITEMS = [
+  "Hematología completa",
+  "PCR cuantitativa",
+  "Examen de orina simple",
+  "Urocultivo y antibiograma",
+  "Coproanálisis y sangre oculta",
+  "Perfil tiroideo (TSH, T4 libre)",
+  "Glicemia y urea / creatinina",
+  "Hierro sérico y ferritina",
+];
+
+const IMAGING_ITEMS = [
+  "Eco renal y vías urinarias",
+  "Eco abdominal pediátrico",
+  "Eco transfontanelar",
+  "Rx de tórax PA y lateral",
+  "Rx de cavum faríngeo",
+  "Rx de columna / extremidades",
+];
+
+const CIE10_OPTIONS = [
+  { code: "J00", label: "Rinofaringitis aguda (resfriado común)" },
+  { code: "J02.9", label: "Faringitis aguda, no especificada" },
+  { code: "J20.9", label: "Bronquitis aguda, no especificada" },
+  { code: "K59.1", label: "Diarrea de origen funcional / infecciosa leve" },
+  { code: "R50.9", label: "Fiebre, no especificada" },
+  { code: "Z00.1", label: "Examen de salud de rutina del niño (Niño Sano)" },
+];
+
+function formatClinicalSentence(raw: string): string {
+  const cleaned = raw.replace(/\s+/g, " ").trim();
+  if (!cleaned) return "";
+  return cleaned
+    .split(/(?<=[.!?])\s+/)
+    .map((sentence) => {
+      const s = sentence.trim();
+      if (!s) return "";
+      return s.charAt(0).toUpperCase() + s.slice(1);
+    })
+    .filter(Boolean)
+    .join(" ");
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 }
 
 export interface ClinicalDocumentsModalProps {
@@ -115,7 +158,6 @@ export interface ClinicalDocumentsModalProps {
   patients: PatientSummaryOption[];
   consultations: ConsultationOption[];
   doctors: string[];
-  doctorProfiles?: DoctorProfile[];
   defaultDoctor?: string;
   clinicHeader?: {
     clinicName: string;
@@ -123,13 +165,10 @@ export interface ClinicalDocumentsModalProps {
     mpps: string;
     addressPhone: string;
   };
+  existingDocuments?: SavedClinicalDocument[];
   onSaveDocument?: (doc: SavedClinicalDocument) => Promise<void> | void;
-  initialDocType?: ClinicalDocumentType;
   initialPatientId?: string;
   initialConsultationId?: string;
-  initialDiagnosisText?: string;
-  initialWeightKg?: string;
-  initialContentText?: string;
 }
 
 export function ClinicalDocumentsModal({
@@ -138,495 +177,320 @@ export function ClinicalDocumentsModal({
   patients,
   consultations,
   doctors,
-  doctorProfiles = [],
   defaultDoctor,
   clinicHeader = {
-    clinicName: "CLÍNICA PEDIÁTRICA SAN JOSÉ",
+    clinicName: "Unidad de Pediatría y Puericultura",
     specialty: "Pediatría Médica y Puericultura",
-    mpps: "MPPS: 104521 · CMDLT: 8452",
-    addressPhone: "Caracas / Valencia · Atención Pediátrica Integral",
+    mpps: "MPPS: 98.412 · CM: 14.205",
+    addressPhone: "Valencia, Edo. Carabobo · Tel: (0412) 000-0000",
   },
+  existingDocuments = [],
   onSaveDocument,
-  initialDocType = "Récipe Médico",
   initialPatientId,
   initialConsultationId,
-  initialDiagnosisText,
-  initialWeightKg,
-  initialContentText,
 }: ClinicalDocumentsModalProps) {
-  const [docType, setDocType] = useState<ClinicalDocumentType>(initialDocType);
-  const [selectedBatchTypes, setSelectedBatchTypes] = useState<
-    ClinicalDocumentType[]
-  >([initialDocType]);
+  const [docType, setDocType] = useState<ClinicalDocumentType>("Récipe Médico");
   const [selectedPatientId, setSelectedPatientId] = useState<string>("");
   const [selectedConsultationId, setSelectedConsultationId] =
-    useState<string>("__NO_CONSULTATION__");
+    useState<string>("__NEW_CONSULTATION__");
+  const [docMode, setDocMode] = useState<string>("__NEW_DOC__");
   const [doctorName, setDoctorName] = useState<string>("");
 
-  const [diagnosisField, setDiagnosisField] = useState<string>("");
-  const [weightKg, setWeightKg] = useState<string>("");
-  const [allergiesText, setAllergiesText] = useState<string>("");
-
-  const [drugId, setDrugId] = useState<string>(MODAL_PEDIATRIC_DRUGS[0].id);
-  const [schedulePreset, setSchedulePreset] = useState<string>(
-    "Dosis Estándar"
+  const [cie10Code, setCie10Code] = useState<string>("J00");
+  const [diagnosisDetail, setDiagnosisDetail] = useState<string>(
+    "Rinofaringitis aguda (resfriado común)"
   );
-  const [prescriptionLines, setPrescriptionLines] = useState<string[]>([]);
-  const [freePrescriptionText, setFreePrescriptionText] = useState<string>("");
+  const [weightKg, setWeightKg] = useState<string>("12");
+  const [allergiesText, setAllergiesText] = useState<string>(
+    "No refiere alergias medicamentosas conocidas"
+  );
 
-  const [selectedChecks, setSelectedChecks] = useState<string[]>([]);
+  const [drugId, setDrugId] = useState<string>(PEDIATRIC_DRUGS[0].id);
+  const [scheduleText, setScheduleText] = useState<string>(
+    PEDIATRIC_DRUGS[0].defaultSchedule
+  );
+  const [prescriptionItems, setPrescriptionItems] = useState<string[]>([]);
+
+  const [selectedChecks, setSelectedChecks] = useState<string[]>([
+    "Hematología completa",
+  ]);
   const [extraStudyText, setExtraStudyText] = useState<string>("");
-  const [indicationsPrepText, setIndicationsPrepText] = useState<string>("");
 
-  const [certificationText, setCertificationText] = useState<string>("");
-  const [aptitudeText, setAptitudeText] = useState<string>("");
-  const [observationsText, setObservationsText] = useState<string>("");
-
+  const [certificationText, setCertificationText] = useState<string>(
+    "Se certifica que el paciente se encuentra en condiciones generales satisfactorias, con desarrollo psicomotor y pondoestatural acorde a su edad, apto para actividades escolares y recreativas habituales."
+  );
+  const [restDays, setRestDays] = useState<string>("3");
+  const [careInstructions, setCareInstructions] = useState<string>(
+    "Mantener hidratación oral abundante, control térmico y reposo relativo en el hogar."
+  );
+  const [medicalReportSummary, setMedicalReportSummary] = useState<string>(
+    "Paciente pediátrico evaluado en consulta ambulatoria con evolución clínica favorable, signos vitales estables y adherencia al plan indicado."
+  );
+  const [therapeuticPlan, setTherapeuticPlan] = useState<string>(
+    "Continuar medidas generales, vigilancia de signos de alarma y control pediátrico según evolución."
+  );
   const [pdfPageFormat, setPdfPageFormat] = useState<"letter" | "half">(
     "letter"
   );
   const [saving, setSaving] = useState<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<string>("");
 
-  const initializedForOpenRef = useRef<boolean>(false);
-
-  const selectablePatients = useMemo(
-    () =>
-      patients.length > 0
-        ? patients.filter((p) => isValidPatientName(p.name))
-        : INITIAL_PATIENTS,
-    [patients]
-  );
-
-  const syncPatientAndConsultation = useCallback(
-    (
-      patientId: string,
-      consultationIdOverride?: string,
-      activeTypeOverride?: ClinicalDocumentType,
-      forceOverwriteText = false
-    ) => {
-      const patient =
-        selectablePatients.find((p) => p.id === patientId) || null;
-      const cons =
-        (consultationIdOverride &&
-          consultationIdOverride !== "__NO_CONSULTATION__" &&
-          consultations.find((c) => c.id === consultationIdOverride)) ||
-        (patient
-          ? consultations.find(
-              (c) =>
-                (c.patientId &&
-                  c.patientId.toLowerCase() === patient.id.toLowerCase()) ||
-                (c.patientName &&
-                  patient.name &&
-                  c.patientName.toLowerCase() === patient.name.toLowerCase())
-            )
-          : null) ||
-        null;
-
-      setAllergiesText(
-        patient?.allergies && patient.allergies.trim()
-          ? patient.allergies.trim()
-          : "Sin alergias registradas"
-      );
-
-      const currentKind = activeTypeOverride || docType;
-
-      if (cons) {
-        setSelectedConsultationId(cons.id);
-        const diagCombined = [cons.cie10, cons.diagnosis]
-          .filter(Boolean)
-          .join(" - ");
-        setDiagnosisField(
-          diagCombined ||
-            patient?.lastDiagnosis ||
-            initialDiagnosisText ||
-            `${MODAL_CIE10_OPTIONS[0].code} - ${MODAL_CIE10_OPTIONS[0].label}`
-        );
-        setWeightKg(
-          cons.weightKg || patient?.weightKg || initialWeightKg || ""
-        );
-        if (cons.doctor) setDoctorName(cons.doctor);
-
-        const summaryHallazgos = [
-          cons.anamnesis ? `Motivo / Anamnesis: ${cons.anamnesis}` : "",
-          cons.physicalExam ? `Examen Físico: ${cons.physicalExam}` : "",
-          cons.vitals ? `Signos Vitales: ${cons.vitals}` : "",
-          patient
-            ? `Antropometría: Peso ${
-                cons.weightKg || patient.weightKg || "—"
-              } kg · Talla ${cons.heightCm || patient.heightCm || "—"} cm · PC ${
-                cons.headCircCm || patient.headCircCm || "—"
-              } cm`
-            : "",
-        ]
-          .filter(Boolean)
-          .join("\n");
-
-        const conducta =
-          cons.plan ||
-          (currentKind === "Constancia Niño Sano"
-            ? "Paciente en control de puericultura y niño sano, apto para actividades escolares y recreativas acorde a su edad."
-            : "Continuar controles pediátricos programados y medidas generales indicadas.");
-
-        const reposoAlarmas = [
-          cons.nextControl ? `Próximo control: ${cons.nextControl}.` : "",
-          "Signos de alarma: fiebre persistente o de difícil control, dificultad respiratoria, letargia, rechazo al alimento o vómitos persistentes; acudir a emergencia pediátrica de inmediato.",
-        ]
-          .filter(Boolean)
-          .join(" ");
-
-        if (forceOverwriteText || !certificationText.trim()) {
-          setCertificationText(summaryHallazgos);
-        }
-        if (forceOverwriteText || !aptitudeText.trim()) {
-          setAptitudeText(conducta);
-        }
-        if (forceOverwriteText || !observationsText.trim()) {
-          setObservationsText(reposoAlarmas);
-        }
-        if (cons.plan && (forceOverwriteText || !freePrescriptionText.trim())) {
-          setFreePrescriptionText(cons.plan);
-        }
-      } else if (patient) {
-        setSelectedConsultationId("__NO_CONSULTATION__");
-        setDiagnosisField(
-          patient.lastDiagnosis ||
-            initialDiagnosisText ||
-            `${MODAL_CIE10_OPTIONS[0].code} - ${MODAL_CIE10_OPTIONS[0].label}`
-        );
-        setWeightKg(patient.weightKg || initialWeightKg || "");
-
-        const summaryPatient = [
-          `Paciente: ${patient.name} (${patient.id}) · Cédula: ${
-            patient.cedula || "—"
-          } · Edad: ${patient.age || "—"} (${patient.ageGroup || "—"}) · Sexo: ${
-            patient.sex || "—"
-          }.`,
-          `Representante: ${patient.representative || "—"} (${
-            patient.representativeIdDoc || "—"
-          }) · WhatsApp: ${patient.phone || "—"}.`,
-          `Antropometría actual: Peso ${patient.weightKg || "—"} kg · Talla ${
-            patient.heightCm || "—"
-          } cm · Perímetro Cefálico ${patient.headCircCm || "—"} cm · Al nacer: ${
-            patient.birthAnthropometry || "—"
-          } (${patient.gestationalAge || "—"}).`,
-        ].join("\n");
-
-        if (forceOverwriteText || !certificationText.trim()) {
-          setCertificationText(summaryPatient);
-        }
-        if (forceOverwriteText || !aptitudeText.trim()) {
-          setAptitudeText(
-            currentKind === "Constancia Niño Sano"
-              ? "Paciente en control de puericultura y niño sano, apto para actividades escolares y recreativas acorde a su edad."
-              : "Seguir indicaciones médicas generales y mantener controles pediátricos periódicos."
-          );
-        }
-        if (forceOverwriteText || !observationsText.trim()) {
-          setObservationsText(
-            currentKind === "Justificativo / Reposo"
-              ? "Reposo relativo y cuidados en el hogar según indicación médica. Acudir a consulta si presenta signos de alarma."
-              : "Observar evolución clínica y acudir a consulta ante cualquier signo de alarma o duda del representante."
-          );
-        }
-      }
-    },
-    [
-      selectablePatients,
-      consultations,
-      docType,
-      initialDiagnosisText,
-      initialWeightKg,
-      certificationText,
-      aptitudeText,
-      observationsText,
-      freePrescriptionText,
-    ]
-  );
-
   useEffect(() => {
-    if (!open) {
-      initializedForOpenRef.current = false;
-      return;
+    if (!open) return;
+
+    const firstPatient =
+      patients.find((p) => p.id === initialPatientId) || patients[0] || null;
+    if (firstPatient) {
+      setSelectedPatientId(firstPatient.id);
+      if (firstPatient.weightKg) setWeightKg(firstPatient.weightKg);
+      if (firstPatient.allergies) setAllergiesText(firstPatient.allergies);
+    } else {
+      setSelectedPatientId("");
     }
-    if (initializedForOpenRef.current) return;
-    initializedForOpenRef.current = true;
 
-    const startType = initialDocType || "Récipe Médico";
-    setDocType(startType);
-    setSelectedBatchTypes([startType]);
-    setStatusMessage("");
-    setPrescriptionLines([]);
-    setFreePrescriptionText(initialContentText || "");
-    setSelectedChecks([]);
-    setExtraStudyText("");
-    setIndicationsPrepText("");
-    setCertificationText("");
-    setAptitudeText("");
-    setObservationsText("");
+    if (initialConsultationId) {
+      setSelectedConsultationId(initialConsultationId);
+    } else if (consultations[0]) {
+      setSelectedConsultationId(consultations[0].id);
+    } else {
+      setSelectedConsultationId("__NEW_CONSULTATION__");
+    }
 
-    const initialDoc =
-      defaultDoctor ||
-      doctors[0] ||
-      "Dr. Gustavo Brizuela (Pediatra Puericultor)";
+    const initialDoc = defaultDoctor || doctors[0] || "Dr. Médico Tratante";
     setDoctorName(initialDoc);
-
-    const matchedByCons =
-      initialConsultationId &&
-      consultations.find((c) => c.id === initialConsultationId);
-
-    const matchedInitial =
-      selectablePatients.find((p) => p.id === initialPatientId) ||
-      (matchedByCons?.patientId
-        ? selectablePatients.find((p) => p.id === matchedByCons.patientId)
-        : undefined) ||
-      (matchedByCons?.patientName
-        ? selectablePatients.find(
-            (p) =>
-              p.name.toLowerCase() ===
-              (matchedByCons.patientName || "").toLowerCase()
-          )
-        : undefined) ||
-      selectablePatients[0];
-
-    const targetPatientId = matchedInitial?.id || "";
-    setSelectedPatientId(targetPatientId);
-    if (targetPatientId) {
-      syncPatientAndConsultation(
-        targetPatientId,
-        initialConsultationId,
-        startType,
-        true
-      );
-    }
+    setDocMode("__NEW_DOC__");
+    setStatusMessage("");
   }, [
     open,
-    initialDocType,
+    patients,
+    consultations,
+    doctors,
+    defaultDoctor,
     initialPatientId,
     initialConsultationId,
-    initialContentText,
-    defaultDoctor,
-    doctors,
-    consultations,
-    selectablePatients,
-    syncPatientAndConsultation,
   ]);
 
-  const currentPatient = useMemo(
-    () => selectablePatients.find((p) => p.id === selectedPatientId) || null,
-    [selectablePatients, selectedPatientId]
+  const currentPatient: PatientSummaryOption | null = useMemo(
+    () => patients.find((p) => p.id === selectedPatientId) || null,
+    [patients, selectedPatientId]
   );
 
-  const currentConsultation = useMemo(
-    () =>
-      selectedConsultationId !== "__NO_CONSULTATION__"
-        ? consultations.find((c) => c.id === selectedConsultationId) || null
-        : null,
-    [consultations, selectedConsultationId]
-  );
+  const currentConsultation: ConsultationOption | null = useMemo(() => {
+    if (
+      !selectedConsultationId ||
+      selectedConsultationId === "__NEW_CONSULTATION__"
+    ) {
+      return null;
+    }
+    return consultations.find((c) => c.id === selectedConsultationId) || null;
+  }, [consultations, selectedConsultationId]);
 
-  const activeDoctorProfile = useMemo(() => {
-    const clean = doctorName.toLowerCase();
-    return (
-      doctorProfiles.find(
-        (d) =>
-          d.name.toLowerCase() === clean ||
-          clean.includes(d.name.toLowerCase()) ||
-          d.name.toLowerCase().includes(clean)
-      ) || null
+  useEffect(() => {
+    if (!currentPatient) return;
+    setAllergiesText(
+      currentPatient.allergies && currentPatient.allergies.trim()
+        ? currentPatient.allergies.trim()
+        : "Sin alergias registradas"
     );
-  }, [doctorName, doctorProfiles]);
+    if (currentPatient.weightKg && currentPatient.weightKg.trim()) {
+      setWeightKg(currentPatient.weightKg.trim());
+    }
+  }, [currentPatient]);
 
-  const activeDrug = useMemo(
+  useEffect(() => {
+    if (!currentConsultation) return;
+    if (currentConsultation.cie10) setCie10Code(currentConsultation.cie10);
+    if (currentConsultation.diagnosis) {
+      setDiagnosisDetail(currentConsultation.diagnosis);
+    }
+    if (
+      currentConsultation.patientId &&
+      patients.some((p) => p.id === currentConsultation.patientId)
+    ) {
+      setSelectedPatientId(currentConsultation.patientId);
+    }
+  }, [currentConsultation, patients]);
+
+  useEffect(() => {
+    if (docMode === "__NEW_DOC__") return;
+    const existing: SavedClinicalDocument | null =
+      existingDocuments.find((d) => d.id === docMode) || null;
+    if (!existing) return;
+
+    setDocType(existing.docType);
+    setSelectedPatientId(existing.patientId);
+    setSelectedConsultationId(
+      existing.consultationId || "__NEW_CONSULTATION__"
+    );
+    if (existing.doctorName) setDoctorName(existing.doctorName);
+    if (existing.cie10Code) setCie10Code(existing.cie10Code);
+    if (existing.diagnosisText) setDiagnosisDetail(existing.diagnosisText);
+    if (existing.allergies) setAllergiesText(existing.allergies);
+    if (existing.weightKg) setWeightKg(existing.weightKg);
+
+    if (existing.docType === "Récipe Médico") {
+      setPrescriptionItems(
+        existing.contentText
+          .split("\n")
+          .map((l) => l.trim())
+          .filter(Boolean)
+      );
+    } else if (existing.docType === "Constancia Niño Sano") {
+      setCertificationText(existing.contentText);
+    } else if (existing.docType === "Justificativo / Reposo") {
+      setCareInstructions(existing.contentText);
+    } else if (existing.docType === "Informe Médico") {
+      setMedicalReportSummary(existing.contentText);
+    } else {
+      setExtraStudyText(existing.contentText);
+    }
+  }, [docMode, existingDocuments]);
+
+  const activeDrug: PediatricDrugPreset = useMemo(
     () =>
-      MODAL_PEDIATRIC_DRUGS.find((d) => d.id === drugId) ||
-      MODAL_PEDIATRIC_DRUGS[0],
+      PEDIATRIC_DRUGS.find((d) => d.id === drugId) || PEDIATRIC_DRUGS[0],
     [drugId]
   );
 
-  const calculatedDose = useMemo(() => {
-    const kg = Math.max(0, parseFloat(String(weightKg).replace(",", ".")) || 0);
-    if (kg <= 0) return null;
+  const calculatedDoseSummary = useMemo(() => {
+    const kg = Math.max(0, parseFloat(weightKg) || 0);
+    if (kg <= 0) {
+      return {
+        totalMgDay: 0,
+        mgPerDose: 0,
+        mlPerDose: 0,
+        text: "Ingresa el peso en kg para calcular la dosis pediátrica.",
+      };
+    }
 
-    const factor = schedulePreset === "Dosis Reforzada" ? 1.2 : 1;
-    const totalMgDay = kg * activeDrug.mgPerKgPerDay * factor;
+    const totalMgDay = kg * activeDrug.mgPerKgPerDay;
     const mgPerDose = totalMgDay / Math.max(1, activeDrug.dosesPerDay);
     const mlPerDose = (mgPerDose / Math.max(1, activeDrug.mgPer5Ml)) * 5;
-    const hours = Math.round(24 / Math.max(1, activeDrug.dosesPerDay));
 
     return {
-      kg,
+      totalMgDay: Number(totalMgDay.toFixed(1)),
       mgPerDose: Number(mgPerDose.toFixed(1)),
       mlPerDose: Number(mlPerDose.toFixed(1)),
-      hours,
-      line: `${activeDrug.label}: administrar ${mlPerDose.toFixed(
+      text: `${activeDrug.label} (${activeDrug.presentation}): ${mgPerDose.toFixed(
         1
-      )} mL (${mgPerDose.toFixed(1)} mg) vía oral cada ${hours} horas para ${kg} kg (${schedulePreset}).`,
+      )} mg (${mlPerDose.toFixed(1)} mL) cada ${Math.round(
+        24 / Math.max(1, activeDrug.dosesPerDay)
+      )} h para ${kg} kg (${activeDrug.mgPerKgPerDay} mg/kg/día).`,
     };
-  }, [weightKg, activeDrug, schedulePreset]);
+  }, [weightKg, activeDrug]);
 
-  const handleAddDoseToPrescription = () => {
-    if (!calculatedDose) return;
-    setPrescriptionLines((prev) => [...prev, calculatedDose.line]);
-    setFreePrescriptionText((prev) =>
-      prev ? `${prev}\n${calculatedDose.line}` : calculatedDose.line
-    );
+  const handleAddCalculatedDose = () => {
+    const formattedSchedule = formatClinicalSentence(scheduleText);
+    const line = `${calculatedDoseSummary.text}${
+      formattedSchedule ? ` — Pauta: ${formattedSchedule}` : ""
+    }`;
+    setPrescriptionItems((prev) => [...prev, line]);
   };
 
   const toggleChecklistItem = (item: string) => {
-    setSelectedChecks((prev) => {
-      const next = prev.includes(item)
-        ? prev.filter((x) => x !== item)
-        : [...prev, item];
-      if (!indicationsPrepText.trim() && next.length > 0) {
-        setIndicationsPrepText(
-          "Presentarse con ayuno o indicaciones previas según el estudio solicitado y traer resultados anteriores."
+    setSelectedChecks((prev) =>
+      prev.includes(item) ? prev.filter((x) => x !== item) : [...prev, item]
+    );
+  };
+
+  const composedContentText = useMemo(() => {
+    if (docType === "Récipe Médico") {
+      const items =
+        prescriptionItems.length > 0
+          ? prescriptionItems
+          : [calculatedDoseSummary.text];
+      return items.map((i) => formatClinicalSentence(i)).join("\n");
+    }
+
+    if (docType === "Orden de Laboratorio" || docType === "Estudios / Eco / Rx") {
+      const parts: string[] = [];
+      if (selectedChecks.length > 0) {
+        parts.push(`Solicitudes seleccionadas: ${selectedChecks.join(", ")}.`);
+      }
+      if (extraStudyText.trim()) {
+        parts.push(
+          `Estudio o indicación adicional: ${formatClinicalSentence(
+            extraStudyText
+          )}`
         );
       }
-      return next;
-    });
-  };
-
-  const handleSelectOrderType = (typeItem: ClinicalDocumentType) => {
-    setDocType(typeItem);
-    if (!selectedBatchTypes.includes(typeItem)) {
-      setSelectedBatchTypes([typeItem]);
+      return parts.join("\n");
     }
-    setStatusMessage("");
-  };
 
-  const handleToggleBatchOrderType = (typeItem: ClinicalDocumentType) => {
-    setSelectedBatchTypes((prev) => {
-      if (prev.includes(typeItem)) {
-        if (prev.length === 1) {
-          setDocType(typeItem);
-          return prev;
-        }
-        const remaining = prev.filter((t) => t !== typeItem);
-        if (docType === typeItem) {
-          setDocType(remaining[0]);
-        }
-        return remaining;
-      }
-      setDocType(typeItem);
-      return [...prev, typeItem];
-    });
-  };
+    if (docType === "Constancia Niño Sano") {
+      return formatClinicalSentence(certificationText);
+    }
 
-  const composedContentText = useMemo(
-    () =>
-      buildContentForDocumentType(
-        docType,
-        currentPatient,
-        currentConsultation,
-        weightKg,
-        prescriptionLines,
-        freePrescriptionText,
-        selectedChecks,
-        extraStudyText,
-        indicationsPrepText,
-        certificationText,
-        aptitudeText,
-        observationsText
-      ),
-    [
-      docType,
-      currentPatient,
-      currentConsultation,
-      weightKg,
-      prescriptionLines,
-      freePrescriptionText,
-      selectedChecks,
-      extraStudyText,
-      indicationsPrepText,
-      certificationText,
-      aptitudeText,
-      observationsText,
-    ]
-  );
+    if (docType === "Justificativo / Reposo") {
+      const daysClean = Math.max(1, parseInt(restDays, 10) || 1);
+      const cares = formatClinicalSentence(careInstructions);
+      return `Se indica reposo médico por ${daysClean} día(s). ${cares}`.trim();
+    }
 
-  const buildDocCode = (typeItem: ClinicalDocumentType, offset = 0) => {
-    const prefix = typeItem
+    const summary = formatClinicalSentence(medicalReportSummary);
+    const plan = formatClinicalSentence(therapeuticPlan);
+    return [summary, plan ? `Plan terapéutico: ${plan}` : ""]
+      .filter(Boolean)
+      .join("\n");
+  }, [
+    docType,
+    prescriptionItems,
+    calculatedDoseSummary.text,
+    selectedChecks,
+    extraStudyText,
+    certificationText,
+    restDays,
+    careInstructions,
+    medicalReportSummary,
+    therapeuticPlan,
+  ]);
+
+  const docCode = useMemo(() => {
+    if (docMode !== "__NEW_DOC__") return docMode;
+    const prefix = docType
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "")
       .replace(/[^A-Za-z]/g, "")
       .slice(0, 3)
       .toUpperCase();
-    return `${prefix}-${(Date.now() + offset).toString().slice(-6)}`;
-  };
+    return `${prefix}-${Date.now().toString().slice(-6)}`;
+  }, [docMode, docType]);
 
   const handleSaveDocument = async () => {
-    if (!currentPatient) {
-      setStatusMessage("Selecciona un paciente en la lista desplegable.");
+    const resolvedPatientId: string =
+      currentPatient?.id || currentConsultation?.patientId || "";
+    const resolvedPatientName: string =
+      currentPatient?.name || currentConsultation?.patientName || "";
+
+    if (!resolvedPatientId || !resolvedPatientName) {
+      setStatusMessage("Selecciona un paciente antes de guardar.");
       return;
     }
-
-    const typesToCreate =
-      selectedBatchTypes.length > 0 ? selectedBatchTypes : [docType];
 
     setSaving(true);
     setStatusMessage("");
 
-    const diagParts = diagnosisField.split(" - ");
-    const parsedCie = diagParts.length > 1 ? diagParts[0].trim() : "Z00.1";
-    const parsedDiagText =
-      diagParts.length > 1
-        ? diagParts.slice(1).join(" - ").trim()
-        : diagnosisField.trim() || "Evaluación clínica pediátrica";
+    const payload: SavedClinicalDocument = {
+      id: docCode,
+      docType,
+      patientId: resolvedPatientId,
+      patientName: resolvedPatientName,
+      consultationId: currentConsultation ? currentConsultation.id : "NUEVA_CONSULTA",
+      doctorName: doctorName.trim() || "Médico Tratante",
+      cie10Code,
+      diagnosisText: formatClinicalSentence(diagnosisDetail),
+      allergies: formatClinicalSentence(allergiesText),
+      weightKg: String(weightKg || ""),
+      contentText: composedContentText,
+      createdAt: new Date().toLocaleString("es-VE"),
+    };
 
     try {
-      for (let i = 0; i < typesToCreate.length; i++) {
-        const tItem = typesToCreate[i];
-        const specificContent =
-          tItem === docType
-            ? composedContentText
-            : buildContentForDocumentType(
-                tItem,
-                currentPatient,
-                currentConsultation,
-                weightKg,
-                prescriptionLines,
-                freePrescriptionText,
-                selectedChecks,
-                extraStudyText,
-                indicationsPrepText,
-                certificationText,
-                aptitudeText,
-                observationsText
-              );
-
-        const payload: SavedClinicalDocument = {
-          id: buildDocCode(tItem, i),
-          docType: tItem,
-          patientId: currentPatient.id,
-          patientName: currentPatient.name,
-          patientCedula: currentPatient.cedula,
-          patientAge: currentPatient.age,
-          representative: currentPatient.representative,
-          consultationId:
-            selectedConsultationId === "__NO_CONSULTATION__"
-              ? ""
-              : selectedConsultationId,
-          doctorName: doctorName.trim() || "Médico Tratante",
-          cie10Code: parsedCie,
-          diagnosisText: parsedDiagText,
-          allergies: allergiesText.trim() || "Sin alergias registradas",
-          weightKg: String(weightKg || ""),
-          contentText: specificContent,
-          createdAt: new Date().toLocaleDateString("es-VE"),
-        };
-
-        if (onSaveDocument) {
-          await onSaveDocument(payload);
-        }
+      if (onSaveDocument) {
+        await onSaveDocument(payload);
       }
-
       setStatusMessage(
-        typesToCreate.length > 1
-          ? `Se guardaron ${typesToCreate.length} órdenes (${typesToCreate.join(
-              ", "
-            )}) para ${currentPatient.name} en Farmacia y Órdenes.`
-          : `Orden "${typesToCreate[0]}" guardada para ${currentPatient.name} en Farmacia y Órdenes.`
+        `Documento "${docType}" (${payload.id}) guardado correctamente.`
       );
     } catch {
       setStatusMessage("No se pudo guardar el documento.");
@@ -636,7 +500,7 @@ export function ClinicalDocumentsModal({
   };
 
   const handlePrintPdf = () => {
-    const printWin = window.open("", "_blank", "width=880,height=960");
+    const printWin = window.open("", "_blank", "width=850,height=950");
     if (!printWin) {
       setStatusMessage(
         "Permite las ventanas emergentes en tu navegador para generar el PDF."
@@ -644,160 +508,41 @@ export function ClinicalDocumentsModal({
       return;
     }
 
-    const typesToPrint =
-      selectedBatchTypes.length > 0 ? selectedBatchTypes : [docType];
     const isHalf = pdfPageFormat === "half";
     const pageCssSize = isHalf ? "5.5in 8.5in" : "letter";
-    const resolvedCredentials = activeDoctorProfile
-      ? `${activeDoctorProfile.mpps} · ${activeDoctorProfile.college}`
-      : clinicHeader.mpps;
-    const resolvedSpecialty =
-      activeDoctorProfile?.specialty || clinicHeader.specialty;
-
-    const pagesHtml = typesToPrint
-      .map((tItem, idx) => {
-        const docCode = buildDocCode(tItem, idx);
-        const content =
-          tItem === docType
-            ? composedContentText
-            : buildContentForDocumentType(
-                tItem,
-                currentPatient,
-                currentConsultation,
-                weightKg,
-                prescriptionLines,
-                freePrescriptionText,
-                selectedChecks,
-                extraStudyText,
-                indicationsPrepText,
-                certificationText,
-                aptitudeText,
-                observationsText
-              );
-        const breakStyle =
-          idx < typesToPrint.length - 1 ? "page-break-after: always;" : "";
-
-        return `
-  <section class="doc-page" style="${breakStyle}">
-    <div class="header">
-      <div>
-        <h1>${escapeHtml(clinicHeader.clinicName)}</h1>
-        <p>${escapeHtml(resolvedSpecialty)} · ${escapeHtml(resolvedCredentials)}</p>
-        <p>${escapeHtml(
-          activeDoctorProfile?.office || clinicHeader.addressPhone
-        )}</p>
-      </div>
-      <div class="code-pill">${escapeHtml(docCode)}</div>
-    </div>
-
-    <div class="doc-title">${escapeHtml(tItem.toUpperCase())}</div>
-
-    <div class="patient-box">
-      <div><strong>Paciente:</strong> ${escapeHtml(
-        currentPatient?.name || "Paciente seleccionado"
-      )} &nbsp;|&nbsp; <strong>ID:</strong> ${escapeHtml(
-          currentPatient?.id || "—"
-        )} &nbsp;|&nbsp; <strong>Edad:</strong> ${escapeHtml(
-          currentPatient?.age || "—"
-        )} &nbsp;|&nbsp; <strong>Peso:</strong> ${escapeHtml(
-          weightKg || "—"
-        )} kg</div>
-      <div><strong>Representante:</strong> ${escapeHtml(
-        currentPatient?.representative || "—"
-      )} (${escapeHtml(
-          currentPatient?.representativeIdDoc || "—"
-        )}) · <strong>Teléfono:</strong> ${escapeHtml(
-          currentPatient?.phone || "—"
-        )}</div>
-      <div><strong>Diagnóstico (CIE-10):</strong> ${escapeHtml(
-        diagnosisField || "—"
-      )}${
-          selectedConsultationId !== "__NO_CONSULTATION__"
-            ? ` &nbsp;|&nbsp; <strong>Consulta:</strong> ${escapeHtml(
-                selectedConsultationId
-              )}`
-            : ""
-        }</div>
-    </div>
-
-    <div class="allergy-box">
-      ALERTA DE ALERGIAS: ${escapeHtml(
-        (allergiesText || "Sin alergias registradas").toUpperCase()
-      )}
-    </div>
-
-    <div class="content-box">${escapeHtml(
-      content || "Sin indicaciones registradas."
-    )}</div>
-
-    <div class="footer">
-      <div>
-        <div><strong>Código Documento:</strong> ${escapeHtml(docCode)}</div>
-        <div><strong>Fecha de Emisión:</strong> ${escapeHtml(
-          new Date().toLocaleDateString("es-VE")
-        )}</div>
-      </div>
-      <div class="sign">
-        ${escapeHtml(doctorName || "Médico Tratante")}<br/>
-        <span style="font-weight:normal;font-size:10px;">${escapeHtml(
-          resolvedCredentials
-        )} · Firma y Sello</span>
-      </div>
-    </div>
-  </section>`;
-      })
-      .join("\n");
+    const patientDisplayName =
+      currentPatient?.name ||
+      currentConsultation?.patientName ||
+      "Paciente en consulta";
 
     const html = `<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="utf-8" />
-  <title>${escapeHtml(typesToPrint.join(" + "))} - ${escapeHtml(
-      currentPatient?.name || "Paciente"
-    )}</title>
+  <title>${escapeHtml(docType)} - ${escapeHtml(docCode)}</title>
   <style>
-    @page { size: ${pageCssSize}; margin: 11mm; }
-    * { box-sizing: border-box; }
+    @page { size: ${pageCssSize}; margin: 12mm; }
     body {
-      font-family: "Segoe UI", Arial, Helvetica, sans-serif;
+      font-family: Arial, Helvetica, sans-serif;
       color: #0f172a;
       margin: 0;
       padding: 0;
       font-size: ${isHalf ? "11px" : "13px"};
       line-height: 1.5;
     }
-    .doc-page {
-      padding: 4px 0;
-    }
     .header {
       background: #0f172a;
       color: #ffffff;
-      padding: ${isHalf ? "12px 14px" : "16px 20px"};
-      border-radius: 10px;
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 12px;
+      padding: ${isHalf ? "12px 14px" : "16px 18px"};
+      border-radius: 8px;
     }
-    .header h1 { margin: 0; font-size: ${isHalf ? "15px" : "18px"}; letter-spacing: 0.3px; }
-    .header p { margin: 3px 0 0; font-size: ${
-      isHalf ? "10px" : "11px"
-    }; color: #cbd5e1; }
-    .code-pill {
-      background: rgba(255,255,255,0.14);
-      border: 1px solid rgba(255,255,255,0.28);
-      border-radius: 6px;
-      padding: 4px 10px;
-      font-size: 11px;
-      font-weight: bold;
-      white-space: nowrap;
-    }
+    .header h1 { margin: 0; font-size: ${isHalf ? "15px" : "18px"}; }
+    .header p { margin: 3px 0 0; font-size: ${isHalf ? "10px" : "11px"}; color: #cbd5e1; }
     .doc-title {
-      margin: 14px 0 10px;
-      font-size: ${isHalf ? "13px" : "15px"};
-      font-weight: 800;
-      letter-spacing: 0.5px;
-      color: #0369a1;
+      margin: 14px 0 8px;
+      font-size: ${isHalf ? "14px" : "16px"};
+      font-weight: bold;
+      text-transform: uppercase;
       border-bottom: 2px solid #0284c7;
       padding-bottom: 4px;
     }
@@ -807,29 +552,25 @@ export function ClinicalDocumentsModal({
       border-radius: 8px;
       padding: 10px 12px;
       margin-bottom: 10px;
-      font-size: ${isHalf ? "10.5px" : "12px"};
     }
-    .patient-box div + div { margin-top: 3px; }
     .allergy-box {
       background: #fef2f2;
       border: 1px solid #fca5a5;
       color: #991b1b;
       font-weight: bold;
       border-radius: 8px;
-      padding: 7px 12px;
-      margin-bottom: 12px;
-      font-size: ${isHalf ? "10px" : "11.5px"};
+      padding: 8px 12px;
+      margin-bottom: 14px;
     }
     .content-box {
-      min-height: ${isHalf ? "175px" : "270px"};
+      min-height: ${isHalf ? "180px" : "300px"};
       white-space: pre-line;
-      border: 1px solid #cbd5e1;
+      border: 1px solid #e2e8f0;
       border-radius: 8px;
-      padding: 14px;
-      background: #ffffff;
+      padding: 12px;
     }
     .footer {
-      margin-top: 26px;
+      margin-top: 28px;
       border-top: 1px solid #94a3b8;
       padding-top: 10px;
       display: flex;
@@ -838,16 +579,58 @@ export function ClinicalDocumentsModal({
       font-size: 11px;
     }
     .sign {
-      width: 250px;
+      width: 210px;
       border-top: 1px solid #0f172a;
       text-align: center;
-      padding-top: 5px;
+      padding-top: 4px;
       font-weight: bold;
     }
   </style>
 </head>
 <body>
-  ${pagesHtml}
+  <div class="header">
+    <h1>${escapeHtml(clinicHeader.clinicName)}</h1>
+    <p>${escapeHtml(clinicHeader.specialty)} · ${escapeHtml(clinicHeader.mpps)}</p>
+    <p>${escapeHtml(clinicHeader.addressPhone)}</p>
+  </div>
+
+  <div class="doc-title">${escapeHtml(docType)}</div>
+
+  <div class="patient-box">
+    <div><strong>Paciente:</strong> ${escapeHtml(
+      patientDisplayName
+    )} &nbsp;|&nbsp; <strong>Edad:</strong> ${escapeHtml(
+      currentPatient?.age || "—"
+    )} &nbsp;|&nbsp; <strong>Peso:</strong> ${escapeHtml(weightKg || "—")} kg</div>
+    <div><strong>Representante:</strong> ${escapeHtml(
+      currentPatient?.representative || "—"
+    )}</div>
+    <div><strong>Diagnóstico CIE-10:</strong> ${escapeHtml(
+      cie10Code
+    )} — ${escapeHtml(formatClinicalSentence(diagnosisDetail))}</div>
+  </div>
+
+  <div class="allergy-box">
+    ALERGÍAS: ${escapeHtml(formatClinicalSentence(allergiesText).toUpperCase())}
+  </div>
+
+  <div class="content-box">${escapeHtml(
+    composedContentText || "Sin indicaciones registradas."
+  )}</div>
+
+  <div class="footer">
+    <div>
+      <div><strong>Código:</strong> ${escapeHtml(docCode)}</div>
+      <div><strong>Fecha:</strong> ${escapeHtml(
+        new Date().toLocaleDateString("es-VE")
+      )}</div>
+    </div>
+    <div class="sign">
+      ${escapeHtml(doctorName || "Médico Tratante")}<br/>
+      <span style="font-weight:normal;font-size:10px;">Firma y Sello del Médico</span>
+    </div>
+  </div>
+
   <script>
     window.onload = function () {
       window.print();
@@ -861,255 +644,116 @@ export function ClinicalDocumentsModal({
     printWin.document.close();
   };
 
-  const handleSendWhatsAppOrder = () => {
-    const cleanPhone = String(currentPatient?.phone || "").replace(/\D/g, "");
-    const targetPhone =
-      cleanPhone.length >= 10
-        ? cleanPhone.startsWith("58")
-          ? cleanPhone
-          : `58${cleanPhone.replace(/^0/, "")}`
-        : "";
-    const summaryLines = [
-      `*${clinicHeader.clinicName}* — ${docType}`,
-      `Paciente: ${currentPatient?.name || "—"} (${
-        currentPatient?.id || "—"
-      }) · Edad: ${currentPatient?.age || "—"} · Peso: ${weightKg || "—"} kg`,
-      `Representante: ${currentPatient?.representative || "—"}`,
-      `Diagnóstico: ${diagnosisField || "—"}`,
-      `Alergias: ${allergiesText || "Sin alergias registradas"}`,
-      `Detalle:\n${composedContentText || "Sin detalles adicionales."}`,
-      `Médico: ${doctorName || "Médico Tratante"}`,
-    ].join("\n");
-
-    const url = targetPhone
-      ? `https://wa.me/${targetPhone}?text=${encodeURIComponent(summaryLines)}`
-      : `https://wa.me/?text=${encodeURIComponent(summaryLines)}`;
-
-    window.open(url, "_blank", "noopener,noreferrer");
-  };
-
   if (!open) return null;
-
-  const docIcon =
-    docType === "Récipe Médico"
-      ? "💊"
-      : docType === "Orden de Laboratorio"
-      ? "🧪"
-      : docType === "Estudios / Eco / Rx"
-      ? "🩻"
-      : docType === "Justificativo / Reposo"
-      ? "📋"
-      : docType === "Informe Médico"
-      ? "🩺"
-      : "👶";
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 md:p-6 overflow-y-auto">
-      <div className="w-full max-w-2xl rounded-2xl bg-white text-slate-900 border border-slate-200 shadow-2xl overflow-hidden my-auto">
-        <div className="px-6 pt-5 pb-3 flex items-center justify-between gap-3 border-b border-slate-100">
-          <div className="flex items-center gap-2.5">
-            <span className="text-xl leading-none">{docIcon}</span>
-            <div>
-              <h2 className="text-lg font-bold text-slate-900">{docType}</h2>
-              {selectedConsultationId !== "__NO_CONSULTATION__" && (
-                <p className="text-[11px] font-semibold text-sky-700">
-                  Vinculada a consulta {selectedConsultationId}
-                </p>
-              )}
-            </div>
+      <div className="w-full max-w-4xl rounded-2xl bg-white text-slate-900 border border-slate-200 shadow-2xl overflow-hidden my-auto">
+        <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between gap-3">
+          <div>
+            <p className="text-[11px] uppercase tracking-wider text-sky-300 font-semibold">
+              Expediente y Emisión Formal
+            </p>
+            <h2 className="text-base md:text-lg font-bold">
+              Documentos Clínicos — {docType}
+            </h2>
           </div>
-
-          <div className="flex items-center gap-2">
-            <select
-              value={docType}
-              onChange={(e) =>
-                handleSelectOrderType(e.target.value as ClinicalDocumentType)
-              }
-              aria-label="Tipo de orden o documento"
-              className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700"
-            >
-              {MODAL_DOCUMENT_TYPES.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </select>
-
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-              aria-label="Cerrar"
-            >
-              ✕
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg px-3 py-1.5 text-sm text-slate-300 hover:bg-slate-800 hover:text-white"
+          >
+            ✕
+          </button>
         </div>
 
-        <div className="p-6 space-y-4 max-h-[76vh] overflow-y-auto text-xs">
-          <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <span className="font-bold text-slate-800">
-                Órdenes PDF a emitir ({selectedBatchTypes.length} seleccionada
-                {selectedBatchTypes.length === 1 ? "" : "s"}):
-              </span>
-              <span className="text-[11px] text-slate-500">
-                Clic en el nombre para editar · (+) para combinar varias en un solo PDF
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {MODAL_DOCUMENT_TYPES.map((tItem) => {
-                const isActiveView = docType === tItem;
-                const isInBatch = selectedBatchTypes.includes(tItem);
-                return (
-                  <div
-                    key={tItem}
-                    className={`inline-flex items-center rounded-lg border overflow-hidden text-[11px] font-semibold transition ${
-                      isActiveView
-                        ? "bg-sky-600 text-white border-sky-600 shadow-sm"
-                        : isInBatch
-                        ? "bg-sky-50 text-sky-900 border-sky-300"
-                        : "bg-white text-slate-700 border-slate-300 hover:bg-slate-100"
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => handleSelectOrderType(tItem)}
-                      className="px-2.5 py-1 text-left"
-                    >
-                      {isActiveView ? "✓ " : ""}
-                      {tItem}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleBatchOrderType(tItem)}
-                      title={
-                        isInBatch
-                          ? `Quitar ${tItem} del lote`
-                          : `Incluir también ${tItem} al imprimir/guardar`
-                      }
-                      className={`px-1.5 py-1 border-l ${
-                        isActiveView
-                          ? "border-sky-500 hover:bg-sky-700"
-                          : "border-slate-200 hover:bg-slate-200/70"
-                      }`}
-                    >
-                      {isInBatch ? "×" : "+"}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {!currentPatient ? (
-            <div className="rounded-lg bg-sky-50 border border-sky-200 px-4 py-3 text-sky-700 font-medium">
-              Seleccione un paciente para cargar su ficha clínica...
-            </div>
-          ) : (
-            <div className="rounded-lg bg-sky-50 border border-sky-200 px-4 py-3 text-sky-950 space-y-2">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <p className="text-sm font-extrabold text-slate-950">
-                    {currentPatient.name}
-                  </p>
-                  <p className="text-[11px] text-sky-900 mt-0.5">
-                    <strong>ID:</strong> {currentPatient.id} ·{" "}
-                    <strong>Nacimiento:</strong>{" "}
-                    {currentPatient.birthDate || "—"} · <strong>Edad:</strong>{" "}
-                    {currentPatient.age || "—"} ({currentPatient.ageGroup || "—"})
-                    · <strong>Sexo:</strong> {currentPatient.sex || "—"} ·{" "}
-                    <strong>Sangre:</strong>{" "}
-                    {currentPatient.bloodGroup || "—"}
-                  </p>
-                </div>
-                <span className="rounded-md bg-rose-100 border border-rose-200 px-2.5 py-1 text-[11px] font-bold text-rose-800">
-                  Alergias: {allergiesText || "Sin alergias registradas"}
-                </span>
-              </div>
-
-              <div className="text-[11px] text-sky-900 border-t border-sky-200/80 pt-1.5 space-y-1">
-                <div>
-                  <strong>Representante:</strong>{" "}
-                  {currentPatient.representative || "—"} (
-                  {currentPatient.representativeIdDoc || "—"}) ·{" "}
-                  <strong>WhatsApp:</strong> {currentPatient.phone || "—"}
-                </div>
-                <div>
-                  <strong>Antropometría:</strong> Peso{" "}
-                  {weightKg || currentPatient.weightKg || "—"} kg · Talla{" "}
-                  {currentConsultation?.heightCm || currentPatient.heightCm || "—"}{" "}
-                  cm · PC{" "}
-                  {currentConsultation?.headCircCm ||
-                    currentPatient.headCircCm ||
-                    "—"}{" "}
-                  cm
-                </div>
-              </div>
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="p-5 space-y-5 max-h-[82vh] overflow-y-auto">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Paciente
+              <label className="block font-semibold mb-1">
+                Tipo de Documento
               </label>
               <select
-                value={selectedPatientId}
-                onChange={(e) => {
-                  const nextId = e.target.value;
-                  setSelectedPatientId(nextId);
-                  syncPatientAndConsultation(nextId, undefined, docType, true);
-                }}
-                className="w-full rounded-lg border-2 border-sky-500 bg-white px-3 py-2 text-xs font-semibold text-slate-900 outline-none"
+                value={docType}
+                onChange={(e) =>
+                  setDocType(e.target.value as ClinicalDocumentType)
+                }
+                className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 font-medium"
               >
-                <option value="">-- Seleccionar paciente --</option>
-                {selectablePatients.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
+                {DOCUMENT_TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
                   </option>
                 ))}
               </select>
             </div>
 
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Consulta vinculada
+              <label className="block font-semibold mb-1">Paciente</label>
+              <select
+                value={selectedPatientId}
+                onChange={(e) => setSelectedPatientId(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 font-medium"
+              >
+                {patients.length === 0 ? (
+                  <option value="">Paciente de consulta</option>
+                ) : (
+                  patients.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({p.age || "Edad s/r"})
+                    </option>
+                  ))
+                )}
+              </select>
+            </div>
+
+            <div>
+              <label className="block font-semibold mb-1">
+                Consulta Vinculada (ID)
               </label>
               <select
                 value={selectedConsultationId}
-                onChange={(e) => {
-                  const nextConsId = e.target.value;
-                  setSelectedConsultationId(nextConsId);
-                  syncPatientAndConsultation(
-                    selectedPatientId,
-                    nextConsId,
-                    docType,
-                    true
-                  );
-                }}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 outline-none"
+                onChange={(e) => setSelectedConsultationId(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 font-medium"
               >
-                <option value="__NO_CONSULTATION__">
-                  -- Sin consulta vinculada --
+                <option value="__NEW_CONSULTATION__">
+                  + Nueva consulta vinculada
                 </option>
                 {consultations.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.id} · {c.patientName || "Paciente"}{" "}
-                    {c.cie10 ? `[${c.cie10}]` : ""}
+                    {c.id} {c.date ? `· ${c.date}` : ""}{" "}
+                    {c.cie10 ? `(${c.cie10})` : ""}
                   </option>
                 ))}
               </select>
             </div>
 
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">
+              <label className="block font-semibold mb-1">
+                Documento a Crear o Editar
+              </label>
+              <select
+                value={docMode}
+                onChange={(e) => setDocMode(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 font-medium"
+              >
+                <option value="__NEW_DOC__">+ Nuevo documento</option>
+                {existingDocuments.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.id} — {d.docType} ({d.patientName})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block font-semibold mb-1">
                 Médico Tratante
               </label>
               <select
                 value={doctorName}
                 onChange={(e) => setDoctorName(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 outline-none"
+                className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 font-medium"
               >
                 {doctors.length > 0 ? (
                   doctors.map((doc) => (
@@ -1124,282 +768,376 @@ export function ClinicalDocumentsModal({
                 )}
               </select>
             </div>
+
+            <div>
+              <label className="block font-semibold mb-1">
+                Formato de Impresión / PDF
+              </label>
+              <select
+                value={pdfPageFormat}
+                onChange={(e) =>
+                  setPdfPageFormat(e.target.value as "letter" | "half")
+                }
+                className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 font-medium"
+              >
+                <option value="letter">Tamaño Carta (Formal)</option>
+                <option value="half">Media Carta (Récipe / Constancia)</option>
+              </select>
+            </div>
           </div>
 
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1">
-              Diagnóstico (CIE-10 / Descripción)
-            </label>
-            <input
-              type="text"
-              list="cie10-autofill-options"
-              value={diagnosisField}
-              onChange={(e) => setDiagnosisField(e.target.value)}
-              placeholder="Ej. Z00.1 - Control de salud de rutina del niño (Puericultura)"
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder-slate-400 outline-none"
-            />
-            <datalist id="cie10-autofill-options">
-              {MODAL_CIE10_OPTIONS.map((opt) => (
-                <option key={opt.code} value={`${opt.code} - ${opt.label}`} />
-              ))}
-            </datalist>
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+              <div>
+                <span className="text-slate-500 block">Paciente</span>
+                <strong className="text-sm text-slate-900">
+                  {currentPatient?.name ||
+                    currentConsultation?.patientName ||
+                    "Paciente seleccionado"}
+                </strong>
+              </div>
+              <div>
+                <span className="text-slate-500 block">Edad</span>
+                <strong className="text-sm text-slate-900">
+                  {currentPatient?.age || "No registrada"}
+                </strong>
+              </div>
+              <div>
+                <span className="text-slate-500 block">Representante</span>
+                <strong className="text-sm text-slate-900">
+                  {currentPatient?.representative || "No registrado"}
+                </strong>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 text-rose-900 font-bold">
+                <span>⚠️ ALERTA DE ALERGIAS:</span>
+                <span>{allergiesText}</span>
+              </div>
+              <input
+                type="text"
+                value={allergiesText}
+                onChange={(e) => setAllergiesText(e.target.value)}
+                placeholder="Actualizar alergias..."
+                className="rounded-lg border border-rose-200 bg-white px-2.5 py-1 text-xs text-rose-950 w-full sm:w-64"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+            <div>
+              <label className="block font-semibold mb-1">
+                Código CIE-10 Vinculado
+              </label>
+              <select
+                value={cie10Code}
+                onChange={(e) => {
+                  const nextCode = e.target.value;
+                  setCie10Code(nextCode);
+                  const preset = CIE10_OPTIONS.find((x) => x.code === nextCode);
+                  if (preset) setDiagnosisDetail(preset.label);
+                }}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-medium"
+              >
+                {CIE10_OPTIONS.map((item) => (
+                  <option key={item.code} value={item.code}>
+                    {item.code} — {item.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="md:col-span-2">
+              <label className="block font-semibold mb-1">
+                Descripción Diagnóstica CIE-10
+              </label>
+              <input
+                type="text"
+                value={diagnosisDetail}
+                onChange={(e) => setDiagnosisDetail(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
+              />
+            </div>
           </div>
 
           {docType === "Récipe Médico" && (
-            <>
-              <div className="rounded-xl border border-slate-200 border-l-4 border-l-sky-600 bg-slate-50/70 p-3.5 space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-                  <div className="sm:col-span-5">
-                    <label className="block font-semibold text-slate-700 mb-1">
-                      Fármaco y Presentación Pediátrica
-                    </label>
-                    <select
-                      value={drugId}
-                      onChange={(e) => setDrugId(e.target.value)}
-                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900"
-                    >
-                      {MODAL_PEDIATRIC_DRUGS.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="sm:col-span-4">
-                    <label className="block font-semibold text-slate-700 mb-1">
-                      Esquema / Pauta Estándar
-                    </label>
-                    <select
-                      value={schedulePreset}
-                      onChange={(e) => setSchedulePreset(e.target.value)}
-                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900"
-                    >
-                      <option value="Dosis Estándar">Dosis Estándar</option>
-                      <option value="Dosis Reforzada">Dosis Reforzada</option>
-                    </select>
-                  </div>
-
-                  <div className="sm:col-span-3">
-                    <label className="block font-semibold text-slate-700 mb-1">
-                      Peso (kg)
-                    </label>
-                    <input
-                      type="text"
-                      value={weightKg}
-                      onChange={(e) => setWeightKg(e.target.value)}
-                      placeholder="kg"
-                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900 placeholder-slate-400"
-                    />
-                  </div>
-                </div>
-
-                <div className="rounded-lg bg-emerald-50/90 border border-emerald-200 px-3 py-2 flex items-center justify-between gap-2">
-                  <span className="text-emerald-800 font-medium">
-                    {calculatedDose
-                      ? `Dosis calculada: ${calculatedDose.mlPerDose} mL (${calculatedDose.mgPerDose} mg) cada ${calculatedDose.hours} h para ${calculatedDose.kg} kg.`
-                      : "Ingrese peso (kg) para calcular dosis pediátrica."}
-                  </span>
-
-                  <button
-                    type="button"
-                    disabled={!calculatedDose}
-                    onClick={handleAddDoseToPrescription}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                      calculatedDose
-                        ? "bg-sky-600 text-white hover:bg-sky-700"
-                        : "bg-slate-400 text-white cursor-not-allowed"
-                    }`}
+            <div className="rounded-xl border border-sky-200 bg-sky-50/50 p-4 space-y-3 text-xs">
+              <h3 className="text-sm font-bold text-slate-900">
+                Calculadora Pediátrica (mg/kg) y Prescripción
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-semibold mb-1">
+                    Fármaco / Presentación
+                  </label>
+                  <select
+                    value={drugId}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      setDrugId(nextId);
+                      const found = PEDIATRIC_DRUGS.find(
+                        (d) => d.id === nextId
+                      );
+                      if (found) setScheduleText(found.defaultSchedule);
+                    }}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
                   >
-                    + Agregar
-                  </button>
+                    {PEDIATRIC_DRUGS.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.label} ({d.presentation})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-semibold mb-1">
+                    Peso del Paciente (kg)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0.5"
+                    value={weightKg}
+                    onChange={(e) => setWeightKg(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold mb-1">
+                    Esquema / Pauta Estándar
+                  </label>
+                  <input
+                    type="text"
+                    value={scheduleText}
+                    onChange={(e) => setScheduleText(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
+                  />
                 </div>
               </div>
 
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Medicamentos / Tratamiento / Posología
-                </label>
-                <textarea
-                  rows={4}
-                  value={freePrescriptionText}
-                  onChange={(e) => setFreePrescriptionText(e.target.value)}
-                  placeholder="Los medicamentos agregados aparecerán aquí o puede escribir libremente..."
-                  className="w-full rounded-lg border border-slate-300 bg-white p-3 text-xs text-slate-900 placeholder-slate-400 outline-none"
-                />
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-white border border-sky-200 p-3">
+                <div>
+                  <p className="font-bold text-sky-950">
+                    Dosis calculada: {calculatedDoseSummary.mgPerDose} mg (
+                    {calculatedDoseSummary.mlPerDose} mL) por toma
+                  </p>
+                  <p className="text-slate-600">
+                    Total diario estimado: {calculatedDoseSummary.totalMgDay}{" "}
+                    mg/día ({activeDrug.mgPerKgPerDay} mg/kg/día)
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleAddCalculatedDose}
+                  className="rounded-lg bg-sky-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-sky-700"
+                >
+                  + Agregar Dosis al Récipe
+                </button>
               </div>
-            </>
+
+              {prescriptionItems.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="font-semibold">
+                    Indicaciones agregadas al récipe:
+                  </p>
+                  {prescriptionItems.map((line, i) => (
+                    <div
+                      key={i}
+                      className="flex items-center justify-between gap-2 rounded-lg bg-white border border-slate-200 px-3 py-2"
+                    >
+                      <span>{line}</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPrescriptionItems((prev) =>
+                            prev.filter((_, idx) => idx !== i)
+                          )
+                        }
+                        className="text-rose-600 font-semibold"
+                      >
+                        Quitar
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           )}
 
           {(docType === "Orden de Laboratorio" ||
             docType === "Estudios / Eco / Rx") && (
-            <>
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  {docType === "Orden de Laboratorio"
-                    ? "Seleccionar Exámenes de Laboratorio"
-                    : "Seleccionar Estudios de Rx / Ecografía / Imagenología"}
-                </label>
-                <div className="max-h-40 overflow-y-auto rounded-lg border border-slate-300 bg-white divide-y divide-slate-100">
-                  {(docType === "Orden de Laboratorio"
-                    ? MODAL_LAB_ITEMS
-                    : MODAL_IMAGING_ITEMS
-                  ).map((item) => (
-                    <label
-                      key={item}
-                      className="flex items-center gap-2.5 px-3.5 py-2 cursor-pointer hover:bg-slate-50"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={selectedChecks.includes(item)}
-                        onChange={() => toggleChecklistItem(item)}
-                        className="h-3.5 w-3.5 rounded border-slate-300"
-                      />
-                      <span className="text-slate-800">{item}</span>
-                    </label>
-                  ))}
-                </div>
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3 text-xs">
+              <h3 className="text-sm font-bold">
+                {docType === "Orden de Laboratorio"
+                  ? "Exámenes de Laboratorio Frecuentes"
+                  : "Estudios / Eco / Rx Frecuentes"}
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {(docType === "Orden de Laboratorio"
+                  ? LAB_ITEMS
+                  : IMAGING_ITEMS
+                ).map((item) => (
+                  <label
+                    key={item}
+                    className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 cursor-pointer"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedChecks.includes(item)}
+                      onChange={() => toggleChecklistItem(item)}
+                    />
+                    <span className="font-medium">{item}</span>
+                  </label>
+                ))}
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Otro examen o estudio adicional (opcional)
+                <label className="block font-semibold mb-1">
+                  Estudio o Indicación Adicional
                 </label>
                 <input
                   type="text"
                   value={extraStudyText}
                   onChange={(e) => setExtraStudyText(e.target.value)}
-                  placeholder="Ej. Rx de muñeca para edad ósea / Perfil férrico..."
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder-slate-400 outline-none"
+                  placeholder="Especificar estudio adicional o preparación requerida..."
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
                 />
               </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Indicaciones / Preparación
-                </label>
-                <textarea
-                  rows={2}
-                  value={indicationsPrepText}
-                  onChange={(e) => setIndicationsPrepText(e.target.value)}
-                  placeholder="Indicación clara de preparación o ayuno..."
-                  className="w-full rounded-lg border border-slate-300 bg-white p-3 text-xs text-slate-900 placeholder-slate-400 outline-none"
-                />
-              </div>
-            </>
+            </div>
           )}
 
-          {(docType === "Constancia Niño Sano" ||
-            docType === "Justificativo / Reposo" ||
-            docType === "Informe Médico") && (
-            <>
+          {docType === "Constancia Niño Sano" && (
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-2 text-xs">
+              <label className="block text-sm font-bold">
+                Certificación y Aptitud (Constancia Niño Sano)
+              </label>
+              <textarea
+                rows={4}
+                value={certificationText}
+                onChange={(e) => setCertificationText(e.target.value)}
+                onBlur={(e) =>
+                  setCertificationText(formatClinicalSentence(e.target.value))
+                }
+                className="w-full rounded-lg border border-slate-300 bg-white p-3 leading-relaxed"
+              />
+            </div>
+          )}
+
+          {docType === "Justificativo / Reposo" && (
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                <div>
+                  <label className="block font-semibold mb-1">
+                    Días de Reposo
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={restDays}
+                    onChange={(e) => setRestDays(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
+                  />
+                </div>
+                <div className="sm:col-span-3">
+                  <label className="block font-semibold mb-1">
+                    Cuidados / Observaciones del Reposo
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={careInstructions}
+                    onChange={(e) => setCareInstructions(e.target.value)}
+                    onBlur={(e) =>
+                      setCareInstructions(formatClinicalSentence(e.target.value))
+                    }
+                    className="w-full rounded-lg border border-slate-300 bg-white p-3 leading-relaxed"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {docType === "Informe Médico" && (
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3 text-xs">
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  {docType === "Constancia Niño Sano"
-                    ? "Certificación de Control de Niño Sano / Puericultura"
-                    : docType === "Justificativo / Reposo"
-                    ? "Motivo de Justificativo / Reposo Médico"
-                    : "Resumen Clínico y Hallazgos"}
+                <label className="block font-semibold mb-1">
+                  Resumen Clínico y Evolución
                 </label>
                 <textarea
                   rows={3}
-                  value={certificationText}
-                  onChange={(e) => setCertificationText(e.target.value)}
-                  placeholder="Resumen clínico y hallazgos del paciente..."
-                  className="w-full rounded-lg border border-slate-300 bg-white p-3 text-xs text-slate-900 placeholder-slate-400 outline-none"
+                  value={medicalReportSummary}
+                  onChange={(e) => setMedicalReportSummary(e.target.value)}
+                  onBlur={(e) =>
+                    setMedicalReportSummary(
+                      formatClinicalSentence(e.target.value)
+                    )
+                  }
+                  className="w-full rounded-lg border border-slate-300 bg-white p-3 leading-relaxed"
                 />
               </div>
-
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  {docType === "Constancia Niño Sano"
-                    ? "Aptitud Escolar / Guardería y Recomendaciones"
-                    : "Indicaciones / Conducta"}
+                <label className="block font-semibold mb-1">
+                  Plan Terapéutico y Conducta
                 </label>
                 <textarea
-                  rows={2}
-                  value={aptitudeText}
-                  onChange={(e) => setAptitudeText(e.target.value)}
-                  placeholder="Conducta médica y recomendaciones..."
-                  className="w-full rounded-lg border border-slate-300 bg-white p-3 text-xs text-slate-900 placeholder-slate-400 outline-none"
+                  rows={3}
+                  value={therapeuticPlan}
+                  onChange={(e) => setTherapeuticPlan(e.target.value)}
+                  onBlur={(e) =>
+                    setTherapeuticPlan(formatClinicalSentence(e.target.value))
+                  }
+                  className="w-full rounded-lg border border-slate-300 bg-white p-3 leading-relaxed"
                 />
               </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Observaciones / Días de Reposo / Signos de alarma
-                </label>
-                <textarea
-                  rows={2}
-                  value={observationsText}
-                  onChange={(e) => setObservationsText(e.target.value)}
-                  placeholder="Días de reposo, signos de alarma o recomendaciones adicionales..."
-                  className="w-full rounded-lg border border-slate-300 bg-white p-3 text-xs text-slate-900 placeholder-slate-400 outline-none"
-                />
-              </div>
-            </>
+            </div>
           )}
 
+          <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-1.5 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-slate-800">
+                Vista Previa Estructurada · Código {docCode}
+              </span>
+              <span className="text-slate-500">
+                Médico: {doctorName || "Médico Tratante"}
+              </span>
+            </div>
+            <p className="whitespace-pre-line text-slate-700 leading-relaxed pt-1">
+              {composedContentText}
+            </p>
+          </div>
+
           {statusMessage && (
-            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-900">
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-900">
               {statusMessage}
             </div>
           )}
         </div>
 
-        <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              value={pdfPageFormat}
-              onChange={(e) =>
-                setPdfPageFormat(e.target.value as "letter" | "half")
-              }
-              aria-label="Tamaño de página PDF"
-              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-medium text-slate-700"
-            >
-              <option value="letter">PDF Carta</option>
-              <option value="half">PDF Media Carta</option>
-            </select>
+        <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+          >
+            Cerrar
+          </button>
 
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={handlePrintPdf}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-semibold text-slate-800 hover:bg-slate-100"
+              className="rounded-xl border border-slate-900 bg-white px-4 py-2 text-xs font-bold text-slate-900 hover:bg-slate-100"
             >
-              {selectedBatchTypes.length > 1
-                ? `Imprimir / PDF (${selectedBatchTypes.length})`
-                : "Imprimir / PDF"}
+              Exportar PDF / Imprimir
             </button>
-
-            <button
-              type="button"
-              onClick={handleSendWhatsAppOrder}
-              className="rounded-lg bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-700"
-            >
-              Enviar WhatsApp
-            </button>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-100"
-            >
-              Cerrar
-            </button>
-
             <button
               type="button"
               disabled={saving}
               onClick={() => void handleSaveDocument()}
-              className="rounded-lg bg-sky-600 px-4 py-1.5 font-bold text-white hover:bg-sky-700 disabled:opacity-60"
+              className="rounded-xl bg-sky-600 px-4 py-2 text-xs font-bold text-white hover:bg-sky-700 disabled:opacity-60"
             >
-              {saving
-                ? "Guardando..."
-                : selectedBatchTypes.length > 1
-                ? `Guardar ${selectedBatchTypes.length} Órdenes`
-                : "Guardar Orden"}
+              {saving ? "Guardando..." : "Guardar Documento"}
             </button>
           </div>
         </div>
@@ -1407,3 +1145,5 @@ export function ClinicalDocumentsModal({
     </div>
   );
 }
+
+export default ClinicalDocumentsModal;
