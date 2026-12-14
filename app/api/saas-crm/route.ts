@@ -311,6 +311,61 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, clientes: nuevosClientes, usuarios: nuevosUsuarios });
     }
 
+
+    if (body.accion === "sincronizar_todo") {
+      const listaClientes = Array.isArray(body.clientes) ? body.clientes : [];
+      const listaUsuarios = Array.isArray(body.usuarios) ? body.usuarios : [];
+
+      await sheets.spreadsheets.values.clear({
+        spreadsheetId: SPREADSHEET_ID,
+        range: "Clientes_SaaS_V2!A2:H",
+      });
+      if (listaClientes.length > 0) {
+        await sheets.spreadsheets.values.update({
+          spreadsheetId: SPREADSHEET_ID,
+          range: "Clientes_SaaS_V2!A2:H",
+          valueInputOption: "USER_ENTERED",
+          requestBody: {
+            values: listaClientes.map((c: any) => [
+              c.id,
+              c.nombreClinica,
+              c.responsable,
+              c.correo,
+              c.moduloCodigo,
+              c.estado,
+              c.proximoVencimiento,
+              c.limiteUsuarios,
+            ]),
+          },
+        });
+      }
+
+      await sheets.spreadsheets.values.clear({
+        spreadsheetId: SPREADSHEET_ID,
+        range: "Usuarios_SaaS_V2!A2:G",
+      });
+      if (listaUsuarios.length > 0) {
+        await sheets.spreadsheets.values.update({
+          spreadsheetId: SPREADSHEET_ID,
+          range: "Usuarios_SaaS_V2!A2:G",
+          valueInputOption: "USER_ENTERED",
+          requestBody: {
+            values: listaUsuarios.map((u: any) => [
+              u.id,
+              u.clienteId,
+              u.nombre,
+              limpiarUsuario(u.usuario),
+              limpiarClave(u.clave),
+              u.rol,
+              u.estado,
+            ]),
+          },
+        });
+      }
+
+      return NextResponse.json({ ok: true, clientes: listaClientes, usuarios: listaUsuarios });
+    }
+
     return NextResponse.json({ ok: false, error: "Acción no válida" }, { status: 400 });
   } catch (err: any) {
     return NextResponse.json({ ok: false, error: err.message }, { status: 500 });
