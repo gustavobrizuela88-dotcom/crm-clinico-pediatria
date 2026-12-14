@@ -417,6 +417,7 @@ export interface ClinicalDocumentsModalProps {
   };
   existingDocuments?: SavedClinicalDocument[];
   onSaveDocument?: (doc: SavedClinicalDocument) => Promise<void> | void;
+  onGenerateOrder?: (order: FarmaciaOrdenItem) => Promise<void> | void;
   initialPatientId?: string;
   initialConsultationId?: string;
 }
@@ -436,6 +437,7 @@ export function ClinicalDocumentsModal({
   },
   existingDocuments = [],
   onSaveDocument,
+  onGenerateOrder,
   initialPatientId,
   initialConsultationId,
 }: ClinicalDocumentsModalProps) {
@@ -483,6 +485,7 @@ export function ClinicalDocumentsModal({
     "letter"
   );
   const [saving, setSaving] = useState<boolean>(false);
+  const [generatingOrder, setGeneratingOrder] = useState<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<string>("");
 
   useEffect(() => {
@@ -706,26 +709,25 @@ export function ClinicalDocumentsModal({
     return `${prefix}-${Date.now().toString().slice(-6)}`;
   }, [docMode, docType]);
 
-  const handleSaveDocument = async () => {
+  const buildDocumentPayload = (): SavedClinicalDocument | null => {
     const resolvedPatientId: string =
       currentPatient?.id || currentConsultation?.patientId || "";
     const resolvedPatientName: string =
       currentPatient?.name || currentConsultation?.patientName || "";
 
     if (!resolvedPatientId || !resolvedPatientName) {
-      setStatusMessage("Selecciona un paciente antes de guardar.");
-      return;
+      setStatusMessage("Selecciona un paciente antes de continuar.");
+      return null;
     }
 
-    setSaving(true);
-    setStatusMessage("");
-
-    const payload: SavedClinicalDocument = {
+    return {
       id: docCode,
       docType,
       patientId: resolvedPatientId,
       patientName: resolvedPatientName,
-      consultationId: currentConsultation ? currentConsultation.id : "NUEVA_CONSULTA",
+      consultationId: currentConsultation
+        ? currentConsultation.id
+        : "NUEVA_CONSULTA",
       doctorName: doctorName.trim() || "Médico Tratante",
       cie10Code,
       diagnosisText: formatClinicalSentence(diagnosisDetail),
@@ -734,6 +736,63 @@ export function ClinicalDocumentsModal({
       contentText: composedContentText,
       createdAt: new Date().toLocaleString("es-VE"),
     };
+  };
+
+  const handleGenerateOrderFromConsultation = async () => {
+    const payload = buildDocumentPayload();
+    if (!payload) return;
+
+    setGeneratingOrder(true);
+    setStatusMessage("");
+
+    const orderPayload: FarmaciaOrdenItem = {
+      id: `ORD-${payload.id}`,
+      patientId: payload.patientId,
+      patientName: payload.patientName,
+      consultationId: payload.consultationId,
+      consultationLabel: currentConsultation
+        ? `${currentConsultation.id}${
+            currentConsultation.date ? ` · ${currentConsultation.date}` : ""
+          }`
+        : payload.consultationId,
+      docType: payload.docType,
+      indicacionResumen: `${payload.cie10Code} — ${
+        payload.diagnosisText || payload.docType
+      }`,
+      posologiaIndicaciones:
+        payload.contentText || "Sin indicaciones registradas.",
+      createdAt: payload.createdAt,
+      doctorName: payload.doctorName,
+      cie10Code: payload.cie10Code,
+      diagnosisText: payload.diagnosisText,
+      allergies: payload.allergies,
+      weightKg: payload.weightKg,
+    };
+
+    try {
+      if (onGenerateOrder) {
+        await onGenerateOrder(orderPayload);
+      } else if (onSaveDocument) {
+        await onSaveDocument(payload);
+      }
+      setStatusMessage(
+        `Orden (${orderPayload.id}) generada desde consulta (${orderPayload.consultationId}) y enviada a Farmacia y Órdenes.`
+      );
+    } catch {
+      setStatusMessage(
+        "No se pudo generar o enviar la orden a Farmacia y Órdenes."
+      );
+    } finally {
+      setGeneratingOrder(false);
+    }
+  };
+
+  const handleSaveDocument = async () => {
+    const payload = buildDocumentPayload();
+    if (!payload) return;
+
+    setSaving(true);
+    setStatusMessage("");
 
     try {
       if (onSaveDocument) {
@@ -902,7 +961,7 @@ export function ClinicalDocumentsModal({
         <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between gap-3">
           <div>
             <p className="text-[11px] uppercase tracking-wider text-sky-300 font-semibold">
-              Expediente y Emisión Formal
+              Expediente y Emisión Formal desde Consulta
             </p>
             <h2 className="text-base md:text-lg font-bold">
               Documentos Clínicos — {docType}
@@ -1380,6 +1439,14 @@ export function ClinicalDocumentsModal({
               className="rounded-xl border border-slate-900 bg-white px-4 py-2 text-xs font-bold text-slate-900 hover:bg-slate-100"
             >
               Exportar PDF / Imprimir
+            </button>
+            <button
+              type="button"
+              disabled={generatingOrder}
+              onClick={() => void handleGenerateOrderFromConsultation()}
+              className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+            >
+              {generatingOrder ? "Generando orden..." : "Generar Orden"}
             </button>
             <button
               type="button"
