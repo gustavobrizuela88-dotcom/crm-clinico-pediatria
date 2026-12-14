@@ -18,6 +18,8 @@ import {
 } from "@/lib/types";
 import { ViewModeToggle } from "./KanbanBoard";
 
+const CLIENT_CRM_URL = "https://crm-clinico-pediatria-iota.vercel.app/";
+
 interface OwnerWorkspaceProps {
   ownerMenu: OwnerMenuKey;
   setOwnerMenu: (menu: OwnerMenuKey) => void;
@@ -109,6 +111,7 @@ export function OwnerWorkspace({
   const [dueDate, setDueDate] = useState("15/01/2027");
   const [userLimit, setUserLimit] = useState(5);
   const [clientNotes, setClientNotes] = useState("");
+  const [isSavingClient, setIsSavingClient] = useState(false);
 
   // Module Editor State
   const [editingModuleId, setEditingModuleId] = useState<string | null>(
@@ -315,7 +318,7 @@ export function OwnerWorkspace({
     setActionFeedback("");
   };
 
-  const handleSubmitClient = (e: React.FormEvent) => {
+  const handleSubmitClient = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!clientName.trim()) return;
 
@@ -330,13 +333,16 @@ export function OwnerWorkspace({
       editingClientId ||
       `CLI-${String(clients.length + 1).padStart(3, "0")}`;
 
+    const finalEmail = email.trim() || "acceso@clinica.com";
+    const finalPassword =
+      accessPassword.trim() || existing?.accessPassword || "Crm2026*";
+
     const account: SaasClientAccount = {
       id: nextId,
       clientName: clientName.trim(),
       ownerName: ownerName.trim() || "Titular de cuenta",
-      email: email.trim() || "acceso@clinica.com",
-      accessPassword:
-        accessPassword.trim() || existing?.accessPassword || "Crm2026*",
+      email: finalEmail,
+      accessPassword: finalPassword,
       spreadsheetId: clientSheetId.trim() || DEFAULT_SPREADSHEET_ID,
       planName: modSpec?.name || "Módulo Pediátrico Integral",
       moduleId: modSpec?.id || "MOD-2",
@@ -354,7 +360,7 @@ export function OwnerWorkspace({
             .toLowerCase()
             .replace(/[^a-z0-9]/g, "")
             .slice(0, 10)}.admin`,
-          password: accessPassword.trim() || "Crm2026*",
+          password: finalPassword,
           roleLabel: "Administrador Clínica",
           active: true,
         },
@@ -362,8 +368,47 @@ export function OwnerWorkspace({
       notes: clientNotes.trim(),
     };
 
-    onSaveClient(account, !editingClientId);
-    resetClientForm();
+    setIsSavingClient(true);
+    try {
+      const res = await fetch("/api/owner/clients", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          idCliente: account.id,
+          nombreClinica: account.clientName,
+          emailAcceso: account.email,
+          claveAcceso: account.accessPassword,
+          spreadsheetId: account.spreadsheetId,
+          modulo: account.planName,
+          plan: account.planName,
+          precio: `$${account.monthlyPriceUsd} / mes`,
+          estado: account.status,
+          fechaVencimiento: account.dueDate,
+          permisoCrearUsuarios: "Sí",
+          notas: account.notes,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      onSaveClient(account, !editingClientId);
+      resetClientForm();
+      if (res.ok) {
+        setActionFeedback(
+          `Acceso guardado (${data?.client?.idCliente || account.id}). Link: ${CLIENT_CRM_URL} | Correo: ${finalEmail} | Clave: ${finalPassword}`
+        );
+      } else {
+        setActionFeedback(
+          `Cliente guardado en panel, pero aviso de Sheets: ${data?.error || "revisa la conexión con /api/owner/clients"}`
+        );
+      }
+    } catch {
+      onSaveClient(account, !editingClientId);
+      resetClientForm();
+      setActionFeedback(
+        `Cliente guardado en panel. Link: ${CLIENT_CRM_URL} | Correo: ${finalEmail} | Clave: ${finalPassword}`
+      );
+    } finally {
+      setIsSavingClient(false);
+    }
   };
 
   // Module Editor Handlers
@@ -953,12 +998,17 @@ export function OwnerWorkspace({
             style={{ backgroundColor: theme.surfaceBg }}
             className={`border ${theme.borderClass} rounded-2xl p-5 shadow-sm space-y-4`}
           >
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-bold">
-                {editingClientId
-                  ? `Editar Cliente SaaS (${editingClientId})`
-                  : "Registrar Nuevo Cliente / Consultorio / Doctor"}
-              </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold">
+                  {editingClientId
+                    ? `Editar Cliente SaaS (${editingClientId})`
+                    : "Registrar Nuevo Cliente / Consultorio / Doctor"}
+                </h2>
+                <p className={`text-[11px] ${theme.textMuted}`}>
+                  Link de acceso para el cliente: {CLIENT_CRM_URL}
+                </p>
+              </div>
               {editingClientId && (
                 <button
                   type="button"
@@ -1117,10 +1167,15 @@ export function OwnerWorkspace({
                 )}
                 <button
                   type="submit"
+                  disabled={isSavingClient}
                   style={{ backgroundColor: theme.accentHex }}
-                  className="rounded-xl px-4 py-2 text-xs font-bold text-white hover:opacity-95"
+                  className="rounded-xl px-4 py-2 text-xs font-bold text-white hover:opacity-95 disabled:opacity-60"
                 >
-                  {editingClientId ? "Guardar Cambios" : "Crear Cliente SaaS"}
+                  {isSavingClient
+                    ? "Guardando..."
+                    : editingClientId
+                    ? "Guardar Cambios"
+                    : "Crear Cliente SaaS"}
                 </button>
               </div>
             </div>
@@ -1341,21 +1396,21 @@ export function OwnerWorkspace({
                                 <button
                                   type="button"
                                   onClick={() => openEditClient(acc)}
-                                  className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700"
+                                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700"
                                 >
                                   Editar
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => openRegisterClientPayment(acc)}
-                                  className="rounded-lg bg-emerald-50 border border-emerald-200 px-2 py-1 text-[11px] font-semibold text-emerald-700"
+                                  className="rounded-lg bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-[11px] font-semibold text-emerald-700"
                                 >
                                   + Cobro
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => onDeleteClient(acc.id)}
-                                  className="rounded-lg bg-rose-50 border border-rose-200 px-2 py-1 text-[11px] font-semibold text-rose-700"
+                                  className="rounded-lg bg-rose-50 border border-rose-200 px-2.5 py-1 text-[11px] font-semibold text-rose-700"
                                 >
                                   Eliminar
                                 </button>
