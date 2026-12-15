@@ -4658,7 +4658,7 @@ export default function Page() {
       readScoped<ConsultationOption[]>("crm_consultations", [])
     );
     setBillingRecords(readScoped<BillingRecord[]>("crm_billing", []));
-    setInventoryItems(readScoped<InventoryItem[]>("crm_inventory", []));
+    setInventoryItems(readScoped<InventoryItemRecord[]>("crm_inventory", []));
     setSavedDocuments(readScoped<SavedClinicalDocument[]>("crm_docs", []));
     setDoctorOptions(
       readScoped<string[]>("crm_doctors", [
