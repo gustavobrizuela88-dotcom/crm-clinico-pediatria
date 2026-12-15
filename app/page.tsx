@@ -1,5 +1,6 @@
-import { ClientLogoUploader } from "@/components/ClientLogoUploader";
 "use client";
+
+import { ClientLogoUploader } from "@/components/ClientLogoUploader";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
