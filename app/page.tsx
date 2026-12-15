@@ -3859,6 +3859,7 @@ export default function Page() {
                 parsedSession.username.trim().toLowerCase().replace(/^@+/, "")
           );
           if (acc && (!usr || usr.active)) {
+            setRole("cliente");
             setClientSession({
               ...parsedSession,
               clientName: acc.clientName || parsedSession.clientName,
@@ -4017,6 +4018,11 @@ export default function Page() {
       };
 
       sheetCacheRef.current = {};
+      setRole("cliente");
+      try {
+        window.localStorage.setItem(ROLE_STORAGE_KEY, "cliente");
+        window.sessionStorage.setItem(ROLE_STORAGE_KEY, "cliente");
+      } catch {}
       setClientSession(sessionData);
       setSelectedClientId(acc.id);
       if (acc.spreadsheetId) setSpreadsheetId(acc.spreadsheetId);
@@ -6785,7 +6791,7 @@ export default function Page() {
                   <div className="pt-1">
                     <ClientLogoUploader
                       logoUrl={clientLogoUrl}
-                      onChange={setClientLogoUrl}
+                      onLogoChange={setClientLogoUrl}
                     />
                   </div>
 
