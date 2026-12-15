@@ -65,6 +65,7 @@ export interface SaasClientAccount {
   moduleIds: string[];
   userLimit: number;
   users: RegisteredClientUser[];
+  logoUrl?: string;
   notes?: string;
 }
 
@@ -192,54 +193,6 @@ export interface VaccineCatalogItem {
   id: string;
   name: string;
   priceUsd: number;
+  stock: number;
   lot: string;
-  nextDoseInterval: string;
-  defaultDose: string;
-}
-
-export interface BillingRecord {
-  id: string;
-  date: string;
-  patientId: string;
-  patientName: string;
-  representative: string;
-  phone?: string;
-  category: "Consulta" | "Otro Servicio";
-  concept: string;
-  amountUsd: number;
-  method: "Pago Móvil" | "Zelle" | "Efectivo USD" | "Transferencia" | "Pendiente";
-  reference: string;
-  status: "Pagado" | "Presupuesto" | "Pendiente";
-  followUpNote: string;
-}
-
-export interface ServiceCostItem {
-  id: string;
-  serviceName: string;
-  category: "Consulta" | "Otro Servicio";
-  priceUsd: number;
-  notes: string;
-}
-
-export interface InventoryItemRecord {
-  id: string;
-  name: string;
-  category: "Biológicos / Vacunas" | "Descartables" | "Medicamentos Pediátricos";
-  lot: string;
-  expiryDate: string;
-  initialStock: number;
-  inQty: number;
-  outQty: number;
-  minStock: number;
-  costUsd: number;
-  salePriceUsd: number;
-}
-
-export interface ClinicConfigSettings {
-  clinicName: string;
-  doctorTitular: string;
-  specialty: string;
-  mpps: string;
-  addressPhone: string;
-  bcvRate: number;
 }
