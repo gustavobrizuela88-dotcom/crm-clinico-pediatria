@@ -196,6 +196,7 @@ export interface VaccineCatalogItem {
   stock: number;
   lot: string;
   nextDoseInterval?: string | number;
+  defaultDose?: string;
 }
 
 export interface BillingRecord {
@@ -203,6 +204,11 @@ export interface BillingRecord {
   date: string;
   patientId?: string;
   patientName?: string;
+  representative?: string;
+  phone?: string;
+  category?: string;
+  method?: string;
+  followUpNote?: string;
   concept: string;
   amountUsd: number;
   bcvRate?: number;
@@ -219,10 +225,16 @@ export interface InventoryItemRecord {
   category?: string;
   sku?: string;
   stock: number;
+  initialStock?: number;
+  inQty?: number;
+  outQty?: number;
   minStock?: number;
   unitCostUsd?: number;
+  costUsd?: number;
   priceUsd?: number;
+  salePriceUsd?: number;
   lot?: string;
+  expiryDate?: string;
   expirationDate?: string;
   notes?: string;
 }
@@ -231,7 +243,7 @@ export interface ServiceCostItem {
   id: string;
   serviceName: string;
   category?: string;
-  costUsd: number;
+  costUsd?: number;
   priceUsd?: number;
   marginPercent?: number;
   active?: boolean;
