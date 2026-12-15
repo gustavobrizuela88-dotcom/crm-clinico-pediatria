@@ -184,7 +184,7 @@ export function BillingView({
       <div class="row"><span>Paciente:</span><strong>${escapeHtml(rec.patientName)} (${escapeHtml(rec.patientId)})</strong></div>
       <div class="row"><span>Representante:</span><span>${escapeHtml(rec.representative)}</span></div>
       <div class="row"><span>Concepto:</span><span>${escapeHtml(rec.concept)}</span></div>
-      <div class="row"><span>Método / Referencia:</span><span>${escapeHtml(rec.method)} · ${escapeHtml(rec.reference)}</span></div>
+      <div class="row"><span>Método / Referencia:</span><span>${escapeHtml(rec.method)} · ${escapeHtml(rec.reference ?? "")}</span></div>
       <div class="row"><span>Estado:</span><strong>${escapeHtml(rec.status)}</strong></div>
       <div class="row"><span>Tasa BCV aplicada:</span><span>Bs. ${formatBcvRate(bcvRate)} / $</span></div>
       <div class="row total"><span>TOTAL:</span><span>$${rec.amountUsd.toFixed(2)} (Bs. ${formatBs(rec.amountUsd, bcvRate)})</span></div>
@@ -371,7 +371,7 @@ export function BillingView({
                         className="w-20 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-bold text-slate-900"
                       />
                       <span className={theme.textMuted}>
-                        · Bs. {formatBs(sc.priceUsd, bcvRate)}
+                        · Bs. {formatBs(sc.priceUsd ?? 0, bcvRate)}
                       </span>
                     </div>
                   </td>
