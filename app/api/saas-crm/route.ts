@@ -17,6 +17,13 @@ function limpiarClave(raw: unknown): string {
   return String(raw || "").trim();
 }
 
+function normalizarModuloCodigo(raw: unknown): "MOD-1" | "MOD-2" | "MOD-3" {
+  const val = String(raw || "").trim().toUpperCase();
+  if (val === "MOD-1" || val.includes("ESENCIAL")) return "MOD-1";
+  if (val === "MOD-3" || val.includes("MULTI") || val.includes("PRO")) return "MOD-3";
+  return "MOD-2";
+}
+
 function getSheets() {
   const client_email = process.env.GOOGLE_CLIENT_EMAIL;
   const private_key = process.env.GOOGLE_PRIVATE_KEY?.replace(/\\n/g, "\n");
@@ -109,8 +116,7 @@ async function leerTodo() {
       nombreClinica: String(r[1]).trim(),
       responsable: String(r[2] || "").trim(),
       correo: String(r[3] || "").trim(),
-      moduloCodigo:
-        r[4] === "MOD-1" || r[4] === "MOD-3" ? r[4] : ("MOD-2" as const),
+      moduloCodigo: normalizarModuloCodigo(r[4]),
       estado:
         r[5] === "Por vencer" || r[5] === "Suspendido" || r[5] === "Inactivo"
           ? r[5]
@@ -181,39 +187,66 @@ export async function POST(req: NextRequest) {
           { status: 401 }
         );
       }
+      const clienteIdNorm = String(user.clienteId || "").trim().toUpperCase();
       const cliente =
-        actual.clientes.find((c) => c.id === user.clienteId) || null;
+        actual.clientes.find(
+          (c) => String(c.id || "").trim().toUpperCase() === clienteIdNorm
+        ) || null;
       return NextResponse.json({ ok: true, usuario: user, cliente });
     }
 
     if (body.accion === "crear_cliente") {
       const clienteId =
         String(body.clienteId || "").trim() ||
-        `CTA-${String(actual.clientes.length + 1).padStart(3, "0")}`;
-      const moduloCodigo =
-        body.moduloCodigo === "MOD-1" || body.moduloCodigo === "MOD-3"
-          ? body.moduloCodigo
-          : "MOD-2";
+        `CTA-${Date.now()}`;
+      const moduloCodigo = normalizarModuloCodigo(body.moduloCodigo);
 
-      await sheets.spreadsheets.values.append({
-        spreadsheetId: SPREADSHEET_ID,
-        range: "Clientes_SaaS_V2!A:H",
-        valueInputOption: "USER_ENTERED",
-        requestBody: {
-          values: [
-            [
-              clienteId,
-              String(body.nombreClinica || "").trim(),
-              String(body.responsable || "").trim(),
-              String(body.correo || "").trim(),
-              moduloCodigo,
-              body.estado || "Activo",
-              String(body.proximoVencimiento || "15/01/2027").trim(),
-              Number(body.limiteUsuarios || 3),
+      const existingIdx = actual.clientes.findIndex(
+        (c) => c.id.toUpperCase() === clienteId.toUpperCase()
+      );
+
+      if (existingIdx >= 0) {
+        const fila = existingIdx + 2;
+        await sheets.spreadsheets.values.update({
+          spreadsheetId: SPREADSHEET_ID,
+          range: `Clientes_SaaS_V2!A${fila}:H${fila}`,
+          valueInputOption: "USER_ENTERED",
+          requestBody: {
+            values: [
+              [
+                clienteId,
+                String(body.nombreClinica || "").trim(),
+                String(body.responsable || "").trim(),
+                String(body.correo || "").trim(),
+                moduloCodigo,
+                body.estado || "Activo",
+                String(body.proximoVencimiento || "15/01/2027").trim(),
+                Number(body.limiteUsuarios || 3),
+              ],
             ],
-          ],
-        },
-      });
+          },
+        });
+      } else {
+        await sheets.spreadsheets.values.append({
+          spreadsheetId: SPREADSHEET_ID,
+          range: "Clientes_SaaS_V2!A:H",
+          valueInputOption: "USER_ENTERED",
+          requestBody: {
+            values: [
+              [
+                clienteId,
+                String(body.nombreClinica || "").trim(),
+                String(body.responsable || "").trim(),
+                String(body.correo || "").trim(),
+                moduloCodigo,
+                body.estado || "Activo",
+                String(body.proximoVencimiento || "15/01/2027").trim(),
+                Number(body.limiteUsuarios || 3),
+              ],
+            ],
+          },
+        });
+      }
 
       const uIni = limpiarUsuario(body.usuarioInicial);
       const cIni = limpiarClave(body.claveInicial);
@@ -235,6 +268,60 @@ export async function POST(req: NextRequest) {
                 cIni,
                 "Administrador Cliente",
                 "Activo",
+              ],
+            ],
+          },
+        });
+      }
+
+      const actualizado = await leerTodo();
+      return NextResponse.json({ ok: true, ...actualizado });
+    }
+
+    if (body.accion === "actualizar_cliente") {
+      const clienteId = String(body.clienteId || "").trim();
+      const moduloCodigo = normalizarModuloCodigo(body.moduloCodigo);
+      const existingIdx = actual.clientes.findIndex(
+        (c) => c.id.toUpperCase() === clienteId.toUpperCase()
+      );
+
+      if (existingIdx >= 0) {
+        const fila = existingIdx + 2;
+        await sheets.spreadsheets.values.update({
+          spreadsheetId: SPREADSHEET_ID,
+          range: `Clientes_SaaS_V2!A${fila}:H${fila}`,
+          valueInputOption: "USER_ENTERED",
+          requestBody: {
+            values: [
+              [
+                clienteId,
+                String(body.nombreClinica || "").trim(),
+                String(body.responsable || "").trim(),
+                String(body.correo || "").trim(),
+                moduloCodigo,
+                body.estado || "Activo",
+                String(body.proximoVencimiento || "15/01/2027").trim(),
+                Number(body.limiteUsuarios || 3),
+              ],
+            ],
+          },
+        });
+      } else if (clienteId && body.nombreClinica) {
+        await sheets.spreadsheets.values.append({
+          spreadsheetId: SPREADSHEET_ID,
+          range: "Clientes_SaaS_V2!A:H",
+          valueInputOption: "USER_ENTERED",
+          requestBody: {
+            values: [
+              [
+                clienteId,
+                String(body.nombreClinica || "").trim(),
+                String(body.responsable || "").trim(),
+                String(body.correo || "").trim(),
+                moduloCodigo,
+                body.estado || "Activo",
+                String(body.proximoVencimiento || "15/01/2027").trim(),
+                Number(body.limiteUsuarios || 3),
               ],
             ],
           },
