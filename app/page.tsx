@@ -1,3 +1,4 @@
+import { ClientLogoUploader } from "@/components/ClientLogoUploader";
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -61,6 +62,7 @@ interface SaasClientAccount {
   dueDate: string;
   moduleIds: string[];
   userLimit: number;
+  logoUrl?: string;
   users: RegisteredClientUser[];
 }
 
@@ -3533,6 +3535,7 @@ export default function Page() {
     useState<SaasClientAccount["status"]>("Activo");
   const [dueDate, setDueDate] = useState<string>("15/01/2027");
   const [userLimit, setUserLimit] = useState<number>(3);
+  const [clientLogoUrl, setClientLogoUrl] = useState<string>("");
 
   const [newUserName, setNewUserName] = useState<string>("");
   const [newUsername, setNewUsername] = useState<string>("");
@@ -3936,6 +3939,7 @@ export default function Page() {
             dueDate: c.proximoVencimiento || "15/01/2027",
             moduleIds: [modSpec.id],
             userLimit: Number(c.limiteUsuarios || modSpec.maxUsers) || modSpec.maxUsers,
+            logoUrl: String(c.logoUrl || "").trim(),
             users: clientUsers,
           };
         });
@@ -4196,13 +4200,15 @@ export default function Page() {
         "Paciente",
         "Estado",
       ];
-      const fallbackRows = (INITIAL_SEED_RECORDS[tabName] || []).filter(
-        (r) => !isBannerOrHeaderNoiseRow(r)
-      );
-      const currentPatients =
-        patientOptionsRef.current.length > 0
-          ? patientOptionsRef.current
-          : INITIAL_PATIENTS;
+      const currentClientId = String(selectedClient?.id || "").trim().toUpperCase();
+      const isBlankClientAccount =
+        currentClientId.startsWith("CTA-") ||
+        !currentClientId ||
+        currentClientId === "CTA-001" ||
+        currentClientId === "CTA-002";
+
+      const fallbackRows: Record<string, string>[] = [];
+      const currentPatients = isBlankClientAccount ? [] : patientOptionsRef.current;
       const currentDocs = savedDocumentsRef.current;
 
       if (
@@ -4235,10 +4241,34 @@ export default function Page() {
             }))
           : [];
 
-      const activeSheetId =
-        spreadsheetId.trim() ||
-        selectedClient?.spreadsheetId ||
-        DEFAULT_SPREADSHEET_ID;
+      const hasDedicatedSheet =
+        Boolean(selectedClient?.spreadsheetId) &&
+        selectedClient?.spreadsheetId !== DEFAULT_SPREADSHEET_ID;
+
+      if (!hasDedicatedSheet) {
+        const userSuffix = clientSession?.username
+          ? `_${String(clientSession.username).trim().toLowerCase()}`
+          : "";
+        const storageKey = `crm_records_${currentClientId || "anon"}${userSuffix}_${tabName}`;
+        let localTabRows: Record<string, string>[] = [];
+        try {
+          const parsed = JSON.parse(localStorage.getItem(storageKey) || "[]");
+          if (Array.isArray(parsed)) localTabRows = parsed;
+        } catch {
+          localTabRows = [];
+        }
+        setHeaders(fallbackHeaders);
+        setRecords(
+          tabName === "Farmacia y Órdenes"
+            ? [...localSavedRows, ...localTabRows]
+            : localTabRows
+        );
+        setLoadingSheet(false);
+        setSheetError("");
+        return;
+      }
+
+      const activeSheetId = selectedClient?.spreadsheetId || DEFAULT_SPREADSHEET_ID;
       const cacheKey = `${activeSheetId}::${tabName}`;
 
       if (!forceRefresh && sheetCacheRef.current[cacheKey]) {
@@ -4606,6 +4636,35 @@ export default function Page() {
     clinicalTab,
     loadClinicalSheet,
   ]);
+
+  useEffect(() => {
+    if (!roleReady || isOwner || !isClientAuthenticated || !selectedClient?.id) return;
+
+    const cid = String(selectedClient.id).trim();
+    const uid = String(clientSession?.username || "").trim().toLowerCase();
+    const scopeKey = uid ? `${cid}_${uid}` : cid;
+
+    const readScoped = <T,>(baseKey: string, fallbackValue: T): T => {
+      try {
+        const scopedVal = localStorage.getItem(`${baseKey}_${scopeKey}`);
+        if (scopedVal !== null) return JSON.parse(scopedVal) as T;
+      } catch {}
+      return fallbackValue;
+    };
+
+    setPatientOptions(readScoped<PatientSummaryOption[]>("crm_patients", []));
+    setConsultationOptions(
+      readScoped<ConsultationOption[]>("crm_consultations", [])
+    );
+    setBillingRecords(readScoped<BillingRecord[]>("crm_billing", []));
+    setInventoryItems(readScoped<InventoryItem[]>("crm_inventory", []));
+    setSavedDocuments(readScoped<SavedClinicalDocument[]>("crm_docs", []));
+    setDoctorOptions(
+      readScoped<string[]>("crm_doctors", [
+        clientSession?.userName || selectedClient.ownerName || "Médico Titular",
+      ])
+    );
+  }, [roleReady, isOwner, isClientAuthenticated, selectedClient, clientSession]);
 
   const openOrderForConsultationRow = (
     row: Record<string, string>,
@@ -5598,6 +5657,7 @@ export default function Page() {
     setStatus("Activo");
     setDueDate("15/01/2027");
     setUserLimit(3);
+    setClientLogoUrl("");
     setClientInitialUsername("");
     setClientInitialPassword("1234");
   };
@@ -5613,6 +5673,7 @@ export default function Page() {
     setStatus(acc.status);
     setDueDate(acc.dueDate);
     setUserLimit(acc.userLimit);
+    setClientLogoUrl(acc.logoUrl || "");
     setOwnerMenu("Clientes SaaS");
     setActionFeedback("");
   };
@@ -5646,6 +5707,7 @@ export default function Page() {
                 status,
                 dueDate: updatedDue,
                 userLimit: cleanLimit,
+                logoUrl: clientLogoUrl,
               }
             : acc
         )
@@ -5668,6 +5730,7 @@ export default function Page() {
             estado: status,
             proximoVencimiento: updatedDue,
             limiteUsuarios: cleanLimit,
+            logoUrl: clientLogoUrl,
           }),
         });
       } catch {
@@ -5704,6 +5767,7 @@ export default function Page() {
         dueDate: dueDate.trim() || "15/01/2027",
         moduleIds: [modSpec.id],
         userLimit: cleanLimit,
+        logoUrl: clientLogoUrl,
         users: [
           {
             id: initUserId,
@@ -5737,6 +5801,7 @@ export default function Page() {
             estado: created.status,
             proximoVencimiento: created.dueDate,
             limiteUsuarios: created.userLimit,
+            logoUrl: clientLogoUrl,
             usuarioInicialId: initUserId,
             usuarioInicial: finalInitUser,
             claveInicial: finalInitPass,
@@ -6001,8 +6066,15 @@ export default function Page() {
               >
                 {isOwner ? "Administración SaaS" : "CRM Clínico · Institución"}
               </span>
-              <h2 className="text-sm font-bold leading-snug break-words">
-                {isOwner ? "Panel Propietario" : activeClientName}
+              <h2 className="text-sm font-bold leading-snug break-words flex items-center gap-2">
+                {!isOwner && selectedClient?.logoUrl && (
+                  <img
+                    src={selectedClient.logoUrl}
+                    alt={activeClientName}
+                    className="h-9 w-9 rounded-lg bg-white object-contain p-0.5 shrink-0"
+                  />
+                )}
+                <span>{isOwner ? "Panel Propietario" : activeClientName}</span>
               </h2>
               {!isOwner && clientSession?.userName && (
                 <p
@@ -6576,6 +6648,16 @@ export default function Page() {
                     </div>
                   )}
 
+                  <div className="pt-2 border-t border-slate-200/80">
+                    <label className="block text-[11px] font-semibold mb-1.5">
+                      Logo de la Clínica / Cliente (aparece en el CRM y Récipes PDF)
+                    </label>
+                    <ClientLogoUploader
+                      logoUrl={clientLogoUrl}
+                      onChangeLogo={setClientLogoUrl}
+                    />
+                  </div>
+
                   <div className="flex justify-end gap-2">
                     {editingClientId && (
                       <button
@@ -6969,6 +7051,7 @@ export default function Page() {
     specialty: "Pediatría Médica y Puericultura",
     mpps: "MPPS: 98.412 · CM: 14.205",
     addressPhone: "Valencia, Edo. Carabobo · Tel: (0412) 000-0000",
+    logoUrl: selectedClient?.logoUrl || "",
   };
 
   return (
