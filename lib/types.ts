@@ -195,4 +195,47 @@ export interface VaccineCatalogItem {
   priceUsd: number;
   stock: number;
   lot: string;
+  nextDoseInterval?: string | number;
 }
+
+export interface BillingRecord {
+  id: string;
+  date: string;
+  patientId?: string;
+  patientName?: string;
+  concept: string;
+  amountUsd: number;
+  bcvRate?: number;
+  amountBs?: number;
+  paymentMethod?: string;
+  status: "Pagado" | "Pendiente" | "Anulado" | string;
+  reference?: string;
+  notes?: string;
+}
+
+export interface InventoryItemRecord {
+  id: string;
+  name: string;
+  category?: string;
+  sku?: string;
+  stock: number;
+  minStock?: number;
+  unitCostUsd?: number;
+  priceUsd?: number;
+  lot?: string;
+  expirationDate?: string;
+  notes?: string;
+}
+
+export interface ServiceCostItem {
+  id: string;
+  serviceName: string;
+  category?: string;
+  costUsd: number;
+  priceUsd?: number;
+  marginPercent?: number;
+  active?: boolean;
+  notes?: string;
+}
+
+export type InventoryItem = InventoryItemRecord;
