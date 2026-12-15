@@ -193,7 +193,7 @@ export interface VaccineCatalogItem {
   id: string;
   name: string;
   priceUsd: number;
-  stock: number;
+  stock?: number;
   lot: string;
   nextDoseInterval?: string | number;
   defaultDose?: string;
@@ -202,10 +202,10 @@ export interface VaccineCatalogItem {
 export interface BillingRecord {
   id: string;
   date: string;
-  patientId?: string;
-  patientName?: string;
-  representative?: string;
-  phone?: string;
+  patientId: string;
+  patientName: string;
+  representative: string;
+  phone: string;
   category?: string;
   method?: string;
   followUpNote?: string;
@@ -215,25 +215,25 @@ export interface BillingRecord {
   amountBs?: number;
   paymentMethod?: string;
   status: "Pagado" | "Pendiente" | "Anulado" | string;
-  reference?: string;
+  reference: string;
   notes?: string;
 }
 
 export interface InventoryItemRecord {
   id: string;
   name: string;
-  category?: string;
+  category: string;
   sku?: string;
-  stock: number;
-  initialStock?: number;
-  inQty?: number;
-  outQty?: number;
-  minStock?: number;
+  stock?: number;
+  initialStock: number;
+  inQty: number;
+  outQty: number;
+  minStock: number;
   unitCostUsd?: number;
-  costUsd?: number;
+  costUsd: number;
   priceUsd?: number;
-  salePriceUsd?: number;
-  lot?: string;
+  salePriceUsd: number;
+  lot: string;
   expiryDate?: string;
   expirationDate?: string;
   notes?: string;
