@@ -78,6 +78,7 @@ export interface FarmaciaOrdenesSectionProps {
     specialty: string;
     mpps: string;
     addressPhone: string;
+    logoUrl?: string;
   };
 }
 
@@ -417,6 +418,7 @@ export interface ClinicalDocumentsModalProps {
     specialty: string;
     mpps: string;
     addressPhone: string;
+    logoUrl?: string;
   };
   existingDocuments?: SavedClinicalDocument[];
   onSaveDocument?: (doc: SavedClinicalDocument) => Promise<void> | void;
@@ -845,6 +847,22 @@ export function ClinicalDocumentsModal({
       color: #ffffff;
       padding: ${isHalf ? "12px 14px" : "16px 18px"};
       border-radius: 8px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .header-logo {
+      width: ${isHalf ? "44px" : "56px"};
+      height: ${isHalf ? "44px" : "56px"};
+      border-radius: 8px;
+      background: #ffffff;
+      object-fit: contain;
+      padding: 4px;
+      flex-shrink: 0;
+    }
+    .header-info {
+      min-width: 0;
+      flex: 1;
     }
     .header h1 { margin: 0; font-size: ${isHalf ? "15px" : "18px"}; }
     .header p { margin: 3px 0 0; font-size: ${isHalf ? "10px" : "11px"}; color: #cbd5e1; }
@@ -899,9 +917,20 @@ export function ClinicalDocumentsModal({
 </head>
 <body>
   <div class="header">
-    <h1>${escapeHtml(clinicHeader.clinicName)}</h1>
-    <p>${escapeHtml(clinicHeader.specialty)} · ${escapeHtml(clinicHeader.mpps)}</p>
-    <p>${escapeHtml(clinicHeader.addressPhone)}</p>
+    ${
+      String(clinicHeader?.logoUrl || "").trim()
+        ? `<img src="${escapeHtml(String(clinicHeader?.logoUrl || "").trim())}" alt="${escapeHtml(
+            clinicHeader.clinicName
+          )}" class="header-logo" />`
+        : ""
+    }
+    <div class="header-info">
+      <h1>${escapeHtml(clinicHeader.clinicName)}</h1>
+      <p>${escapeHtml(clinicHeader.specialty)} · ${escapeHtml(
+        clinicHeader.mpps
+      )}</p>
+      <p>${escapeHtml(clinicHeader.addressPhone)}</p>
+    </div>
   </div>
 
   <div class="doc-title">${escapeHtml(docType)}</div>
