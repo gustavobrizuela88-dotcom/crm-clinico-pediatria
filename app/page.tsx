@@ -70,6 +70,9 @@ interface ActiveClientSession {
   userName: string;
   roleLabel: string;
   clientId: string;
+  clientName?: string;
+  planName?: string;
+  moduleId?: string;
 }
 
 interface ClinicalNavItem {
@@ -3665,19 +3668,77 @@ export default function Page() {
   const isClientAuthenticated = Boolean(clientSession);
   const theme = THEME_PRESETS[themeId] || THEME_PRESETS.zafiro_suave;
 
-  const selectedClient = useMemo(
-    () =>
-      clients.find(
-        (c) =>
-          c.id ===
-          (isClientAuthenticated ? clientSession?.clientId : selectedClientId)
-      ) || clients[0],
-    [clients, isClientAuthenticated, clientSession, selectedClientId]
-  );
+  const selectedClient = useMemo(() => {
+    const targetId = isClientAuthenticated
+      ? clientSession?.clientId
+      : selectedClientId;
+    const foundById = clients.find(
+      (c) =>
+        String(c.id || "").trim().toUpperCase() ===
+        String(targetId || "").trim().toUpperCase()
+    );
+    if (foundById) return foundById;
+
+    if (isClientAuthenticated && clientSession?.username) {
+      const cleanSessionUser = clientSession.username
+        .trim()
+        .toLowerCase()
+        .replace(/^@+/, "");
+      const foundByUser = clients.find((c) =>
+        c.users.some(
+          (u) =>
+            u.username.trim().toLowerCase().replace(/^@+/, "") ===
+            cleanSessionUser
+        )
+      );
+      if (foundByUser) return foundByUser;
+    }
+
+    if (isClientAuthenticated && clientSession) {
+      const modSpec =
+        SAAS_MODULES.find(
+          (m) =>
+            m.id === clientSession.moduleId || m.name === clientSession.planName
+        ) || SAAS_MODULES[2];
+      return {
+        id: clientSession.clientId || "CTA-SESSION",
+        clientName: clientSession.clientName || "Clínica Registrada",
+        ownerName: clientSession.userName || "Titular de cuenta",
+        email: "",
+        spreadsheetId: DEFAULT_SPREADSHEET_ID,
+        planName: modSpec.name,
+        monthlyPriceUsd: modSpec.priceUsd,
+        status: "Activo",
+        dueDate: "15/01/2027",
+        moduleIds: [modSpec.id],
+        userLimit: modSpec.maxUsers,
+        users: [
+          {
+            id: clientSession.userId,
+            name: clientSession.userName,
+            username: clientSession.username,
+            password: "",
+            roleLabel: clientSession.roleLabel,
+            active: true,
+          },
+        ],
+      } satisfies SaasClientAccount;
+    }
+
+    return clients[0];
+  }, [clients, isClientAuthenticated, clientSession, selectedClientId]);
 
   const allowedClientTabs = useMemo(() => {
+    const activePlanName =
+      selectedClient?.planName ||
+      (isClientAuthenticated ? clientSession?.planName : undefined);
+    const activeModuleId = isClientAuthenticated
+      ? clientSession?.moduleId
+      : undefined;
+
     const matchedModule =
-      SAAS_MODULES.find((m) => m.name === selectedClient?.planName) ||
+      SAAS_MODULES.find((m) => m.name === activePlanName) ||
+      SAAS_MODULES.find((m) => m.id === activeModuleId) ||
       SAAS_MODULES.find((m) => selectedClient?.moduleIds?.includes(m.id)) ||
       SAAS_MODULES[0];
 
@@ -3688,7 +3749,7 @@ export default function Page() {
         "Configuracion",
       ]
     );
-  }, [selectedClient]);
+  }, [selectedClient, isClientAuthenticated, clientSession]);
 
   const visibleClinicalNav = useMemo(
     () => CLINICAL_NAV.filter((item) => allowedClientTabs.includes(item.name)),
@@ -3731,24 +3792,50 @@ export default function Page() {
         setSpreadsheetId(savedSheetId.trim());
       }
 
+      let storedClients = INITIAL_SAAS_CLIENTS;
+      try {
+        const rawStoredClients = window.localStorage.getItem(
+          SAAS_CLIENTS_STORAGE_KEY
+        );
+        if (rawStoredClients) {
+          const parsedClients = JSON.parse(rawStoredClients);
+          if (Array.isArray(parsedClients) && parsedClients.length > 0) {
+            storedClients = parsedClients;
+            setClients(parsedClients);
+          }
+        }
+      } catch {
+        // Sin acceso a localStorage
+      }
+
       const rawSession =
         window.sessionStorage.getItem(CLIENT_SESSION_STORAGE_KEY) ||
         window.localStorage.getItem(CLIENT_SESSION_STORAGE_KEY);
       if (rawSession) {
         const parsedSession = JSON.parse(rawSession) as ActiveClientSession;
         if (parsedSession?.clientId && parsedSession?.username) {
-          const acc = INITIAL_SAAS_CLIENTS.find(
-            (c) => c.id === parsedSession.clientId
+          const acc = storedClients.find(
+            (c) =>
+              String(c.id || "").trim().toUpperCase() ===
+              String(parsedSession.clientId || "").trim().toUpperCase()
           );
           const usr = acc?.users.find(
             (u) =>
               u.id === parsedSession.userId ||
-              u.username.toLowerCase() === parsedSession.username.toLowerCase()
+              u.username.trim().toLowerCase().replace(/^@+/, "") ===
+                parsedSession.username.trim().toLowerCase().replace(/^@+/, "")
           );
-          if (acc && usr && usr.active) {
-            setClientSession(parsedSession);
+          if (acc && (!usr || usr.active)) {
+            setClientSession({
+              ...parsedSession,
+              clientName: acc.clientName || parsedSession.clientName,
+              planName: acc.planName || parsedSession.planName,
+            });
             setSelectedClientId(acc.id);
             if (acc.spreadsheetId) setSpreadsheetId(acc.spreadsheetId);
+          } else if (parsedSession.clientName) {
+            setClientSession(parsedSession);
+            setSelectedClientId(parsedSession.clientId);
           }
         }
       }
@@ -3838,8 +3925,8 @@ export default function Page() {
                 ? "Por vencer"
                 : "Activo",
             dueDate: c.proximoVencimiento || "15/01/2027",
-            moduleIds: ["MOD-1", "MOD-2", "MOD-3"],
-            userLimit: Number(c.limiteUsuarios || 3) || 3,
+            moduleIds: [modSpec.id],
+            userLimit: Number(c.limiteUsuarios || modSpec.maxUsers) || modSpec.maxUsers,
             users: clientUsers,
           };
         });
@@ -3879,12 +3966,20 @@ export default function Page() {
       acc: SaasClientAccount,
       matchedUser: RegisteredClientUser
     ) => {
+      const modSpec =
+        SAAS_MODULES.find((m) => m.name === acc.planName) ||
+        SAAS_MODULES.find((m) => acc.moduleIds?.includes(m.id)) ||
+        SAAS_MODULES[0];
+
       const sessionData: ActiveClientSession = {
         userId: matchedUser.id,
         username: matchedUser.username,
         userName: matchedUser.name,
         roleLabel: matchedUser.roleLabel,
         clientId: acc.id,
+        clientName: acc.clientName,
+        planName: modSpec.name,
+        moduleId: modSpec.id,
       };
 
       sheetCacheRef.current = {};
@@ -3894,10 +3989,6 @@ export default function Page() {
       setLoginError("");
       setLoginPassword("");
 
-      const modSpec =
-        SAAS_MODULES.find((m) => m.name === acc.planName) ||
-        SAAS_MODULES.find((m) => acc.moduleIds?.includes(m.id)) ||
-        SAAS_MODULES[0];
       const firstTab =
         (MODULE_ALLOWED_TABS[modSpec.id] || ["Agenda"])[0] || "Agenda";
       setClinicalTab(firstTab);
@@ -3930,15 +4021,49 @@ export default function Page() {
       const data = await res.json();
 
       if (res.ok && data?.ok && data?.usuario) {
+        let localSnapshot = clients;
+        try {
+          const rawLocal = window.localStorage.getItem(SAAS_CLIENTS_STORAGE_KEY);
+          if (rawLocal) {
+            const parsed = JSON.parse(rawLocal);
+            if (Array.isArray(parsed) && parsed.length > 0) localSnapshot = parsed;
+          }
+        } catch {}
+
+        const resolvedClientId = String(
+          data.cliente?.id || data.usuario.clienteId || ""
+        ).trim();
+        const localMatch =
+          localSnapshot.find(
+            (c) =>
+              c.id.trim().toUpperCase() === resolvedClientId.toUpperCase() ||
+              c.users.some(
+                (u) =>
+                  u.username.trim().toLowerCase().replace(/^@+/, "") ===
+                  cleanUser
+              )
+          ) || null;
+
         const modSpec =
           SAAS_MODULES.find((m) => m.id === data.cliente?.moduloCodigo) ||
-          SAAS_MODULES[1];
+          (localMatch
+            ? SAAS_MODULES.find((m) => m.name === localMatch.planName)
+            : undefined) ||
+          SAAS_MODULES[2];
+
         const accObj: SaasClientAccount = {
-          id: data.cliente?.id || data.usuario.clienteId || "CTA-001",
-          clientName: data.cliente?.nombreClinica || "Clínica Registrada",
-          ownerName: data.cliente?.responsable || data.usuario.nombre,
-          email: data.cliente?.correo || "",
-          spreadsheetId: DEFAULT_SPREADSHEET_ID,
+          id: resolvedClientId || localMatch?.id || `CTA-${Date.now()}`,
+          clientName:
+            data.cliente?.nombreClinica ||
+            localMatch?.clientName ||
+            "Clínica Registrada",
+          ownerName:
+            data.cliente?.responsable ||
+            localMatch?.ownerName ||
+            data.usuario.nombre,
+          email: data.cliente?.correo || localMatch?.email || "",
+          spreadsheetId:
+            localMatch?.spreadsheetId || DEFAULT_SPREADSHEET_ID,
           planName: modSpec.name,
           monthlyPriceUsd: modSpec.priceUsd,
           status:
@@ -3946,19 +4071,28 @@ export default function Page() {
             data.cliente?.estado === "Inactivo"
               ? "Suspendido"
               : "Activo",
-          dueDate: data.cliente?.proximoVencimiento || "15/01/2027",
-          moduleIds: ["MOD-1", "MOD-2", "MOD-3"],
-          userLimit: Number(data.cliente?.limiteUsuarios || 3),
-          users: [
-            {
-              id: data.usuario.id,
-              name: data.usuario.nombre,
-              username: cleanUser,
-              password: cleanPass,
-              roleLabel: data.usuario.rol || "Médico",
-              active: true,
-            },
-          ],
+          dueDate:
+            data.cliente?.proximoVencimiento ||
+            localMatch?.dueDate ||
+            "15/01/2027",
+          moduleIds: [modSpec.id],
+          userLimit: Number(
+            data.cliente?.limiteUsuarios ||
+              localMatch?.userLimit ||
+              modSpec.maxUsers
+          ),
+          users: localMatch?.users?.length
+            ? localMatch.users
+            : [
+                {
+                  id: data.usuario.id,
+                  name: data.usuario.nombre,
+                  username: cleanUser,
+                  password: cleanPass,
+                  roleLabel: data.usuario.rol || "Médico",
+                  active: true,
+                },
+              ],
         };
 
         if (accObj.status === "Suspendido") {
@@ -3968,9 +4102,18 @@ export default function Page() {
           return;
         }
 
-        setClients((prev) =>
-          prev.some((c) => c.id === accObj.id) ? prev : [accObj, ...prev]
-        );
+        persistClientsState((prev) => {
+          const exists = prev.some(
+            (c) => c.id.trim().toUpperCase() === accObj.id.trim().toUpperCase()
+          );
+          return exists
+            ? prev.map((c) =>
+                c.id.trim().toUpperCase() === accObj.id.trim().toUpperCase()
+                  ? accObj
+                  : c
+              )
+            : [accObj, ...prev];
+        });
         iniciarSesionConCuenta(accObj, accObj.users[0]);
         return;
       }
@@ -5475,26 +5618,52 @@ export default function Page() {
     const cleanLimit = Math.max(1, Math.min(5, Number(userLimit) || 1));
 
     if (editingClientId) {
+      const updatedName = clientName.trim();
+      const updatedOwner = ownerName.trim() || "Titular de cuenta";
+      const updatedEmail = email.trim() || "acceso@cliente.com";
+      const updatedDue = dueDate.trim() || "15/01/2027";
+
       persistClientsState((prev) =>
         prev.map((acc) =>
           acc.id === editingClientId
             ? {
                 ...acc,
-                clientName: clientName.trim(),
-                ownerName: ownerName.trim() || "Titular de cuenta",
-                email: email.trim() || "acceso@cliente.com",
+                clientName: updatedName,
+                ownerName: updatedOwner,
+                email: updatedEmail,
                 planName: modSpec.name,
                 monthlyPriceUsd: modSpec.priceUsd,
+                moduleIds: [modSpec.id],
                 status,
-                dueDate: dueDate.trim() || acc.dueDate,
+                dueDate: updatedDue,
                 userLimit: cleanLimit,
               }
             : acc
         )
       );
       setActionFeedback(
-        `Cliente "${clientName.trim()}" y su módulo (${modSpec.name}) actualizados.`
+        `Cliente "${updatedName}" y su módulo (${modSpec.name}) actualizados.`
       );
+
+      try {
+        await fetch("/api/saas-crm", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            accion: "actualizar_cliente",
+            clienteId: editingClientId,
+            nombreClinica: updatedName,
+            responsable: updatedOwner,
+            correo: updatedEmail,
+            moduloCodigo: modSpec.id,
+            estado: status,
+            proximoVencimiento: updatedDue,
+            limiteUsuarios: cleanLimit,
+          }),
+        });
+      } catch {
+        // Respaldado en localStorage
+      }
     } else {
       const autoUsername = `${clientName
         .trim()
@@ -5511,7 +5680,7 @@ export default function Page() {
         return;
       }
 
-      const clientId = `CTA-${String(clients.length + 1).padStart(3, "0")}`;
+      const clientId = `CTA-${Date.now().toString().slice(-6)}`;
       const initUserId = `USR-${Date.now()}`;
 
       const created: SaasClientAccount = {
@@ -5524,7 +5693,7 @@ export default function Page() {
         monthlyPriceUsd: modSpec.priceUsd,
         status,
         dueDate: dueDate.trim() || "15/01/2027",
-        moduleIds: ["MOD-1", "MOD-2", "MOD-3"],
+        moduleIds: [modSpec.id],
         userLimit: cleanLimit,
         users: [
           {
@@ -5795,7 +5964,7 @@ export default function Page() {
       ? OWNER_MENU_ITEMS_LIST
       : visibleClinicalNav.map((n) => ({ key: n.name, label: n.name }));
 
-    const activeClientName = selectedClient?.clientName || "";
+    const activeClientName = selectedClient?.clientName || clientSession?.clientName || "";
 
     return (
       <aside
@@ -6755,7 +6924,7 @@ export default function Page() {
 
   const canEditCurrentModule = EDITABLE_MODULES.has(clinicalTab);
   const canDeleteCurrentModule = DELETABLE_MODULES.has(clinicalTab);
-  const activeClientName = selectedClient?.clientName || "";
+  const activeClientName = selectedClient?.clientName || clientSession?.clientName || "";
   const currentTabMeta = CLINICAL_NAV.find((n) => n.name === clinicalTab);
 
   const sourceRecordsForTab =
