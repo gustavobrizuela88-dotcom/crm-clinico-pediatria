@@ -61,7 +61,7 @@ async function prepararHojas() {
   if (!nombres.has("Clientes_SaaS_V2")) {
     await sheets.spreadsheets.values.update({
       spreadsheetId: SPREADSHEET_ID,
-      range: "Clientes_SaaS_V2!A1:H1",
+      range: "Clientes_SaaS_V2!A1:I1",
       valueInputOption: "USER_ENTERED",
       requestBody: {
         values: [
@@ -74,6 +74,7 @@ async function prepararHojas() {
             "Estado",
             "Proximo_Vencimiento",
             "Limite_Usuarios",
+            "Logo_URL",
           ],
         ],
       },
@@ -101,7 +102,7 @@ async function leerTodo() {
   const [cRes, uRes] = await Promise.all([
     sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ID,
-      range: "Clientes_SaaS_V2!A2:H",
+      range: "Clientes_SaaS_V2!A2:I",
     }),
     sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ID,
@@ -123,6 +124,7 @@ async function leerTodo() {
           : ("Activo" as const),
       proximoVencimiento: String(r[6] || "15/01/2027").trim(),
       limiteUsuarios: Number(r[7] || 3) || 3,
+      logoUrl: String(r[8] || "").trim(),
     }));
 
   const usuarios = (uRes.data.values || [])
@@ -197,9 +199,9 @@ export async function POST(req: NextRequest) {
 
     if (body.accion === "crear_cliente") {
       const clienteId =
-        String(body.clienteId || "").trim() ||
-        `CTA-${Date.now()}`;
+        String(body.clienteId || "").trim() || `CTA-${Date.now()}`;
       const moduloCodigo = normalizarModuloCodigo(body.moduloCodigo);
+      const logoUrl = String(body.logoUrl || "").trim();
 
       const existingIdx = actual.clientes.findIndex(
         (c) => c.id.toUpperCase() === clienteId.toUpperCase()
@@ -209,7 +211,7 @@ export async function POST(req: NextRequest) {
         const fila = existingIdx + 2;
         await sheets.spreadsheets.values.update({
           spreadsheetId: SPREADSHEET_ID,
-          range: `Clientes_SaaS_V2!A${fila}:H${fila}`,
+          range: `Clientes_SaaS_V2!A${fila}:I${fila}`,
           valueInputOption: "USER_ENTERED",
           requestBody: {
             values: [
@@ -222,6 +224,7 @@ export async function POST(req: NextRequest) {
                 body.estado || "Activo",
                 String(body.proximoVencimiento || "15/01/2027").trim(),
                 Number(body.limiteUsuarios || 3),
+                logoUrl,
               ],
             ],
           },
@@ -229,7 +232,7 @@ export async function POST(req: NextRequest) {
       } else {
         await sheets.spreadsheets.values.append({
           spreadsheetId: SPREADSHEET_ID,
-          range: "Clientes_SaaS_V2!A:H",
+          range: "Clientes_SaaS_V2!A:I",
           valueInputOption: "USER_ENTERED",
           requestBody: {
             values: [
@@ -242,6 +245,7 @@ export async function POST(req: NextRequest) {
                 body.estado || "Activo",
                 String(body.proximoVencimiento || "15/01/2027").trim(),
                 Number(body.limiteUsuarios || 3),
+                logoUrl,
               ],
             ],
           },
@@ -252,8 +256,7 @@ export async function POST(req: NextRequest) {
       const cIni = limpiarClave(body.claveInicial);
       if (uIni && cIni) {
         const usrId =
-          String(body.usuarioInicialId || "").trim() ||
-          `USR-${Date.now()}`;
+          String(body.usuarioInicialId || "").trim() || `USR-${Date.now()}`;
         await sheets.spreadsheets.values.append({
           spreadsheetId: SPREADSHEET_ID,
           range: "Usuarios_SaaS_V2!A:G",
@@ -281,6 +284,7 @@ export async function POST(req: NextRequest) {
     if (body.accion === "actualizar_cliente") {
       const clienteId = String(body.clienteId || "").trim();
       const moduloCodigo = normalizarModuloCodigo(body.moduloCodigo);
+      const logoUrl = String(body.logoUrl || "").trim();
       const existingIdx = actual.clientes.findIndex(
         (c) => c.id.toUpperCase() === clienteId.toUpperCase()
       );
@@ -289,7 +293,7 @@ export async function POST(req: NextRequest) {
         const fila = existingIdx + 2;
         await sheets.spreadsheets.values.update({
           spreadsheetId: SPREADSHEET_ID,
-          range: `Clientes_SaaS_V2!A${fila}:H${fila}`,
+          range: `Clientes_SaaS_V2!A${fila}:I${fila}`,
           valueInputOption: "USER_ENTERED",
           requestBody: {
             values: [
@@ -302,6 +306,7 @@ export async function POST(req: NextRequest) {
                 body.estado || "Activo",
                 String(body.proximoVencimiento || "15/01/2027").trim(),
                 Number(body.limiteUsuarios || 3),
+                logoUrl,
               ],
             ],
           },
@@ -309,7 +314,7 @@ export async function POST(req: NextRequest) {
       } else if (clienteId && body.nombreClinica) {
         await sheets.spreadsheets.values.append({
           spreadsheetId: SPREADSHEET_ID,
-          range: "Clientes_SaaS_V2!A:H",
+          range: "Clientes_SaaS_V2!A:I",
           valueInputOption: "USER_ENTERED",
           requestBody: {
             values: [
@@ -322,6 +327,7 @@ export async function POST(req: NextRequest) {
                 body.estado || "Activo",
                 String(body.proximoVencimiento || "15/01/2027").trim(),
                 Number(body.limiteUsuarios || 3),
+                logoUrl,
               ],
             ],
           },
@@ -349,7 +355,8 @@ export async function POST(req: NextRequest) {
       const rows = uRes.data.values || [];
       const rowIdx = rows.findIndex(
         (r) =>
-          (body.usuarioId && String(r[0]).trim() === String(body.usuarioId).trim()) ||
+          (body.usuarioId &&
+            String(r[0]).trim() === String(body.usuarioId).trim()) ||
           limpiarUsuario(r[3] || "") === uNorm
       );
 
@@ -460,12 +467,12 @@ export async function POST(req: NextRequest) {
 
       await sheets.spreadsheets.values.clear({
         spreadsheetId: SPREADSHEET_ID,
-        range: "Clientes_SaaS_V2!A2:H",
+        range: "Clientes_SaaS_V2!A2:I",
       });
       if (nuevosClientes.length > 0) {
         await sheets.spreadsheets.values.update({
           spreadsheetId: SPREADSHEET_ID,
-          range: "Clientes_SaaS_V2!A2:H",
+          range: "Clientes_SaaS_V2!A2:I",
           valueInputOption: "USER_ENTERED",
           requestBody: {
             values: nuevosClientes.map((c) => [
@@ -477,6 +484,7 @@ export async function POST(req: NextRequest) {
               c.estado,
               c.proximoVencimiento,
               c.limiteUsuarios,
+              c.logoUrl || "",
             ]),
           },
         });
