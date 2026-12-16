@@ -8083,7 +8083,6 @@ export default function Page() {
                                   className="text-[11px] font-semibold text-sky-600 hover:underline"
                                 >
                                   {u.active ? "Desactivar" : "Activar"}
-                                </button>
 <button
   type="button"
   onClick={async () => {
