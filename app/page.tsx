@@ -3743,6 +3743,7 @@ export default function Page() {
   );
   const [nextPasswordValue, setNextPasswordValue] = useState<string>("");
   const [actionFeedback, setActionFeedback] = useState<string>("");
+  const [inspectingUser, setInspectingUser] = useState<RegisteredClientUser | null>(null);
 
   const [clinicalTab, setClinicalTab] = useState<string>("Agenda");
   const [searchTerm, setSearchTerm] = useState<string>("");
@@ -6403,7 +6404,8 @@ export default function Page() {
 
   const handleCreateUserForClient = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isOwner || !selectedClient) return;
+    const canManageClientUsers = isOwner || Boolean(clientSession?.permissions?.canCreateUsers) || String(clientSession?.roleLabel || "").toLowerCase().includes("admin");
+    if (!canManageClientUsers || !selectedClient) return;
     if (selectedClient.users.length >= selectedClient.userLimit) {
       setActionFeedback(
         `Este cliente ya alcanzó su límite de ${selectedClient.userLimit} usuarios registrados.`
@@ -7975,15 +7977,28 @@ export default function Page() {
                         <tbody className={`divide-y ${theme.borderClass}`}>
                           {selectedClient.users.map((u) => {
                             const isPassShown = Boolean(revealedTableUserIds[u.id]);
+                            const uPerms = {
+                              ...getPermissionsForRole(u.roleLabel),
+                              ...(u.permissions || {}),
+                            };
+                            const enabledPermCount = PERMISSION_OPTIONS_LIST.filter((p) => Boolean(uPerms[p.key])).length;
+                            const canManageThisList = isOwner || Boolean(clientSession?.permissions?.canCreateUsers) || String(clientSession?.roleLabel || "").toLowerCase().includes("admin");
                             return (
-                            <tr key={u.id}>
+                            <tr
+                              key={u.id}
+                              onClick={() => setInspectingUser(u)}
+                              className="hover:bg-slate-50/70 cursor-pointer transition"
+                            >
                               <td className="py-3 px-4 font-semibold">
-                                {u.name}
+                                <div>{u.name}</div>
+                                <div className="text-[10px] font-normal text-sky-700">
+                                  Clic para ver permisos ({enabledPermCount}/{PERMISSION_OPTIONS_LIST.length})
+                                </div>
                               </td>
                               <td className="py-3 px-4 font-mono text-[11px]">
                                 @{u.username}
                               </td>
-                              <td className="py-3 px-4 font-mono text-[11px]">
+                              <td className="py-3 px-4 font-mono text-[11px]" onClick={(e) => e.stopPropagation()}>
                                 <div className="inline-flex items-center gap-1.5">
                                   <span>
                                     {isPassShown ? u.password || "—" : "••••"}
@@ -8015,7 +8030,15 @@ export default function Page() {
                                   {u.active ? "Activo" : "Inactivo"}
                                 </span>
                               </td>
-                              <td className="py-3 px-4 text-right space-x-2 whitespace-nowrap">
+                              <td className="py-3 px-4 text-right space-x-2 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                                <button
+                                  type="button"
+                                  onClick={() => setInspectingUser(u)}
+                                  className="text-[11px] font-semibold text-indigo-600 hover:underline"
+                                >
+                                  Permisos
+                                </button>
+                                {canManageThisList && (
                                 <button
                                   type="button"
                                   onClick={async () => {
@@ -8093,6 +8116,7 @@ export default function Page() {
                                 >
                                   Eliminar
                                 </button>
+                                )}
                               </td>
                             </tr>
                             );
@@ -9712,6 +9736,95 @@ export default function Page() {
         initialWeightKg={docsInitialWeightKg}
         initialContentText={docsInitialContentText}
       />
-    </div>
+    
+      {inspectingUser && selectedClient && (() => {
+        const currentUsr =
+          selectedClient.users.find((item) => item.id === inspectingUser.id) ||
+          inspectingUser;
+        const currentPerms: UserPermissionsMap = {
+          ...getPermissionsForRole(currentUsr.roleLabel),
+          ...(currentUsr.permissions || {}),
+        };
+        const canEditPerms =
+          isOwner ||
+          Boolean(clientSession?.permissions?.canCreateUsers) ||
+          String(clientSession?.roleLabel || "").toLowerCase().includes("admin");
+
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+            onClick={() => setInspectingUser(null)}
+          >
+            <div
+              style={{ backgroundColor: theme.surfaceBg }}
+              className={`w-full max-w-md rounded-2xl border ${theme.borderClass} p-5 shadow-xl space-y-4`}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-2 border-b border-slate-200/70 pb-3">
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-sky-600">
+                    Permisos del Usuario
+                  </p>
+                  <h3 className="text-base font-bold">{currentUsr.name}</h3>
+                  <p className={`text-xs ${theme.textMuted}`}>
+                    @{currentUsr.username} · {currentUsr.roleLabel}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setInspectingUser(null)}
+                  className={`rounded-lg border ${theme.borderClass} px-2.5 py-1 text-xs font-semibold`}
+                >
+                  Cerrar
+                </button>
+              </div>
+
+              <div className="space-y-2">
+                {PERMISSION_OPTIONS_LIST.map((perm) => {
+                  const active = Boolean(currentPerms[perm.key]);
+                  return (
+                    <button
+                      key={perm.key}
+                      type="button"
+                      disabled={!canEditPerms}
+                      onClick={() => {
+                        if (!canEditPerms) return;
+                        const nextPerms: UserPermissionsMap = {
+                          ...currentPerms,
+                          [perm.key]: !active,
+                        };
+                        persistClientsState((prev) =>
+                          prev.map((acc) =>
+                            acc.id === selectedClient.id
+                              ? {
+                                  ...acc,
+                                  users: acc.users.map((item) =>
+                                    item.id === currentUsr.id
+                                      ? { ...item, permissions: nextPerms }
+                                      : item
+                                  ),
+                                }
+                              : acc
+                          )
+                        );
+                        setInspectingUser({ ...currentUsr, permissions: nextPerms });
+                      }}
+                      className={`w-full flex items-center justify-between rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
+                        active
+                          ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                          : "border-slate-200 bg-slate-50 text-slate-500"
+                      } ${!canEditPerms ? "cursor-default" : "hover:opacity-90"}`}
+                    >
+                      <span>{perm.label}</span>
+                      <span>{active ? "✓ Activo" : "✕ Inactivo"}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+</div>
   );
 }
