@@ -8084,7 +8084,7 @@ export default function Page() {
                                 >
                                   {u.active ? "Desactivar" : "Activar"}
                                 </button>
-                                <button
+<button
   type="button"
   onClick={async () => {
     persistClientsState((prev) =>
