@@ -20,6 +20,7 @@ import { ViewModeToggle } from "./KanbanBoard";
 
 const CLIENT_CRM_URL = "https://crm-clinico-pediatria-iota.vercel.app/";
 const STORAGE_CLIENTS_KEY = "crm_saas_owner_clients_v1";
+const STORAGE_ACTIVE_SESSION_KEY = "crm_active_client_session";
 
 export type SpecialPermissionKey =
   | "canCreateUsers"
@@ -280,6 +281,10 @@ export function OwnerWorkspace({
     }
   }, []);
 
+  useEffect(() => {
+    setBcvInput(String(bcvRate));
+  }, [bcvRate]);
+
   const saveOverrideToStorage = (
     clientId: string,
     patch: { clinicAddress?: string; logoUrl?: string; password?: string }
@@ -329,7 +334,6 @@ export function OwnerWorkspace({
     });
   }, [clients, persistedOverrides]);
 
-  // Client Form State
   const [editingClientId, setEditingClientId] = useState<string | null>(null);
   const [clientName, setClientName] = useState("");
   const [clinicAddress, setClinicAddress] = useState("");
@@ -347,7 +351,6 @@ export function OwnerWorkspace({
   const [clientNotes, setClientNotes] = useState("");
   const [isSavingClient, setIsSavingClient] = useState(false);
 
-  // Module Editor State
   const [editingModuleId, setEditingModuleId] = useState<string | null>(
     safeModules[0]?.id || null
   );
@@ -368,7 +371,6 @@ export function OwnerWorkspace({
   );
   const [isCreatingModule, setIsCreatingModule] = useState(false);
 
-  // Client Users, Special Permissions & Passwords
   const [newUserName, setNewUserName] = useState("");
   const [newUsername, setNewUsername] = useState("");
   const [newUserRole, setNewUserRole] = useState("Médico");
@@ -379,13 +381,11 @@ export function OwnerWorkspace({
   const [passwordTargetUserId, setPasswordTargetUserId] = useState("");
   const [nextPasswordValue, setNextPasswordValue] = useState("");
 
-  // Cambio rápido de clave del cliente seleccionado
   const [clientSelfCodeInput, setClientSelfCodeInput] = useState("");
   const [clientNewPasswordInput, setClientNewPasswordInput] = useState("");
   const [clientConfirmPasswordInput, setClientConfirmPasswordInput] =
     useState("");
 
-  // Owner Cashflow Form State
   const [cashFilter, setCashFilter] = useState<
     "Todos" | "Entrada" | "Salida" | "Pendiente"
   >("Todos");
@@ -417,7 +417,6 @@ export function OwnerWorkspace({
     notes: "",
   });
 
-  // BCV quick input
   const [bcvInput, setBcvInput] = useState(String(bcvRate));
 
   const selectedClient = useMemo(
@@ -561,9 +560,10 @@ export function OwnerWorkspace({
     });
     try {
       window.localStorage.setItem(
-        "crm_active_client_session",
+        STORAGE_ACTIVE_SESSION_KEY,
         JSON.stringify({
           id: acc.id,
+          clientId: acc.id,
           clientName: acc.clientName,
           clinicAddress: finalAddr,
           logoUrl: finalLogo,
