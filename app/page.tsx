@@ -3726,7 +3726,9 @@ export default function Page() {
           `${baseKey}_${getClientScopeKey()}`,
           JSON.stringify(value)
         );
-      } catch {}
+      } catch {
+        // Sin acceso a localStorage
+      }
     },
     [getClientScopeKey]
   );
@@ -4040,7 +4042,9 @@ export default function Page() {
             SAAS_CLIENTS_STORAGE_KEY,
             JSON.stringify(next)
           );
-        } catch {}
+        } catch {
+          // Sin acceso a localStorage
+        }
         return next;
       });
     },
@@ -4116,7 +4120,9 @@ export default function Page() {
               SAAS_CLIENTS_STORAGE_KEY,
               JSON.stringify(merged)
             );
-          } catch {}
+          } catch {
+            // Sin acceso a localStorage
+          }
           return merged;
         });
       }
@@ -4153,7 +4159,9 @@ export default function Page() {
         window.localStorage.removeItem(CLIENT_SESSION_STORAGE_KEY);
         window.localStorage.setItem(ROLE_STORAGE_KEY, "propietario");
         window.sessionStorage.setItem(ROLE_STORAGE_KEY, "propietario");
-      } catch {}
+      } catch {
+        // Sin acceso a storage
+      }
       setLoginPassword("");
       setLoggingIn(false);
       return;
@@ -4216,7 +4224,9 @@ export default function Page() {
       try {
         window.localStorage.setItem(ROLE_STORAGE_KEY, "cliente");
         window.sessionStorage.setItem(ROLE_STORAGE_KEY, "cliente");
-      } catch {}
+      } catch {
+        // Sin acceso a storage
+      }
       setClientSession(sessionData);
       setSelectedClientId(acc.id);
       if (acc.spreadsheetId) setSpreadsheetId(acc.spreadsheetId);
@@ -4262,7 +4272,9 @@ export default function Page() {
             if (Array.isArray(parsed) && parsed.length > 0)
               localSnapshot = parsed;
           }
-        } catch {}
+        } catch {
+          // Sin acceso a localStorage
+        }
 
         const resolvedClientId = String(
           data.cliente?.id || data.usuario.clienteId || ""
@@ -4358,7 +4370,9 @@ export default function Page() {
           const parsed = JSON.parse(rawLocal);
           if (Array.isArray(parsed) && parsed.length > 0) localList = parsed;
         }
-      } catch {}
+      } catch {
+        // Sin acceso a localStorage
+      }
 
       for (const acc of localList) {
         const matchedUser = acc.users.find(
@@ -4774,7 +4788,9 @@ export default function Page() {
 
           try {
             localStorage.setItem(storageKey, JSON.stringify(finalRows));
-          } catch {}
+          } catch {
+            // Sin acceso a localStorage
+          }
 
           sheetCacheRef.current[cacheKey] = {
             headers: finalHeaders,
@@ -4900,7 +4916,9 @@ export default function Page() {
       try {
         const scopedVal = localStorage.getItem(`${baseKey}_${scopeKey}`);
         if (scopedVal !== null) return JSON.parse(scopedVal) as T;
-      } catch {}
+      } catch {
+        // Sin acceso a localStorage
+      }
       return fallbackValue;
     };
 
@@ -5259,7 +5277,9 @@ export default function Page() {
           `crm_records_${scopeKey}_${clinicalTab}`,
           JSON.stringify(updated)
         );
-      } catch {}
+      } catch {
+        // Sin acceso a localStorage
+      }
       const cacheKey = `${activeSheetId}::${scopeKey}::${clinicalTab}`;
       if (sheetCacheRef.current[cacheKey]) {
         sheetCacheRef.current[cacheKey] = {
@@ -5357,7 +5377,9 @@ export default function Page() {
             `crm_records_${scopeKey}_${clinicalTab}`,
             JSON.stringify(nextList)
           );
-        } catch {}
+        } catch {
+          // Sin acceso a localStorage
+        }
 
         const cacheKey = `${activeSheetId}::${scopeKey}::${clinicalTab}`;
         sheetCacheRef.current[cacheKey] = {
@@ -5594,7 +5616,9 @@ export default function Page() {
         `crm_records_${scopeKey}_Farmacia y Órdenes`,
         JSON.stringify(nextOrdersList)
       );
-    } catch {}
+    } catch {
+      // Sin acceso a localStorage
+    }
 
     if (sheetCacheRef.current[ordersCacheKey]) {
       sheetCacheRef.current[ordersCacheKey] = {
@@ -6190,7 +6214,9 @@ export default function Page() {
           clienteId: acc.id,
         }),
       });
-    } catch {}
+    } catch {
+      // Respaldado en localStorage
+    }
   };
 
   const handleEnterClientModule = (acc: SaasClientAccount) => {
@@ -6260,7 +6286,9 @@ export default function Page() {
           estado: "Activo",
         }),
       });
-    } catch {}
+    } catch {
+      // Respaldado en localStorage
+    }
   };
 
   const handleChangeUserPassword = async (e: React.FormEvent) => {
@@ -6309,7 +6337,9 @@ export default function Page() {
           clave: cleanNextPass,
         }),
       });
-    } catch {}
+    } catch {
+      // Respaldado en localStorage
+    }
   };
 
   const toggleNavigationMenu = () => {
@@ -6616,330 +6646,380 @@ export default function Page() {
 
             <button
               type="submit"
+              disabled={loggingIn}
               style={{ backgroundColor: theme.accentHex }}
-              className="w-full rounded-xl px-4 py-2.5 text-xs font-bold text-white shadow-xs hover:opacity-95 transition"
+              className="w-full rounded-xl py-2.5 text-xs font-bold text-white hover:opacity-95 transition disabled:opacity-60"
             >
-              {loggingIn ? "Verificando..." : "Entrar al CRM"}
+              {loggingIn ? "Verificando acceso..." : "Entrar al CRM"}
             </button>
 
-            <div className="pt-3 border-t border-slate-200">
-              <button
-                type="button"
-                disabled={loggingIn}
-                onClick={() => {
-                  setLoginUsername(OWNER_PORTAL_EMAIL);
-                  setLoginPassword(OWNER_PORTAL_QUICK_PASS);
-                  setLoginError("");
-                  setClientSession(null);
-                  setRole("propietario");
-                  setDirectOwnerAllowed(true);
-                  try {
-                    window.sessionStorage.removeItem(CLIENT_SESSION_STORAGE_KEY);
-                    window.localStorage.removeItem(CLIENT_SESSION_STORAGE_KEY);
-                    window.localStorage.setItem(ROLE_STORAGE_KEY, "propietario");
-                    window.sessionStorage.setItem(ROLE_STORAGE_KEY, "propietario");
-                  } catch {}
-                }}
-                className="w-full rounded-xl border border-slate-300 bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-800 transition"
-              >
-                Acceso rápido Propietario ({OWNER_PORTAL_EMAIL} / {OWNER_PORTAL_QUICK_PASS})
-              </button>
-            </div>
+            {directOwnerAllowed && (
+              <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+                <span>¿Eres el administrador del sistema?</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoginError("");
+                    persistRole("propietario");
+                  }}
+                  className="font-semibold text-sky-700 hover:underline"
+                >
+                  Panel Propietario
+                </button>
+              </div>
+            )}
           </form>
         </div>
       </div>
     );
   }
 
-  if (isOwner) {
-    return (
-      <div
-        style={{ backgroundColor: theme.canvasBg }}
-        className={`min-h-screen transition-colors ${theme.textPrimary}`}
-      >
-        {mobileMenuOpen && (
-          <div className="fixed inset-0 z-50 flex lg:hidden">
-            <div
-              onClick={() => setMobileMenuOpen(false)}
-              className="fixed inset-0 bg-slate-950/50"
-              aria-hidden="true"
-            />
-            {renderSidebar(true)}
+  return (
+    <div
+      style={{ backgroundColor: theme.canvasBg }}
+      className={`min-h-screen flex ${theme.textPrimary}`}
+    >
+      {renderSidebar(false)}
+
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <div
+            onClick={() => setMobileMenuOpen(false)}
+            className="fixed inset-0 bg-slate-950/60"
+          />
+          {renderSidebar(true)}
+        </div>
+      )}
+
+      <div className="flex-1 min-w-0 flex flex-col">
+        <header
+          style={{ backgroundColor: theme.surfaceBg }}
+          className={`sticky top-0 z-20 border-b ${theme.borderClass} px-4 md:px-6 py-3 flex items-center justify-between gap-3`}
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            {(!sidebarOpen || mobileMenuOpen) && (
+              <div className="hidden lg:block">{renderHamburgerButton(false)}</div>
+            )}
+            <div className="lg:hidden">{renderHamburgerButton(false)}</div>
+
+            {!isOwner && selectedClient?.logoUrl && (
+              <img
+                src={selectedClient.logoUrl}
+                alt={selectedClient.clientName}
+                className="h-10 w-10 rounded-xl border border-slate-200 bg-white object-contain p-1 shrink-0"
+              />
+            )}
+
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h1 className="text-base md:text-lg font-bold truncate">
+                  {isOwner ? ownerMenu : clinicalTab}
+                </h1>
+              </div>
+              <p className={`text-[11px] truncate ${theme.textMuted}`}>
+                {isOwner
+                  ? `Panel SaaS · ${clients.length} clientes registrados · ${totalRegisteredUsers} usuarios`
+                  : `${
+                      selectedClient?.clientName || "Clínica Registrada"
+                    } · Plan: ${
+                      selectedClient?.planName ||
+                      clientSession?.planName ||
+                      "Módulo Clínico"
+                    }`}
+              </p>
+            </div>
           </div>
-        )}
 
-        <div className="flex min-h-screen">
-          {renderSidebar(false)}
+          <div className="flex items-center gap-2 shrink-0">
+            {isOwner && (
+              <select
+                value={selectedClientId}
+                onChange={(e) => persistSelectedClient(e.target.value)}
+                className={`hidden md:block rounded-xl border ${theme.borderClass} px-3 py-1.5 text-xs font-medium outline-none ${
+                  theme.isDark
+                    ? "bg-slate-800 text-slate-100"
+                    : "bg-slate-50 text-slate-800"
+                }`}
+              >
+                {clients.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.clientName} ({c.status})
+                  </option>
+                ))}
+              </select>
+            )}
 
-          <main className="flex-1 max-w-7xl mx-auto p-4 md:p-6 space-y-5 min-w-0">
-            <header
-              style={{ backgroundColor: theme.surfaceBg }}
-              className={`border ${theme.borderClass} rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs`}
-            >
-              <div className="flex items-center gap-3">
-                {!sidebarOpen && renderHamburgerButton(false)}
-                <div>
-                  <span
-                    style={{ color: theme.accentHex }}
-                    className="text-[11px] font-bold uppercase tracking-wider block"
-                  >
-                    Panel Propietario SaaS · Dashboard General
+            {!isOwner &&
+              (clinicalTab === "Consultas" ||
+                clinicalTab === "Farmacia y Órdenes") && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDocsInitialType("Récipe Médico");
+                    setDocsInitialPatientId(undefined);
+                    setDocsInitialConsultationId(undefined);
+                    setDocsInitialDiagnosisText(undefined);
+                    setDocsInitialWeightKg(undefined);
+                    setDocsInitialContentText(undefined);
+                    setDocsModalOpen(true);
+                  }}
+                  style={{ backgroundColor: theme.accentHex }}
+                  className="rounded-xl px-3.5 py-2 text-xs font-semibold text-white hover:opacity-95 transition"
+                >
+                  + Emitir Orden / PDF
+                </button>
+              )}
+
+            {!isOwner &&
+              EDITABLE_MODULES.has(clinicalTab) &&
+              clinicalTab !== "Presupuestos y Caja" &&
+              clinicalTab !== "Inventario Vacunas e Insumos" && (
+                <button
+                  type="button"
+                  onClick={openCreateModal}
+                  style={{ backgroundColor: theme.accentHex }}
+                  className="rounded-xl px-3.5 py-2 text-xs font-semibold text-white hover:opacity-95 transition"
+                >
+                  + Nuevo Registro
+                </button>
+              )}
+          </div>
+        </header>
+
+        <main className="flex-1 p-4 md:p-6 space-y-5 max-w-[1440px] w-full mx-auto">
+          {actionFeedback && (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800 flex items-center justify-between gap-2">
+              <span>{actionFeedback}</span>
+              <button
+                type="button"
+                onClick={() => setActionFeedback("")}
+                className="font-bold text-emerald-700 hover:underline"
+              >
+                Cerrar
+              </button>
+            </div>
+          )}
+
+          {isOwner && ownerMenu === "Métricas y Resumen" && (
+            <div className="space-y-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                <div
+                  style={{ backgroundColor: theme.surfaceBg }}
+                  className={`rounded-2xl border ${theme.borderClass} p-4 shadow-2xs`}
+                >
+                  <span className={`text-xs ${theme.textMuted}`}>
+                    Ingresos Recurrentes (MRR)
                   </span>
-                  <h1 className="text-lg md:text-xl font-bold">{ownerMenu}</h1>
+                  <div className="mt-1.5 flex items-baseline justify-between">
+                    <span className="text-2xl font-bold">${totalMrr}</span>
+                    <span className="text-[11px] font-semibold text-emerald-600">
+                      {activeCount} activos
+                    </span>
+                  </div>
+                </div>
+
+                <div
+                  style={{ backgroundColor: theme.surfaceBg }}
+                  className={`rounded-2xl border ${theme.borderClass} p-4 shadow-2xs`}
+                >
+                  <span className={`text-xs ${theme.textMuted}`}>
+                    Clientes Registrados
+                  </span>
+                  <div className="mt-1.5 flex items-baseline justify-between">
+                    <span className="text-2xl font-bold">{clients.length}</span>
+                    <span className={`text-xs ${theme.textMuted}`}>
+                      {dueSoonOrSuspendedCount} por revisar
+                    </span>
+                  </div>
+                </div>
+
+                <div
+                  style={{ backgroundColor: theme.surfaceBg }}
+                  className={`rounded-2xl border ${theme.borderClass} p-4 shadow-2xs`}
+                >
+                  <span className={`text-xs ${theme.textMuted}`}>
+                    Usuarios Creados por Clientes
+                  </span>
+                  <div className="mt-1.5 flex items-baseline justify-between">
+                    <span className="text-2xl font-bold">
+                      {totalRegisteredUsers}
+                    </span>
+                    <span className={`text-xs ${theme.textMuted}`}>
+                      hasta 5 por cuenta
+                    </span>
+                  </div>
+                </div>
+
+                <div
+                  style={{ backgroundColor: theme.surfaceBg }}
+                  className={`rounded-2xl border ${theme.borderClass} p-4 shadow-2xs`}
+                >
+                  <span className={`text-xs ${theme.textMuted}`}>
+                    Módulos Comerciales
+                  </span>
+                  <div className="mt-1.5 flex items-baseline justify-between">
+                    <span className="text-2xl font-bold">
+                      {SAAS_MODULES.length}
+                    </span>
+                    <span className={`text-xs ${theme.textMuted}`}>
+                      $25 · $45 · $75 / mes
+                    </span>
+                  </div>
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  resetClientForm();
-                  setOwnerMenu("Clientes SaaS");
-                }}
-                style={{ backgroundColor: theme.accentHex }}
-                className="rounded-xl px-4 py-2 text-xs font-bold text-white shadow-2xs hover:opacity-95"
-              >
-                + Nuevo Cliente / Usuario
-              </button>
-            </header>
-
-            {actionFeedback && (
               <div
                 style={{ backgroundColor: theme.surfaceBg }}
-                className={`border ${theme.borderClass} rounded-2xl px-4 py-3 text-xs font-semibold flex items-center justify-between gap-3`}
+                className={`rounded-2xl border ${theme.borderClass} shadow-2xs overflow-hidden`}
               >
-                <span>{actionFeedback}</span>
-                <button
-                  type="button"
-                  onClick={() => setActionFeedback("")}
-                  className={theme.textMuted}
+                <div
+                  className={`px-5 py-3.5 border-b ${theme.borderClass} flex items-center justify-between`}
                 >
-                  Cerrar
-                </button>
+                  <h2 className="text-sm font-bold">
+                    Estado de Cuentas SaaS
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setOwnerMenu("Clientes SaaS")}
+                    style={{ color: theme.accentHex }}
+                    className="text-xs font-semibold hover:underline"
+                  >
+                    Gestionar clientes →
+                  </button>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr
+                        style={{ backgroundColor: theme.surfaceSoftBg }}
+                        className={`border-b ${theme.borderClass} ${theme.textMuted}`}
+                      >
+                        <th className="py-2.5 px-4 font-semibold">Cliente</th>
+                        <th className="py-2.5 px-4 font-semibold">
+                          Módulo Asignado
+                        </th>
+                        <th className="py-2.5 px-4 font-semibold">Usuarios</th>
+                        <th className="py-2.5 px-4 font-semibold">
+                          Mensualidad
+                        </th>
+                        <th className="py-2.5 px-4 font-semibold">
+                          Vencimiento
+                        </th>
+                        <th className="py-2.5 px-4 font-semibold">Estado</th>
+                      </tr>
+                    </thead>
+                    <tbody className={`divide-y ${theme.borderClass}`}>
+                      {clients.map((acc) => (
+                        <tr key={acc.id}>
+                          <td className="py-3 px-4">
+                            <div className="font-semibold flex items-center gap-2">
+                              {acc.logoUrl && (
+                                <img
+                                  src={acc.logoUrl}
+                                  alt={acc.clientName}
+                                  className="h-7 w-7 rounded-lg border border-slate-200 bg-white object-contain p-0.5 shrink-0"
+                                />
+                              )}
+                              <span>{acc.clientName}</span>
+                            </div>
+                            <div className={`text-[11px] ${theme.textMuted}`}>
+                              {acc.ownerName} · {acc.email}
+                            </div>
+                          </td>
+                          <td className="py-3 px-4 font-medium">
+                            {acc.planName}
+                          </td>
+                          <td className="py-3 px-4">
+                            {acc.users.length} / {acc.userLimit}
+                          </td>
+                          <td className="py-3 px-4 font-semibold">
+                            ${acc.monthlyPriceUsd}/mes
+                          </td>
+                          <td className="py-3 px-4">{acc.dueDate}</td>
+                          <td className="py-3 px-4">
+                            <span
+                              className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${badgeStyle(
+                                acc.status
+                              )}`}
+                            >
+                              {acc.status}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
-            )}
+            </div>
+          )}
 
-            {ownerMenu === "Métricas y Resumen" && (
-              <div className="space-y-5">
-                <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  <div
-                    style={{ backgroundColor: theme.surfaceBg }}
-                    className={`border ${theme.borderClass} rounded-2xl p-4 shadow-xs`}
-                  >
-                    <p className={`text-xs font-semibold ${theme.textMuted}`}>
-                      MRR Recurrente Mensual
-                    </p>
-                    <p className="text-2xl font-extrabold mt-1">${totalMrr}</p>
-                    <p className={`text-[11px] mt-1 ${theme.textMuted}`}>
-                      Tasa referencia BCV: Bs. {formatBs(totalMrr)}
-                    </p>
-                  </div>
-
-                  <div
-                    style={{ backgroundColor: theme.surfaceBg }}
-                    className={`border ${theme.borderClass} rounded-2xl p-4 shadow-xs`}
-                  >
-                    <p className={`text-xs font-semibold ${theme.textMuted}`}>
-                      Cuentas Activas
-                    </p>
-                    <p className="text-2xl font-extrabold mt-1">
-                      {activeCount} / {clients.length}
-                    </p>
-                    <p className={`text-[11px] mt-1 ${theme.textMuted}`}>
-                      {dueSoonOrSuspendedCount} por vencer o suspendidas
-                    </p>
-                  </div>
-
-                  <div
-                    style={{ backgroundColor: theme.surfaceBg }}
-                    className={`border ${theme.borderClass} rounded-2xl p-4 shadow-xs`}
-                  >
-                    <p className={`text-xs font-semibold ${theme.textMuted}`}>
-                      Usuarios Creados (Clientes)
-                    </p>
-                    <p className="text-2xl font-extrabold mt-1">
-                      {totalRegisteredUsers}
-                    </p>
-                    <p className={`text-[11px] mt-1 ${theme.textMuted}`}>
-                      Distribuidos en {clients.length} cuentas
-                    </p>
-                  </div>
-
-                  <div
-                    style={{ backgroundColor: theme.surfaceBg }}
-                    className={`border ${theme.borderClass} rounded-2xl p-4 shadow-xs`}
-                  >
-                    <p className={`text-xs font-semibold ${theme.textMuted}`}>
-                      Módulos Disponibles
-                    </p>
-                    <p className="text-2xl font-extrabold mt-1">
-                      {SAAS_MODULES.length} Planes
-                    </p>
-                    <p className={`text-[11px] mt-1 ${theme.textMuted}`}>
-                      Esencial ($25), Integral ($45), Pro ($75)
-                    </p>
-                  </div>
-                </section>
-
-                <section
-                  style={{ backgroundColor: theme.surfaceBg }}
-                  className={`border ${theme.borderClass} rounded-2xl p-5 shadow-xs space-y-4`}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h2 className="text-base font-bold">
-                        Estado de Cuentas y Módulos Contratados
-                      </h2>
-                      <p className={`text-xs ${theme.textMuted}`}>
-                        Vista ejecutiva de suscripciones, vencimientos y acceso
-                        a módulos.
-                      </p>
-                    </div>
+          {isOwner && ownerMenu === "Clientes SaaS" && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              <div
+                style={{ backgroundColor: theme.surfaceBg }}
+                className={`lg:col-span-4 rounded-2xl border ${theme.borderClass} p-5 shadow-2xs h-fit`}
+              >
+                <div className="flex items-center justify-between mb-3">
+                  <h2 className="text-sm font-bold">
+                    {editingClientId
+                      ? "Editar Cliente SaaS"
+                      : "Registrar Cliente SaaS"}
+                  </h2>
+                  {editingClientId && (
                     <button
                       type="button"
-                      onClick={() => setOwnerMenu("Clientes SaaS")}
-                      style={{ backgroundColor: theme.accentHex }}
-                      className="rounded-xl px-3.5 py-2 text-xs font-semibold text-white"
+                      onClick={resetClientForm}
+                      className="text-xs font-semibold text-rose-600 hover:underline"
                     >
-                      Administrar Clientes
+                      Cancelar
                     </button>
-                  </div>
+                  )}
+                </div>
 
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse text-xs">
-                      <thead>
-                        <tr
-                          style={{ backgroundColor: theme.surfaceSoftBg }}
-                          className={`border-b ${theme.borderClass}`}
-                        >
-                          <th className="py-2.5 px-3 font-semibold">Clínica</th>
-                          <th className="py-2.5 px-3 font-semibold">
-                            Titular
-                          </th>
-                          <th className="py-2.5 px-3 font-semibold">Módulo</th>
-                          <th className="py-2.5 px-3 font-semibold">
-                            Mensualidad
-                          </th>
-                          <th className="py-2.5 px-3 font-semibold">
-                            Usuarios
-                          </th>
-                          <th className="py-2.5 px-3 font-semibold">
-                            Vencimiento
-                          </th>
-                          <th className="py-2.5 px-3 font-semibold">Estado</th>
-                          <th className="py-2.5 px-3 font-semibold">Acción</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {clients.map((acc) => (
-                          <tr
-                            key={acc.id}
-                            className={`border-b ${theme.borderClass}`}
-                          >
-                            <td className="py-2.5 px-3 font-semibold">
-                              <div className="flex items-center gap-2">
-                                {acc.logoUrl && (
-                                  <img
-                                    src={acc.logoUrl}
-                                    alt={acc.clientName}
-                                    className="h-7 w-7 rounded-md object-contain border border-slate-200 bg-white p-0.5 shrink-0"
-                                  />
-                                )}
-                                <span>{acc.clientName}</span>
-                              </div>
-                            </td>
-                            <td className="py-2.5 px-3">{acc.ownerName}</td>
-                            <td className="py-2.5 px-3">{acc.planName}</td>
-                            <td className="py-2.5 px-3 font-semibold">
-                              ${acc.monthlyPriceUsd}/mes
-                            </td>
-                            <td className="py-2.5 px-3">
-                              {acc.users.length}/{acc.userLimit}
-                            </td>
-                            <td className="py-2.5 px-3">{acc.dueDate}</td>
-                            <td className="py-2.5 px-3">
-                              <span
-                                className={`inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${badgeStyle(
-                                  acc.status
-                                )}`}
-                              >
-                                {acc.status}
-                              </span>
-                            </td>
-                            <td className="py-2.5 px-3">
-                              <button
-                                type="button"
-                                onClick={() => handleEnterClientModule(acc)}
-                                style={{ borderColor: theme.accentHex, color: theme.accentHex }}
-                                className="rounded-lg border px-2.5 py-1 text-[11px] font-semibold hover:opacity-80"
-                              >
-                                Abrir Módulo
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </section>
-              </div>
-            )}
-
-            {ownerMenu === "Clientes SaaS" && (
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                <form
-                  onSubmit={handleSaveSaasClient}
-                  style={{ backgroundColor: theme.surfaceBg }}
-                  className={`lg:col-span-5 border ${theme.borderClass} rounded-2xl p-5 shadow-xs space-y-3.5 text-xs`}
-                >
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-base font-bold">
-                      {editingClientId
-                        ? "Editar Cuenta Cliente"
-                        : "Registrar Nuevo Cliente"}
-                    </h2>
-                    {editingClientId && (
-                      <button
-                        type="button"
-                        onClick={resetClientForm}
-                        className={`text-xs underline ${theme.textMuted}`}
-                      >
-                        Cancelar edición
-                      </button>
-                    )}
-                  </div>
-
+                <form onSubmit={handleSaveSaasClient} className="space-y-3 text-xs">
                   <div>
-                    <label className="block font-semibold mb-1">
-                      Nombre de Clínica o Consultorio
+                    <label className={`block font-medium mb-1 ${theme.textMuted}`}>
+                      Nombre del Cliente / Clínica
                     </label>
                     <input
                       type="text"
                       value={clientName}
                       onChange={(e) => setClientName(e.target.value)}
-                      placeholder="Ej. Clínica Infantil del Este"
+                      placeholder="Ej. Clínica Infantil El Viñedo"
                       className={inputBaseClass}
                       required
                     />
                   </div>
 
                   <div>
-                    <label className="block font-semibold mb-1">
-                      Médico / Titular de Cuenta
+                    <label className={`block font-medium mb-1 ${theme.textMuted}`}>
+                      Logo del Cliente / Clínica
                     </label>
-                    <input
-                      type="text"
-                      value={ownerName}
-                      onChange={(e) => setOwnerName(e.target.value)}
-                      placeholder="Ej. Dra. Sofía Méndez"
-                      className={inputBaseClass}
-                      required
+                    <ClientLogoUploader
+                      logoUrl={clientLogoUrl}
+                      onLogoChange={setClientLogoUrl}
                     />
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div>
-                      <label className="block font-semibold mb-1">
-                        Correo de Acceso
+                      <label className={`block font-medium mb-1 ${theme.textMuted}`}>
+                        Responsable / Titular
+                      </label>
+                      <input
+                        type="text"
+                        value={ownerName}
+                        onChange={(e) => setOwnerName(e.target.value)}
+                        placeholder="Ej. Dra. Ana López"
+                        className={inputBaseClass}
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className={`block font-medium mb-1 ${theme.textMuted}`}>
+                        Correo de Contacto
                       </label>
                       <input
                         type="email"
@@ -6950,72 +7030,40 @@ export default function Page() {
                         required
                       />
                     </div>
-
-                    <div>
-                      <label className="block font-semibold mb-1">
-                        Módulo Asignado
-                      </label>
-                      <select
-                        value={selectedFormModuleId}
-                        onChange={(e) => {
-                          const modId = e.target.value;
-                          setSelectedFormModuleId(modId);
-                          const spec = SAAS_MODULES.find((m) => m.id === modId);
-                          if (spec) setUserLimit(spec.maxUsers);
-                        }}
-                        className={inputBaseClass}
-                      >
-                        {SAAS_MODULES.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.name} (${m.priceUsd}/mes)
-                          </option>
-                        ))}
-                      </select>
-                    </div>
                   </div>
 
                   {!editingClientId && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <div>
-                        <label className="block font-semibold mb-1">
-                          Usuario Inicial de Cliente
+                        <label className={`block font-medium mb-1 ${theme.textMuted}`}>
+                          Usuario Inicial de Acceso
                         </label>
                         <input
                           type="text"
                           value={clientInitialUsername}
-                          onChange={(e) =>
-                            setClientInitialUsername(e.target.value)
-                          }
-                          placeholder="Ej. smendez.clinica"
+                          onChange={(e) => setClientInitialUsername(e.target.value)}
+                          placeholder="Ej. clinica.vinedo"
                           className={inputBaseClass}
+                          required
                         />
                       </div>
-
                       <div>
-                        <label className="block font-semibold mb-1">
+                        <label className={`block font-medium mb-1 ${theme.textMuted}`}>
                           Clave Inicial
                         </label>
                         <div className="relative">
                           <input
                             type={showClientInitialPassword ? "text" : "password"}
                             value={clientInitialPassword}
-                            onChange={(e) =>
-                              setClientInitialPassword(e.target.value)
-                            }
-                            placeholder="Ej. 1234"
+                            onChange={(e) => setClientInitialPassword(e.target.value)}
+                            placeholder="Mín. 4 caracteres"
                             className={`${inputBaseClass} pr-9`}
                             required
                           />
                           <button
                             type="button"
-                            onClick={() =>
-                              setShowClientInitialPassword((v) => !v)
-                            }
-                            title={
-                              showClientInitialPassword
-                                ? "Ocultar clave"
-                                : "Ver clave"
-                            }
+                            onClick={() => setShowClientInitialPassword((v) => !v)}
+                            title={showClientInitialPassword ? "Ocultar clave" : "Ver clave"}
                             className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800"
                           >
                             <EyeToggleIcon visible={showClientInitialPassword} />
@@ -7025,15 +7073,37 @@ export default function Page() {
                     </div>
                   )}
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className={`block font-medium mb-1 ${theme.textMuted}`}>
+                      Módulo Asignado
+                    </label>
+                    <select
+                      value={selectedFormModuleId}
+                      onChange={(e) => {
+                        const modId = e.target.value;
+                        setSelectedFormModuleId(modId);
+                        const spec = SAAS_MODULES.find((m) => m.id === modId);
+                        if (spec) setUserLimit(spec.maxUsers);
+                      }}
+                      className={inputBaseClass}
+                    >
+                      {SAAS_MODULES.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name} (${m.priceUsd}/mes · máx. {m.maxUsers} usuarios)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2">
                     <div>
-                      <label className="block font-semibold mb-1">Estado</label>
+                      <label className={`block font-medium mb-1 ${theme.textMuted}`}>
+                        Estado
+                      </label>
                       <select
                         value={status}
                         onChange={(e) =>
-                          setStatus(
-                            e.target.value as SaasClientAccount["status"]
-                          )
+                          setStatus(e.target.value as SaasClientAccount["status"])
                         }
                         className={inputBaseClass}
                       >
@@ -7042,23 +7112,20 @@ export default function Page() {
                         <option value="Suspendido">Suspendido</option>
                       </select>
                     </div>
-
                     <div>
-                      <label className="block font-semibold mb-1">
+                      <label className={`block font-medium mb-1 ${theme.textMuted}`}>
                         Vencimiento
                       </label>
                       <input
                         type="text"
                         value={dueDate}
                         onChange={(e) => setDueDate(e.target.value)}
-                        placeholder="DD/MM/AAAA"
                         className={inputBaseClass}
                       />
                     </div>
-
                     <div>
-                      <label className="block font-semibold mb-1">
-                        Límite Usuarios
+                      <label className={`block font-medium mb-1 ${theme.textMuted}`}>
+                        Límite Usuar.
                       </label>
                       <input
                         type="number"
@@ -7067,10 +7134,7 @@ export default function Page() {
                         value={userLimit}
                         onChange={(e) =>
                           setUserLimit(
-                            Math.max(
-                              1,
-                              Math.min(5, parseInt(e.target.value, 10) || 1)
-                            )
+                            Math.max(1, Math.min(5, Number(e.target.value) || 1))
                           )
                         }
                         className={inputBaseClass}
@@ -7078,275 +7142,335 @@ export default function Page() {
                     </div>
                   </div>
 
-                  <div>
-                    <label className="block font-semibold mb-1">
-                      Logo Institucional (Opcional)
-                    </label>
-                    <ClientLogoUploader
-                      logoUrl={clientLogoUrl}
-                      onChange={setClientLogoUrl}
-                    />
-                  </div>
-
                   <button
                     type="submit"
                     style={{ backgroundColor: theme.accentHex }}
-                    className="w-full rounded-xl px-4 py-2.5 text-xs font-bold text-white shadow-2xs hover:opacity-95"
+                    className="w-full rounded-xl py-2.5 font-semibold text-white hover:opacity-95 transition"
                   >
-                    {editingClientId ? "Guardar Cambios" : "Crear Cliente"}
+                    {editingClientId ? "Guardar Cambios" : "Crear Cuenta Cliente"}
                   </button>
                 </form>
+              </div>
 
-                <div
-                  style={{ backgroundColor: theme.surfaceBg }}
-                  className={`lg:col-span-7 border ${theme.borderClass} rounded-2xl p-5 shadow-xs space-y-4 text-xs`}
-                >
-                  <div>
-                    <h2 className="text-base font-bold">
-                      Cuentas de Clientes Registradas ({clients.length})
-                    </h2>
-                    <p className={theme.textMuted}>
-                      Edita datos, abre su módulo o elimina cuentas.
-                    </p>
-                  </div>
+              <div
+                style={{ backgroundColor: theme.surfaceBg }}
+                className={`lg:col-span-8 rounded-2xl border ${theme.borderClass} shadow-2xs overflow-hidden`}
+              >
+                <div className={`px-5 py-3.5 border-b ${theme.borderClass}`}>
+                  <h2 className="text-sm font-bold">
+                    Directorio de Clientes SaaS
+                  </h2>
+                </div>
 
-                  <div className="space-y-3">
-                    {clients.map((acc) => (
-                      <div
-                        key={acc.id}
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr
                         style={{ backgroundColor: theme.surfaceSoftBg }}
-                        className={`border ${theme.borderClass} rounded-xl p-4 flex flex-wrap items-center justify-between gap-3`}
+                        className={`border-b ${theme.borderClass} ${theme.textMuted}`}
                       >
-                        <div className="space-y-1 flex items-center gap-3">
-                          {acc.logoUrl && (
-                            <img
-                              src={acc.logoUrl}
-                              alt={acc.clientName}
-                              className="h-11 w-11 rounded-lg object-contain border border-slate-200 bg-white p-1 shrink-0"
-                            />
-                          )}
-                          <div>
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-bold text-sm">
-                                {acc.clientName}
-                              </span>
-                              <span
-                                className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${badgeStyle(
-                                  acc.status
-                                )}`}
-                              >
-                                {acc.status}
-                              </span>
+                        <th className="py-2.5 px-4 font-semibold">Cliente</th>
+                        <th className="py-2.5 px-4 font-semibold">Módulo</th>
+                        <th className="py-2.5 px-4 font-semibold">Usuarios</th>
+                        <th className="py-2.5 px-4 font-semibold">Estado</th>
+                        <th className="py-2.5 px-4 font-semibold text-right">
+                          Acciones
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className={`divide-y ${theme.borderClass}`}>
+                      {clients.map((acc) => (
+                        <tr key={acc.id}>
+                          <td className="py-3 px-4">
+                            <div className="font-semibold flex items-center gap-2">
+                              {acc.logoUrl && (
+                                <img
+                                  src={acc.logoUrl}
+                                  alt={acc.clientName}
+                                  className="h-7 w-7 rounded-lg border border-slate-200 bg-white object-contain p-0.5 shrink-0"
+                                />
+                              )}
+                              <span>{acc.clientName}</span>
                             </div>
-                            <p className={theme.textMuted}>
-                              Titular: <strong>{acc.ownerName}</strong> ·{" "}
-                              {acc.email}
-                            </p>
-                            <p className={theme.textMuted}>
-                              Módulo: <strong>{acc.planName}</strong> ($
-                              {acc.monthlyPriceUsd}/mes) · Vence: {acc.dueDate} ·
-                              Usuarios: {acc.users.length}/{acc.userLimit}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <button
-                            type="button"
-                            onClick={() => openEditClient(acc)}
-                            className={`rounded-lg border ${theme.borderClass} px-3 py-1.5 font-semibold hover:opacity-80`}
-                          >
-                            Editar
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleEnterClientModule(acc)}
-                            style={{ backgroundColor: theme.accentHex }}
-                            className="rounded-lg px-3 py-1.5 font-semibold text-white hover:opacity-95"
-                          >
-                            Módulo
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void handleDeleteClient(acc)}
-                            className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 font-semibold text-rose-700 hover:bg-rose-100"
-                          >
-                            Eliminar
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                            <div className={`text-[11px] ${theme.textMuted}`}>
+                              {acc.ownerName} · vence {acc.dueDate}
+                            </div>
+                          </td>
+                          <td className="py-3 px-4">
+                            <div className="font-medium">{acc.planName}</div>
+                            <div className={`text-[11px] ${theme.textMuted}`}>
+                              ${acc.monthlyPriceUsd}/mes
+                            </div>
+                          </td>
+                          <td className="py-3 px-4">
+                            {acc.users.length} / {acc.userLimit}
+                          </td>
+                          <td className="py-3 px-4">
+                            <span
+                              className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${badgeStyle(
+                                acc.status
+                              )}`}
+                            >
+                              {acc.status}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => handleEnterClientModule(acc)}
+                              style={{ backgroundColor: theme.accentHex }}
+                              className="rounded-lg px-2.5 py-1 text-[11px] font-semibold text-white hover:opacity-90"
+                            >
+                              Módulos y Usuarios
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEditClient(acc)}
+                              className={`rounded-lg border ${theme.borderClass} px-2.5 py-1 text-[11px] font-semibold hover:opacity-80`}
+                            >
+                              Editar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteClient(acc)}
+                              className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+                            >
+                              Eliminar
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               </div>
-            )}
+            </div>
+          )}
 
-            {ownerMenu === "Módulos por Cliente" && (
-              <div className="space-y-5 text-xs">
-                <section
-                  style={{ backgroundColor: theme.surfaceBg }}
-                  className={`border ${theme.borderClass} rounded-2xl p-5 shadow-xs space-y-4`}
+          {isOwner && ownerMenu === "Módulos por Cliente" && (
+            <div className="space-y-5">
+              <div
+                style={{ backgroundColor: theme.surfaceBg }}
+                className={`rounded-2xl border ${theme.borderClass} p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3`}
+              >
+                <div>
+                  <span className={`text-xs ${theme.textMuted}`}>
+                    Cliente seleccionado
+                  </span>
+                  <h2 className="text-sm font-bold flex items-center gap-2">
+                    {selectedClient?.logoUrl && (
+                      <img
+                        src={selectedClient.logoUrl}
+                        alt={selectedClient.clientName}
+                        className="h-8 w-8 rounded-lg border border-slate-200 bg-white object-contain p-0.5 shrink-0"
+                      />
+                    )}
+                    <span>
+                      {selectedClient?.clientName} · {selectedClient?.planName}
+                    </span>
+                  </h2>
+                </div>
+
+                <select
+                  value={selectedClientId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    persistSelectedClient(nextId);
+                    const found = clients.find((c) => c.id === nextId);
+                    if (found?.users[0])
+                      setPasswordTargetUserId(found.users[0].id);
+                  }}
+                  className={`rounded-xl border ${theme.borderClass} px-3 py-2 text-xs font-medium outline-none ${
+                    theme.isDark
+                      ? "bg-slate-800 text-slate-100"
+                      : "bg-slate-50 text-slate-800"
+                  }`}
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
+                  {clients.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.clientName} ({c.planName})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {SAAS_MODULES.map((mod) => {
+                  const isSelected = selectedModuleId === mod.id;
+                  const isAssigned = selectedClient?.planName === mod.name;
+
+                  return (
+                    <div
+                      key={mod.id}
+                      onClick={() => setSelectedModuleId(mod.id)}
+                      style={{
+                        backgroundColor: theme.surfaceBg,
+                        borderColor: isSelected ? theme.accentHex : undefined,
+                      }}
+                      className={`cursor-pointer rounded-2xl border-2 p-5 transition shadow-2xs flex flex-col justify-between ${
+                        isSelected ? "" : theme.borderClass
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-2">
+                          <span className="text-xs font-bold uppercase tracking-wider text-sky-600">
+                            {mod.id}
+                          </span>
+                          {isAssigned && (
+                            <span className="rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-semibold">
+                              Activo en cliente
+                            </span>
+                          )}
+                        </div>
+                        <h3 className="text-base font-bold">{mod.name}</h3>
+                        <p className="text-xl font-extrabold mt-1">
+                          ${mod.priceUsd}
+                          <span
+                            className={`text-xs font-normal ${theme.textMuted}`}
+                          >
+                            {" "}
+                            / mes · hasta {mod.maxUsers} usuarios
+                          </span>
+                        </p>
+                        <p
+                          className={`mt-2.5 text-xs leading-relaxed ${theme.textMuted}`}
+                        >
+                          {mod.summary}
+                        </p>
+                      </div>
+
+                      <div className="mt-4 pt-3 border-t border-slate-200/60 flex items-center justify-between gap-2">
+                        <span className={`text-[11px] ${theme.textMuted}`}>
+                          {isSelected ? "Seleccionado" : "Ver detalle"}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (!selectedClient) return;
+                            persistClientsState((prev) =>
+                              prev.map((acc) =>
+                                acc.id === selectedClient.id
+                                  ? {
+                                      ...acc,
+                                      planName: mod.name,
+                                      monthlyPriceUsd: mod.priceUsd,
+                                      moduleIds: [mod.id],
+                                      userLimit: mod.maxUsers,
+                                    }
+                                  : acc
+                              )
+                            );
+                            setSelectedModuleId(mod.id);
+                            setActionFeedback(
+                              `${mod.name} asignado a ${selectedClient.clientName}.`
+                            );
+                          }}
+                          style={{ backgroundColor: theme.accentHex }}
+                          className="rounded-lg px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95"
+                        >
+                          Asignar Módulo
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div
+                style={{ backgroundColor: theme.surfaceBg }}
+                className={`rounded-2xl border ${theme.borderClass} p-5 space-y-2`}
+              >
+                <h3 className="text-sm font-bold">
+                  Alcance de Datos y Permisos — {selectedModule.name}
+                </h3>
+                <p className={`text-xs leading-relaxed ${theme.textMuted}`}>
+                  {selectedModule.dataAndPermissions}
+                </p>
+              </div>
+
+              {selectedClient && (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                  <div
+                    style={{ backgroundColor: theme.surfaceBg }}
+                    className={`lg:col-span-5 rounded-2xl border ${theme.borderClass} p-5 space-y-4`}
+                  >
                     <div>
-                      <h2 className="text-base font-bold">
-                        Catálogo de Módulos y Asignación a Cliente
-                      </h2>
-                      <p className={theme.textMuted}>
-                        Selecciona un cliente y revisa qué información y
-                        permisos habilita cada módulo.
+                      <h3 className="text-sm font-bold">
+                        Crear Usuario para {selectedClient.clientName}
+                      </h3>
+                      <p className={`text-xs ${theme.textMuted}`}>
+                        Registrados: {selectedClient.users.length} de{" "}
+                        {selectedClient.userLimit} permitidos.
                       </p>
                     </div>
 
-                    <select
-                      value={selectedClient?.id || ""}
-                      onChange={(e) => persistSelectedClient(e.target.value)}
-                      className={`rounded-xl border ${theme.borderClass} px-3.5 py-2 text-xs font-semibold ${
-                        theme.isDark
-                          ? "bg-slate-800 text-slate-100"
-                          : "bg-slate-50 text-slate-900"
-                      }`}
-                    >
-                      {clients.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.clientName} ({c.planName})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    {SAAS_MODULES.map((mod) => {
-                      const isSelected = selectedModule.id === mod.id;
-                      const isAssignedToClient =
-                        selectedClient?.planName === mod.name;
-                      return (
-                        <div
-                          key={mod.id}
-                          style={{
-                            backgroundColor: isSelected
-                              ? theme.surfaceSoftBg
-                              : theme.surfaceBg,
-                            borderColor: isSelected
-                              ? theme.accentHex
-                              : undefined,
-                          }}
-                          className={`border ${theme.borderClass} rounded-2xl p-4 flex flex-col justify-between gap-3`}
-                        >
-                          <div className="space-y-2">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-bold text-sm">
-                                {mod.name}
-                              </span>
-                              <span
-                                style={{ color: theme.accentHex }}
-                                className="font-extrabold text-sm"
-                              >
-                                ${mod.priceUsd}/mes
-                              </span>
-                            </div>
-
-                            {isAssignedToClient && (
-                              <span className="inline-block rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-semibold">
-                                Asignado a {selectedClient?.clientName}
-                              </span>
-                            )}
-
-                            <p className={theme.textMuted}>{mod.summary}</p>
-                            <p className="font-medium">{mod.dataAndPermissions}</p>
-                          </div>
-
-                          <div className="flex items-center gap-2 pt-2">
-                            <button
-                              type="button"
-                              onClick={() => setSelectedModuleId(mod.id)}
-                              className={`flex-1 rounded-xl border ${theme.borderClass} px-3 py-2 font-semibold`}
-                            >
-                              Ver Detalle
-                            </button>
-                            {selectedClient && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  persistClientsState((prev) =>
-                                    prev.map((acc) =>
-                                      acc.id === selectedClient.id
-                                        ? {
-                                            ...acc,
-                                            planName: mod.name,
-                                            monthlyPriceUsd: mod.priceUsd,
-                                            userLimit: mod.maxUsers,
-                                            moduleIds: [mod.id],
-                                          }
-                                        : acc
-                                    )
-                                  );
-                                  setActionFeedback(
-                                    `Módulo "${mod.name}" asignado a ${selectedClient.clientName}.`
-                                  );
-                                }}
-                                style={{ backgroundColor: theme.accentHex }}
-                                className="flex-1 rounded-xl px-3 py-2 font-semibold text-white"
-                              >
-                                Asignar
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </section>
-
-                {selectedClient && (
-                  <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
                     <form
                       onSubmit={handleCreateUserForClient}
-                      style={{ backgroundColor: theme.surfaceBg }}
-                      className={`lg:col-span-6 border ${theme.borderClass} rounded-2xl p-5 shadow-xs space-y-3.5`}
+                      className="space-y-3 text-xs"
                     >
-                      <div className="flex items-center justify-between">
-                        <h3 className="text-sm font-bold">
-                          Crear Usuario para {selectedClient.clientName}
-                        </h3>
-                        <span className={theme.textMuted}>
-                          {selectedClient.users.length}/{selectedClient.userLimit}{" "}
-                          usuarios
-                        </span>
-                      </div>
-
                       <div>
-                        <label className="block font-semibold mb-1">
+                        <label
+                          className={`block font-medium mb-1 ${theme.textMuted}`}
+                        >
                           Nombre Completo
                         </label>
                         <input
                           type="text"
                           value={newUserName}
                           onChange={(e) => setNewUserName(e.target.value)}
-                          placeholder="Ej. Dr. Luis González"
+                          placeholder="Ej. Dra. Sofía Méndez"
                           className={inputBaseClass}
                           required
                         />
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                         <div>
-                          <label className="block font-semibold mb-1">
+                          <label
+                            className={`block font-medium mb-1 ${theme.textMuted}`}
+                          >
                             Usuario de Acceso
                           </label>
                           <input
                             type="text"
                             value={newUsername}
                             onChange={(e) => setNewUsername(e.target.value)}
-                            placeholder="Ej. lgonzalez"
+                            placeholder="Ej. smendez.ped"
                             className={inputBaseClass}
                             required
                           />
                         </div>
-
                         <div>
-                          <label className="block font-semibold mb-1">
-                            Rol Operativo
+                          <label
+                            className={`block font-medium mb-1 ${theme.textMuted}`}
+                          >
+                            Clave Inicial
+                          </label>
+                          <div className="relative">
+                            <input
+                              type={showNewUserPassword ? "text" : "password"}
+                              value={newUserPassword}
+                              onChange={(e) => setNewUserPassword(e.target.value)}
+                              placeholder="Mín. 4 caracteres"
+                              className={`${inputBaseClass} pr-9`}
+                              required
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowNewUserPassword((v) => !v)}
+                              title={showNewUserPassword ? "Ocultar clave" : "Ver clave"}
+                              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800"
+                            >
+                              <EyeToggleIcon visible={showNewUserPassword} />
+                            </button>
+                          </div>
+                        </div>
+                        <div>
+                          <label
+                            className={`block font-medium mb-1 ${theme.textMuted}`}
+                          >
+                            Rol
                           </label>
                           <select
                             value={newUserRole}
@@ -7356,449 +7480,539 @@ export default function Page() {
                             <option value="Médico">Médico</option>
                             <option value="Recepción">Recepción</option>
                             <option value="Enfermería">Enfermería</option>
-                            <option value="Administrador">
-                              Administrador
+                            <option value="Administrador Cliente">
+                              Administrador Cliente
                             </option>
                           </select>
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="block font-semibold mb-1">
-                          Clave Inicial
-                        </label>
-                        <div className="relative">
-                          <input
-                            type={showNewUserPassword ? "text" : "password"}
-                            value={newUserPassword}
-                            onChange={(e) => setNewUserPassword(e.target.value)}
-                            placeholder="Mínimo 4 caracteres"
-                            className={`${inputBaseClass} pr-9`}
-                            required
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowNewUserPassword((v) => !v)}
-                            title={
-                              showNewUserPassword
-                                ? "Ocultar clave"
-                                : "Ver clave"
-                            }
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800"
-                          >
-                            <EyeToggleIcon visible={showNewUserPassword} />
-                          </button>
                         </div>
                       </div>
 
                       <button
                         type="submit"
                         style={{ backgroundColor: theme.accentHex }}
-                        className="w-full rounded-xl px-4 py-2.5 font-bold text-white"
+                        className="w-full rounded-xl py-2 font-semibold text-white hover:opacity-95"
                       >
-                        Agregar Usuario al Cliente
+                        + Crear Usuario
                       </button>
                     </form>
 
-                    <div
-                      style={{ backgroundColor: theme.surfaceBg }}
-                      className={`lg:col-span-6 border ${theme.borderClass} rounded-2xl p-5 shadow-xs space-y-4`}
+                    <form
+                      onSubmit={handleChangeUserPassword}
+                      className={`pt-3 border-t ${theme.borderClass} space-y-2.5 text-xs`}
                     >
-                      <h3 className="text-sm font-bold">
-                        Usuarios y Cambio de Clave ({selectedClient.clientName})
-                      </h3>
-
-                      <form
-                        onSubmit={handleChangeUserPassword}
-                        className="space-y-3"
+                      <span className="font-semibold block">
+                        Cambiar Clave de Usuario
+                      </span>
+                      <select
+                        value={passwordTargetUserId}
+                        onChange={(e) => setPasswordTargetUserId(e.target.value)}
+                        className={inputBaseClass}
                       >
-                        <div>
-                          <label className="block font-semibold mb-1">
-                            Seleccionar Usuario
-                          </label>
-                          <select
-                            value={passwordTargetUserId}
-                            onChange={(e) =>
-                              setPasswordTargetUserId(e.target.value)
-                            }
-                            className={inputBaseClass}
+                        {selectedClient.users.map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.name} (@{u.username})
+                          </option>
+                        ))}
+                      </select>
+                      <div className="flex gap-2">
+                        <div className="relative flex-1">
+                          <input
+                            type={showNextPassword ? "text" : "password"}
+                            value={nextPasswordValue}
+                            onChange={(e) => setNextPasswordValue(e.target.value)}
+                            placeholder="Nueva clave"
+                            className={`${inputBaseClass} pr-9`}
+                            required
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowNextPassword((v) => !v)}
+                            title={showNextPassword ? "Ocultar clave" : "Ver clave"}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800"
                           >
-                            {selectedClient.users.map((u) => (
-                              <option key={u.id} value={u.id}>
-                                {u.name} (@{u.username}) · {u.roleLabel}
-                              </option>
-                            ))}
-                          </select>
+                            <EyeToggleIcon visible={showNextPassword} />
+                          </button>
                         </div>
-
-                        <div>
-                          <label className="block font-semibold mb-1">
-                            Nueva Clave
-                          </label>
-                          <div className="relative">
-                            <input
-                              type={showNextPassword ? "text" : "password"}
-                              value={nextPasswordValue}
-                              onChange={(e) =>
-                                setNextPasswordValue(e.target.value)
-                              }
-                              placeholder="Escribe la nueva clave"
-                              className={`${inputBaseClass} pr-9`}
-                              required
-                            />
-                            <button
-                              type="button"
-                              onClick={() => setShowNextPassword((v) => !v)}
-                              title={
-                                showNextPassword
-                                  ? "Ocultar clave"
-                                  : "Ver clave"
-                              }
-                              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800"
-                            >
-                              <EyeToggleIcon visible={showNextPassword} />
-                            </button>
-                          </div>
-                        </div>
-
                         <button
                           type="submit"
-                          style={{ backgroundColor: theme.accentHex }}
-                          className="w-full rounded-xl px-4 py-2.5 font-bold text-white"
+                          className={`rounded-xl border ${theme.borderClass} px-3.5 py-2 font-semibold hover:opacity-80`}
                         >
-                          Actualizar Clave
+                          Actualizar
                         </button>
-                      </form>
-
-                      <div className="space-y-2 pt-2">
-                        {selectedClient.users.map((u) => (
-                          <div
-                            key={u.id}
-                            style={{ backgroundColor: theme.surfaceSoftBg }}
-                            className={`border ${theme.borderClass} rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2`}
-                          >
-                            <div>
-                              <p className="font-semibold">{u.name}</p>
-                              <p className={theme.textMuted}>
-                                @{u.username} · {u.roleLabel}
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-slate-200/70 text-slate-800">
-                                {revealedTableUserIds[u.id]
-                                  ? u.password || "••••"
-                                  : "••••"}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setRevealedTableUserIds((prev) => ({
-                                    ...prev,
-                                    [u.id]: !prev[u.id],
-                                  }))
-                                }
-                                title={
-                                  revealedTableUserIds[u.id]
-                                    ? "Ocultar clave"
-                                    : "Ver clave"
-                                }
-                                className="p-1 text-slate-500 hover:text-slate-800"
-                              >
-                                <EyeToggleIcon
-                                  visible={Boolean(revealedTableUserIds[u.id])}
-                                />
-                              </button>
-                              <span className="rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-semibold">
-                                {u.active ? "Activo" : "Inactivo"}
-                              </span>
-                            </div>
-                          </div>
-                        ))}
                       </div>
+                    </form>
+                  </div>
+
+                  <div
+                    style={{ backgroundColor: theme.surfaceBg }}
+                    className={`lg:col-span-7 rounded-2xl border ${theme.borderClass} overflow-hidden`}
+                  >
+                    <div className={`px-5 py-3.5 border-b ${theme.borderClass}`}>
+                      <h3 className="text-sm font-bold">
+                        Usuarios Registrados del Cliente
+                      </h3>
                     </div>
-                  </section>
-                )}
-              </div>
-            )}
-          </main>
-        </div>
-      </div>
-    );
-  }
 
-  const currentNavMeta =
-    CLINICAL_NAV.find((n) => n.name === clinicalTab) || CLINICAL_NAV[0];
-
-  const isPatientsModule = clinicalTab === "Pacientes";
-  const displayHeaders = isPatientsModule
-    ? effectiveHeaders.slice(0, 7)
-    : effectiveHeaders.slice(0, 6);
-
-  const filteredRecords = records.filter((row, idx) => {
-    const q = searchTerm.trim().toLowerCase();
-    if (!q) return true;
-    const enriched = enrichRowWithClientInfo(
-      row,
-      idx,
-      patientOptions,
-      clinicalTab
-    );
-    return Object.values(enriched).some((val) =>
-      String(val ?? "").toLowerCase().includes(q)
-    );
-  });
-
-  const canEditTab = EDITABLE_MODULES.has(clinicalTab);
-  const canDeleteTab = DELETABLE_MODULES.has(clinicalTab);
-
-  return (
-    <div
-      style={{ backgroundColor: theme.canvasBg }}
-      className={`min-h-screen transition-colors ${theme.textPrimary}`}
-    >
-      {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div
-            onClick={() => setMobileMenuOpen(false)}
-            className="fixed inset-0 bg-slate-950/50"
-            aria-hidden="true"
-          />
-          {renderSidebar(true)}
-        </div>
-      )}
-
-      <div className="flex min-h-screen">
-        {renderSidebar(false)}
-
-        <main className="flex-1 max-w-7xl mx-auto p-4 md:p-6 space-y-5 min-w-0">
-          <header
-            style={{ backgroundColor: theme.surfaceBg }}
-            className={`border ${theme.borderClass} rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs`}
-          >
-            <div className="flex items-center gap-3">
-              {!sidebarOpen && renderHamburgerButton(false)}
-              {selectedClient?.logoUrl && (
-                <img
-                  src={selectedClient.logoUrl}
-                  alt={selectedClient.clientName}
-                  className="h-11 w-11 rounded-xl object-contain border border-slate-200 bg-white p-1 shrink-0"
-                />
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-xs">
+                        <thead>
+                          <tr
+                            style={{ backgroundColor: theme.surfaceSoftBg }}
+                            className={`border-b ${theme.borderClass} ${theme.textMuted}`}
+                          >
+                            <th className="py-2.5 px-4 font-semibold">Nombre</th>
+                            <th className="py-2.5 px-4 font-semibold">
+                              Usuario
+                            </th>
+                            <th className="py-2.5 px-4 font-semibold">
+                              Clave
+                            </th>
+                            <th className="py-2.5 px-4 font-semibold">Rol</th>
+                            <th className="py-2.5 px-4 font-semibold">Estado</th>
+                            <th className="py-2.5 px-4 font-semibold text-right">
+                              Acción
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className={`divide-y ${theme.borderClass}`}>
+                          {selectedClient.users.map((u) => {
+                            const isPassShown = Boolean(revealedTableUserIds[u.id]);
+                            return (
+                            <tr key={u.id}>
+                              <td className="py-3 px-4 font-semibold">
+                                {u.name}
+                              </td>
+                              <td className="py-3 px-4 font-mono text-[11px]">
+                                @{u.username}
+                              </td>
+                              <td className="py-3 px-4 font-mono text-[11px]">
+                                <div className="inline-flex items-center gap-1.5">
+                                  <span>
+                                    {isPassShown ? u.password || "—" : "••••"}
+                                  </span>
+                                  {u.password && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setRevealedTableUserIds((prev) => ({
+                                          ...prev,
+                                          [u.id]: !prev[u.id],
+                                        }))
+                                      }
+                                      title={isPassShown ? "Ocultar clave" : "Ver clave"}
+                                      className="text-slate-500 hover:text-slate-800"
+                                    >
+                                      <EyeToggleIcon visible={isPassShown} />
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="py-3 px-4">{u.roleLabel}</td>
+                              <td className="py-3 px-4">
+                                <span
+                                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${badgeStyle(
+                                    u.active ? "Activo" : "Suspendido"
+                                  )}`}
+                                >
+                                  {u.active ? "Activo" : "Inactivo"}
+                                </span>
+                              </td>
+                              <td className="py-3 px-4 text-right space-x-2 whitespace-nowrap">
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const nextActive = !u.active;
+                                    persistClientsState((prev) =>
+                                      prev.map((acc) =>
+                                        acc.id === selectedClient.id
+                                          ? {
+                                              ...acc,
+                                              users: acc.users.map((item) =>
+                                                item.id === u.id
+                                                  ? { ...item, active: nextActive }
+                                                  : item
+                                              ),
+                                            }
+                                          : acc
+                                      )
+                                    );
+                                    try {
+                                      await fetch("/api/saas-crm", {
+                                        method: "POST",
+                                        headers: { "Content-Type": "application/json" },
+                                        body: JSON.stringify({
+                                          accion: "guardar_usuario",
+                                          usuarioId: u.id,
+                                          clienteId: selectedClient.id,
+                                          nombre: u.name,
+                                          usuario: u.username,
+                                          clave: u.password,
+                                          rol: u.roleLabel,
+                                          estado: nextActive ? "Activo" : "Inactivo",
+                                        }),
+                                      });
+                                    } catch {
+                                      // Respaldado en localStorage
+                                    }
+                                  }}
+                                  className="text-[11px] font-semibold text-sky-600 hover:underline"
+                                >
+                                  {u.active ? "Desactivar" : "Activar"}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    persistClientsState((prev) =>
+                                      prev.map((acc) =>
+                                        acc.id === selectedClient.id
+                                          ? {
+                                              ...acc,
+                                              users: acc.users.filter(
+                                                (item) => item.id !== u.id
+                                              ),
+                                            }
+                                          : acc
+                                      )
+                                    );
+                                    setActionFeedback(
+                                      `Usuario "@${u.username}" eliminado de ${selectedClient.clientName}.`
+                                    );
+                                    try {
+                                      await fetch("/api/saas-crm", {
+                                        method: "POST",
+                                        headers: { "Content-Type": "application/json" },
+                                        body: JSON.stringify({
+                                          accion: "eliminar_usuario",
+                                          usuarioId: u.id,
+                                          clienteId: selectedClient.id,
+                                        }),
+                                      });
+                                    } catch {
+                                      // Respaldado en localStorage
+                                    }
+                                  }}
+                                  className="text-[11px] font-semibold text-rose-600 hover:underline"
+                                >
+                                  Eliminar
+                                </button>
+                              </td>
+                            </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
               )}
-              <div>
-                <span
-                  style={{ color: theme.accentHex }}
-                  className="text-[11px] font-bold uppercase tracking-wider block"
-                >
-                  {selectedClient?.clientName || clientSession?.clientName} ·{" "}
-                  {selectedClient?.planName || clientSession?.planName}
-                </span>
-                <h1 className="text-lg md:text-xl font-bold">
-                  {currentNavMeta.name}
-                </h1>
-                <p className={`text-xs ${theme.textMuted}`}>
-                  {currentNavMeta.subtitle}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {clinicalTab === "Presupuestos y Caja" && (
-                <button
-                  type="button"
-                  onClick={openNewBillingModal}
-                  style={{ backgroundColor: theme.accentHex }}
-                  className="rounded-xl px-3.5 py-2 text-xs font-bold text-white shadow-2xs hover:opacity-95"
-                >
-                  + Registrar Cobro / Presupuesto
-                </button>
-              )}
-
-              {clinicalTab === "Inventario Vacunas e Insumos" && (
-                <button
-                  type="button"
-                  onClick={openNewInventoryModal}
-                  style={{ backgroundColor: theme.accentHex }}
-                  className="rounded-xl px-3.5 py-2 text-xs font-bold text-white shadow-2xs hover:opacity-95"
-                >
-                  + Nuevo Ítem
-                </button>
-              )}
-
-              {canEditTab && (
-                <button
-                  type="button"
-                  onClick={openCreateModal}
-                  style={{ backgroundColor: theme.accentHex }}
-                  className="rounded-xl px-3.5 py-2 text-xs font-bold text-white shadow-2xs hover:opacity-95"
-                >
-                  + Nuevo Registro
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => {
-                  setDocsInitialType("Récipe Médico");
-                  setDocsInitialPatientId(patientOptions[0]?.id);
-                  setDocsInitialConsultationId(undefined);
-                  setDocsInitialDiagnosisText(undefined);
-                  setDocsInitialWeightKg(undefined);
-                  setDocsInitialContentText(undefined);
-                  setDocsModalOpen(true);
-                }}
-                style={{ borderColor: theme.accentHex, color: theme.accentHex }}
-                className="rounded-xl border px-3.5 py-2 text-xs font-semibold hover:opacity-80"
-              >
-                Récipes y Órdenes PDF
-              </button>
-            </div>
-          </header>
-
-          {actionFeedback && (
-            <div
-              style={{ backgroundColor: theme.surfaceBg }}
-              className={`border ${theme.borderClass} rounded-2xl px-4 py-3 text-xs font-semibold flex items-center justify-between gap-3`}
-            >
-              <span>{actionFeedback}</span>
-              <button
-                type="button"
-                onClick={() => setActionFeedback("")}
-                className={theme.textMuted}
-              >
-                Cerrar
-              </button>
             </div>
           )}
 
-          {clinicalTab === "Configuracion" ? (
-            <section
-              style={{ backgroundColor: theme.surfaceBg }}
-              className={`border ${theme.borderClass} rounded-2xl p-6 shadow-xs space-y-5 text-xs`}
-            >
-              <div>
-                <h2 className="text-base font-bold">
-                  Apariencia y Tema del CRM Clínico
-                </h2>
-                <p className={theme.textMuted}>
-                  Personaliza la paleta de colores de la barra lateral y del
-                  área de trabajo.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                {(Object.keys(THEME_PRESETS) as ThemePresetId[]).map((key) => {
-                  const preset = THEME_PRESETS[key];
-                  const active = themeId === key;
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => persistTheme(key)}
-                      style={{
-                        backgroundColor: theme.surfaceSoftBg,
-                        borderColor: active ? theme.accentHex : undefined,
-                      }}
-                      className={`border ${theme.borderClass} rounded-2xl p-4 text-left space-y-3 transition`}
-                    >
-                      <div className="flex items-center gap-2">
-                        <span
-                          style={{ backgroundColor: preset.sidebarBg }}
-                          className="h-6 w-6 rounded-lg inline-block border border-black/10"
-                        />
-                        <span
-                          style={{ backgroundColor: preset.accentHex }}
-                          className="h-6 w-6 rounded-lg inline-block border border-black/10"
-                        />
-                        <span
-                          style={{ backgroundColor: preset.canvasBg }}
-                          className="h-6 w-6 rounded-lg inline-block border border-black/20"
-                        />
-                      </div>
-                      <div className="font-bold text-sm">{preset.name}</div>
-                      <div className={theme.textMuted}>
-                        {active ? "Tema activo" : "Aplicar tema"}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-          ) : clinicalTab === "Presupuestos y Caja" ? (
-            <div className="space-y-5 text-xs">
-              <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div
-                  style={{ backgroundColor: theme.surfaceBg }}
-                  className={`border ${theme.borderClass} rounded-2xl p-4 shadow-xs`}
-                >
-                  <p className={`font-semibold ${theme.textMuted}`}>
-                    Ingresos Cobrados ({billingMetrics.paidCount} pagos)
-                  </p>
-                  <p className="text-2xl font-extrabold mt-1 text-emerald-700">
-                    ${billingMetrics.paidUsd.toFixed(2)} USD
-                  </p>
-                  <p className={`text-[11px] mt-1 ${theme.textMuted}`}>
-                    Equivalente BCV ({formattedBcvRate} Bs/$): Bs.{" "}
-                    {formatBs(billingMetrics.paidUsd)}
-                  </p>
-                </div>
-
-                <div
-                  style={{ backgroundColor: theme.surfaceBg }}
-                  className={`border ${theme.borderClass} rounded-2xl p-4 shadow-xs`}
-                >
-                  <p className={`font-semibold ${theme.textMuted}`}>
-                    Presupuestos / Pendientes ({billingMetrics.pendingCount})
-                  </p>
-                  <p className="text-2xl font-extrabold mt-1 text-amber-700">
-                    ${billingMetrics.pendingUsd.toFixed(2)} USD
-                  </p>
-                  <p className={`text-[11px] mt-1 ${theme.textMuted}`}>
-                    Equivalente BCV: Bs. {formatBs(billingMetrics.pendingUsd)}
-                  </p>
-                </div>
-
-                <div
-                  style={{ backgroundColor: theme.surfaceBg }}
-                  className={`border ${theme.borderClass} rounded-2xl p-4 shadow-xs`}
-                >
-                  <p className={`font-semibold ${theme.textMuted}`}>
-                    Desglose por Servicio
-                  </p>
-                  <p className="text-sm font-bold mt-1.5">
-                    Consultas: ${billingMetrics.consultUsd.toFixed(2)} · Otros
-                    Servicios: ${billingMetrics.otherServicesUsd.toFixed(2)}
-                  </p>
-                  <p className={`text-[11px] mt-1 ${theme.textMuted}`}>
-                    PM: ${billingMetrics.byMethod.pagoMovil.toFixed(2)} ·
-                    Zelle: ${billingMetrics.byMethod.zelle.toFixed(2)} ·
-                    Efectivo: ${billingMetrics.byMethod.efectivo.toFixed(2)}
-                  </p>
-                </div>
-              </section>
-
-              <section
+          {!isOwner && clinicalTab === "Configuracion" && (
+            <div className="max-w-3xl space-y-5">
+              <div
                 style={{ backgroundColor: theme.surfaceBg }}
-                className={`border ${theme.borderClass} rounded-2xl p-5 shadow-xs space-y-4`}
+                className={`rounded-2xl border ${theme.borderClass} p-5 space-y-4`}
+              >
+                <div>
+                  <h2 className="text-sm font-bold">
+                    Apariencia y Tema del CRM
+                  </h2>
+                  <p className={`text-xs ${theme.textMuted}`}>
+                    Selecciona el esquema visual de tu espacio de trabajo.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {(Object.keys(THEME_PRESETS) as ThemePresetId[]).map(
+                    (presetKey) => {
+                      const preset = THEME_PRESETS[presetKey];
+                      const active = themeId === presetKey;
+
+                      return (
+                        <button
+                          key={presetKey}
+                          type="button"
+                          onClick={() => persistTheme(presetKey)}
+                          style={{
+                            borderColor: active
+                              ? theme.accentHex
+                              : undefined,
+                          }}
+                          className={`text-left rounded-xl border-2 p-3.5 transition flex items-center justify-between ${
+                            active ? "" : theme.borderClass
+                          }`}
+                        >
+                          <div className="flex items-center gap-3">
+                            <span
+                              style={{ backgroundColor: preset.sidebarBg }}
+                              className="w-7 h-7 rounded-lg shrink-0 border border-black/10"
+                            />
+                            <div>
+                              <div className="text-xs font-bold">
+                                {preset.name}
+                              </div>
+                              <div
+                                className={`text-[11px] ${theme.textMuted}`}
+                              >
+                                {preset.isDark
+                                  ? "Modo oscuro"
+                                  : "Modo claro"}
+                              </div>
+                            </div>
+                          </div>
+                          {active && (
+                            <span
+                              style={{ color: theme.accentHex }}
+                              className="text-xs font-bold"
+                            >
+                              Activo
+                            </span>
+                          )}
+                        </button>
+                      );
+                    }
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {!isOwner && clinicalTab === "Presupuestos y Caja" && (
+            <div className="space-y-5">
+              <div
+                style={{ backgroundColor: theme.surfaceBg }}
+                className={`rounded-2xl border ${theme.borderClass} p-5 space-y-4`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 flex-wrap">
+                  <div>
+                    <h2 className="text-base font-bold">
+                      Presupuestos y Movimiento de Caja
+                    </h2>
+                    <p className={`text-xs ${theme.textMuted}`}>
+                      Tasa de referencia BCV: Bs. {formattedBcvRate} por USD ·
+                      Control de cobros y presupuestos
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void loadClinicalSheet(clinicalTab, undefined, true)
+                      }
+                      className={`rounded-xl border ${theme.borderClass} px-3 py-2 text-xs font-semibold hover:opacity-80`}
+                    >
+                      Actualizar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={openNewBillingModal}
+                      style={{ backgroundColor: theme.accentHex }}
+                      className="rounded-xl px-4 py-2 text-xs font-semibold text-white hover:opacity-95"
+                    >
+                      + Registrar Cobro / Presupuesto
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="rounded-2xl bg-emerald-50/90 border border-emerald-200 p-4">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-emerald-900">
+                        Ingresos Cobrados ({billingMetrics.paidCount})
+                      </span>
+                      <span className="text-base">💵</span>
+                    </div>
+                    <div className="text-2xl font-extrabold text-emerald-950 mt-1">
+                      ${billingMetrics.paidUsd.toFixed(2)}
+                    </div>
+                    <div className="text-xs font-semibold text-emerald-700 mt-0.5">
+                      Bs. {formatBs(billingMetrics.paidUsd)}
+                    </div>
+                    <div className="text-[11px] text-emerald-800/80 mt-2">
+                      PM: ${billingMetrics.byMethod.pagoMovil} · Zelle: $
+                      {billingMetrics.byMethod.zelle} · Efectivo: $
+                      {billingMetrics.byMethod.efectivo}
+                    </div>
+                  </div>
+
+                  <div className="rounded-2xl bg-amber-50/90 border border-amber-200 p-4">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-amber-900">
+                        Presupuestos ({billingMetrics.pendingCount})
+                      </span>
+                      <span className="text-base">⏳</span>
+                    </div>
+                    <div className="text-2xl font-extrabold text-amber-950 mt-1">
+                      ${billingMetrics.pendingUsd.toFixed(2)}
+                    </div>
+                    <div className="text-xs font-semibold text-amber-800 mt-0.5">
+                      Bs. {formatBs(billingMetrics.pendingUsd)}
+                    </div>
+                    <div className="text-[11px] text-amber-800/80 mt-2">
+                      Pendientes por confirmar o cancelar
+                    </div>
+                  </div>
+
+                  <div className="rounded-2xl bg-sky-50/90 border border-sky-200 p-4">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-sky-900">
+                        Consultas vs Otros Servicios
+                      </span>
+                      <span className="text-base">📊</span>
+                    </div>
+                    <div className="text-sm font-extrabold text-sky-950 mt-1.5">
+                      Consultas: ${billingMetrics.consultUsd.toFixed(2)}
+                    </div>
+                    <div className="text-sm font-extrabold text-sky-950">
+                      Otros servicios: $
+                      {billingMetrics.otherServicesUsd.toFixed(2)}
+                    </div>
+                    <div className="text-[11px] text-sky-800/80 mt-2">
+                      Desglose de facturación registrada
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div
+                style={{ backgroundColor: theme.surfaceBg }}
+                className={`rounded-2xl border ${theme.borderClass} p-5 space-y-4`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-bold">
+                      Tarifario Editable de Consultas y Servicios (USD)
+                    </h3>
+                    <p className={`text-xs ${theme.textMuted}`}>
+                      Modifica el monto en USD y presiona Enter o clic fuera para
+                      guardar.
+                    </p>
+                  </div>
+                  <span className="text-xs font-semibold text-sky-700">
+                    Tasa BCV: Bs. {formattedBcvRate}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+                  {serviceCosts.map((sc) => (
+                    <div
+                      key={sc.id}
+                      style={{ backgroundColor: theme.surfaceSoftBg }}
+                      className={`rounded-xl border ${theme.borderClass} p-3.5 flex flex-col justify-between gap-2.5`}
+                    >
+                      <div>
+                        <span className="inline-block rounded-full bg-sky-50 text-sky-700 border border-sky-200 px-2 py-0.5 text-[10px] font-semibold mb-1.5">
+                          {sc.category}
+                        </span>
+                        <div className="text-xs font-bold">{sc.serviceName}</div>
+                        <p className={`text-[11px] mt-1 ${theme.textMuted}`}>
+                          {sc.notes}
+                        </p>
+                      </div>
+
+                      <div className="pt-2 border-t border-slate-200/70 flex items-center justify-between gap-2">
+                        <label className="text-[11px] font-semibold">
+                          Monto USD:
+                        </label>
+                        <div className="flex items-center gap-1">
+                          <span className="text-xs font-bold">$</span>
+                          <input
+                            type="number"
+                            step="0.5"
+                            min="0"
+                            defaultValue={sc.priceUsd}
+                            key={`${sc.id}-${sc.priceUsd}`}
+                            onBlur={(e) =>
+                              handleUpdateServiceCostPrice(sc.id, e.target.value)
+                            }
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                handleUpdateServiceCostPrice(
+                                  sc.id,
+                                  (e.target as HTMLInputElement).value
+                                );
+                              }
+                            }}
+                            className="w-20 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-bold text-slate-900"
+                          />
+                        </div>
+                      </div>
+                      <div className={`text-[11px] font-semibold ${theme.textMuted}`}>
+                        Ref. Bs.: Bs. {formatBs(sc.priceUsd)}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {activeBillingItem && (
+                <div className="rounded-2xl bg-amber-50/90 border border-amber-200 p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 text-xs font-bold text-amber-950">
+                      <span>📌</span>
+                      <span>
+                        Seguimiento de {activeBillingItem.status}:{" "}
+                        {activeBillingItem.id} ·{" "}
+                        {activeBillingItem.patientName}
+                      </span>
+                    </div>
+                    <p className="text-xs text-amber-900">
+                      {activeBillingItem.followUpNote} —{" "}
+                      <strong>
+                        ${activeBillingItem.amountUsd.toFixed(2)}
+                      </strong>{" "}
+                      (Bs. {formatBs(activeBillingItem.amountUsd)})
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openEditBillingModal(activeBillingItem)}
+                      className="rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-950 hover:bg-amber-100"
+                    >
+                      Editar seguimiento
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setReceiptBilling(activeBillingItem)}
+                      className="rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-700"
+                    >
+                      Recibo
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div
+                style={{ backgroundColor: theme.surfaceBg }}
+                className={`rounded-2xl border ${theme.borderClass} overflow-hidden`}
+              >
+                <div
+                  className={`px-5 py-3.5 border-b ${theme.borderClass} flex flex-wrap items-center justify-between gap-3`}
+                >
+                  <div className="flex items-center gap-2">
                     {(["Todos", "Pagado", "Presupuesto"] as const).map(
-                      (flt) => (
+                      (tabOpt) => (
                         <button
-                          key={flt}
+                          key={tabOpt}
                           type="button"
-                          onClick={() => setBillingFilter(flt)}
+                          onClick={() => setBillingFilter(tabOpt)}
                           style={
-                            billingFilter === flt
-                              ? {
-                                  backgroundColor: theme.accentHex,
-                                  color: "#fff",
-                                }
+                            billingFilter === tabOpt
+                              ? { backgroundColor: theme.accentHex }
                               : undefined
                           }
-                          className={`rounded-xl px-3 py-1.5 font-semibold border ${theme.borderClass}`}
+                          className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                            billingFilter === tabOpt
+                              ? "text-white"
+                              : `border ${theme.borderClass}`
+                          }`}
                         >
-                          {flt}
+                          {tabOpt}
                         </button>
                       )
                     )}
@@ -7808,266 +8022,222 @@ export default function Page() {
                     type="text"
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    placeholder="Buscar paciente, representante, teléfono, concepto o referencia..."
-                    className={`w-full sm:w-80 rounded-xl border ${theme.borderClass} px-3.5 py-2 text-xs outline-none ${
-                      theme.isDark
-                        ? "bg-slate-800 text-slate-100"
-                        : "bg-slate-50 text-slate-900"
-                    }`}
+                    placeholder="Buscar paciente, representante, teléfono o concepto..."
+                    className={`${inputBaseClass} max-w-xs`}
                   />
                 </div>
 
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
+                  <table className="w-full text-left border-collapse text-xs">
                     <thead>
                       <tr
                         style={{ backgroundColor: theme.surfaceSoftBg }}
-                        className={`border-b ${theme.borderClass}`}
+                        className={`border-b ${theme.borderClass} ${theme.textMuted}`}
                       >
-                        <th className="py-2.5 px-3 font-semibold">ID</th>
-                        <th className="py-2.5 px-3 font-semibold">Fecha</th>
-                        <th className="py-2.5 px-3 font-semibold">Paciente</th>
-                        <th className="py-2.5 px-3 font-semibold">
-                          Representante
+                        <th className="py-2.5 px-4 font-semibold">ID</th>
+                        <th className="py-2.5 px-4 font-semibold">Fecha</th>
+                        <th className="py-2.5 px-4 font-semibold">
+                          Paciente / Representante
                         </th>
-                        <th className="py-2.5 px-3 font-semibold">Teléfono</th>
-                        <th className="py-2.5 px-3 font-semibold">
-                          Concepto / Servicio
+                        <th className="py-2.5 px-4 font-semibold">
+                          Concepto
                         </th>
-                        <th className="py-2.5 px-3 font-semibold">
-                          Monto USD / Bs
+                        <th className="py-2.5 px-4 font-semibold">
+                          Monto USD / Bs.
                         </th>
-                        <th className="py-2.5 px-3 font-semibold">Pago</th>
-                        <th className="py-2.5 px-3 font-semibold">Estado</th>
-                        <th className="py-2.5 px-3 font-semibold">Acciones</th>
+                        <th className="py-2.5 px-4 font-semibold">
+                          Método / Ref.
+                        </th>
+                        <th className="py-2.5 px-4 font-semibold">Estado</th>
+                        <th className="py-2.5 px-4 font-semibold text-right">
+                          Acciones
+                        </th>
                       </tr>
                     </thead>
-                    <tbody>
-                      {filteredBilling.map((item) => {
-                        const pat = patientOptions.find(
-                          (p) => p.id === item.patientId
-                        );
-                        const phoneVal = item.phone || pat?.phone || "—";
-                        return (
-                          <tr
-                            key={item.id}
-                            onClick={() => setActiveBillingId(item.id)}
-                            className={`border-b ${
-                              theme.borderClass
-                            } cursor-pointer ${
-                              activeBillingId === item.id ? "bg-sky-50/50" : ""
-                            }`}
-                          >
-                            <td className="py-2.5 px-3 font-mono font-semibold">
-                              {item.id}
-                            </td>
-                            <td className="py-2.5 px-3">{item.date}</td>
-                            <td className="py-2.5 px-3 font-semibold">
-                              {item.patientName}
-                            </td>
-                            <td className="py-2.5 px-3">
-                              {item.representative}
-                            </td>
-                            <td className="py-2.5 px-3">{phoneVal}</td>
-                            <td className="py-2.5 px-3">{item.concept}</td>
-                            <td className="py-2.5 px-3 font-semibold">
-                              <div>${item.amountUsd.toFixed(2)}</div>
-                              <div className={`text-[11px] ${theme.textMuted}`}>
-                                Bs. {formatBs(item.amountUsd)}
-                              </div>
-                            </td>
-                            <td className="py-2.5 px-3">
-                              <div>{item.method}</div>
-                              <div className={`text-[11px] ${theme.textMuted}`}>
-                                {item.reference}
-                              </div>
-                            </td>
-                            <td className="py-2.5 px-3">
-                              <span
-                                className={`inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${badgeStyle(
-                                  item.status
-                                )}`}
-                              >
-                                {item.status}
-                              </span>
-                            </td>
-                            <td
-                              className="py-2.5 px-3"
-                              onClick={(e) => e.stopPropagation()}
+                    <tbody className={`divide-y ${theme.borderClass}`}>
+                      {filteredBilling.map((item) => (
+                        <tr
+                          key={item.id}
+                          onClick={() => setActiveBillingId(item.id)}
+                          className={`cursor-pointer transition ${
+                            activeBillingId === item.id
+                              ? theme.isDark
+                                ? "bg-slate-800/70"
+                                : "bg-sky-50/50"
+                              : ""
+                          }`}
+                        >
+                          <td className="py-3 px-4 font-mono font-semibold">
+                            {item.id}
+                          </td>
+                          <td className="py-3 px-4 whitespace-nowrap">
+                            {item.date}
+                          </td>
+                          <td className="py-3 px-4">
+                            <div className="font-bold">{item.patientName}</div>
+                            <div className={`text-[11px] ${theme.textMuted}`}>
+                              Rep.: {item.representative}
+                              {item.phone ? ` · Tel: ${item.phone}` : ""}
+                            </div>
+                          </td>
+                          <td className="py-3 px-4">
+                            <div className="font-semibold">{item.concept}</div>
+                            <div className={`text-[11px] ${theme.textMuted}`}>
+                              {item.category}
+                            </div>
+                          </td>
+                          <td className="py-3 px-4 whitespace-nowrap">
+                            <div className="font-bold text-emerald-700">
+                              ${item.amountUsd.toFixed(2)}
+                            </div>
+                            <div className={`text-[11px] ${theme.textMuted}`}>
+                              Bs. {formatBs(item.amountUsd)}
+                            </div>
+                          </td>
+                          <td className="py-3 px-4">
+                            <div className="font-medium">{item.method}</div>
+                            <div className={`text-[11px] ${theme.textMuted}`}>
+                              Ref: {item.reference}
+                            </div>
+                          </td>
+                          <td className="py-3 px-4">
+                            <span
+                              className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${badgeStyle(
+                                item.status
+                              )}`}
                             >
-                              <div className="flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => openEditBillingModal(item)}
-                                  className={`rounded-lg border ${theme.borderClass} px-2.5 py-1 text-[11px] font-semibold`}
-                                >
-                                  Editar
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setReceiptBilling(item)}
-                                  style={{
-                                    backgroundColor: theme.accentHex,
-                                  }}
-                                  className="rounded-lg px-2.5 py-1 text-[11px] font-semibold text-white"
-                                >
-                                  Recibo
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleDeleteBillingRecord(item.id)
-                                  }
-                                  className="rounded-lg border border-rose-300 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
-                                >
-                                  Eliminar
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
+                              {item.status}
+                            </span>
+                          </td>
+                          <td
+                            onClick={(e) => e.stopPropagation()}
+                            className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => setReceiptBilling(item)}
+                              className="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700 hover:bg-sky-100"
+                            >
+                              Recibo
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEditBillingModal(item)}
+                              className={`rounded-lg border ${theme.borderClass} px-2.5 py-1 text-[11px] font-semibold hover:opacity-80`}
+                            >
+                              Editar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteBillingRecord(item.id)}
+                              className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+                            >
+                              Eliminar
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
                     </tbody>
                   </table>
                 </div>
-
-                {activeBillingItem && (
-                  <div
-                    style={{ backgroundColor: theme.surfaceSoftBg }}
-                    className={`border ${theme.borderClass} rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-2`}
-                  >
-                    <div>
-                      <span className="font-bold">
-                        Seguimiento ({activeBillingItem.id} ·{" "}
-                        {activeBillingItem.patientName}):
-                      </span>{" "}
-                      <span>{activeBillingItem.followUpNote}</span>
-                    </div>
-                    <span className={theme.textMuted}>
-                      Ref: {activeBillingItem.reference}
-                    </span>
-                  </div>
-                )}
-              </section>
-
-              <section
-                style={{ backgroundColor: theme.surfaceBg }}
-                className={`border ${theme.borderClass} rounded-2xl p-5 shadow-xs space-y-3`}
-              >
-                <div>
-                  <h3 className="text-sm font-bold">
-                    Tarifario de Costos de Servicios Clínicos
-                  </h3>
-                  <p className={theme.textMuted}>
-                    Ajusta el monto en USD de consultas y otros servicios (se
-                    calcula automáticamente en Bs. a tasa BCV {formattedBcvRate}
-                    ).
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {serviceCosts.map((sc) => (
-                    <div
-                      key={sc.id}
-                      style={{ backgroundColor: theme.surfaceSoftBg }}
-                      className={`border ${theme.borderClass} rounded-xl p-3.5 flex items-center justify-between gap-3`}
-                    >
-                      <div>
-                        <p className="font-bold">{sc.serviceName}</p>
-                        <p className={`text-[11px] ${theme.textMuted}`}>
-                          {sc.category} · {sc.notes}
-                        </p>
-                        <p className="text-[11px] font-semibold mt-1">
-                          Bs. {formatBs(sc.priceUsd)}
-                        </p>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <span className="font-bold">$</span>
-                        <input
-                          type="number"
-                          step="0.01"
-                          min="0"
-                          value={sc.priceUsd}
-                          onChange={(e) =>
-                            handleUpdateServiceCostPrice(sc.id, e.target.value)
-                          }
-                          className={`w-24 rounded-lg border ${theme.borderClass} px-2.5 py-1.5 text-xs font-semibold ${
-                            theme.isDark
-                              ? "bg-slate-800 text-slate-100"
-                              : "bg-white text-slate-900"
-                          }`}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </section>
+              </div>
             </div>
-          ) : clinicalTab === "Inventario Vacunas e Insumos" ? (
-            <div className="space-y-5 text-xs">
-              <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div
-                  style={{ backgroundColor: theme.surfaceBg }}
-                  className={`border ${theme.borderClass} rounded-2xl p-4 shadow-xs`}
-                >
-                  <p className={`font-semibold ${theme.textMuted}`}>
-                    Ítems Registrados
-                  </p>
-                  <p className="text-2xl font-extrabold mt-1">
-                    {inventoryMetrics.totalItems}
-                  </p>
-                </div>
+          )}
 
-                <div
-                  style={{ backgroundColor: theme.surfaceBg }}
-                  className={`border ${theme.borderClass} rounded-2xl p-4 shadow-xs`}
-                >
-                  <p className={`font-semibold ${theme.textMuted}`}>
-                    Alertas de Stock Crítico
-                  </p>
-                  <p className="text-2xl font-extrabold mt-1 text-amber-700">
-                    {inventoryMetrics.criticalCount}
-                  </p>
-                </div>
-
-                <div
-                  style={{ backgroundColor: theme.surfaceBg }}
-                  className={`border ${theme.borderClass} rounded-2xl p-4 shadow-xs`}
-                >
-                  <p className={`font-semibold ${theme.textMuted}`}>
-                    Valorización a Costo
-                  </p>
-                  <p className="text-2xl font-extrabold mt-1">
-                    ${inventoryMetrics.costValue.toFixed(2)}
-                  </p>
-                  <p className={`text-[11px] mt-1 ${theme.textMuted}`}>
-                    Bs. {formatBs(inventoryMetrics.costValue)}
-                  </p>
-                </div>
-
-                <div
-                  style={{ backgroundColor: theme.surfaceBg }}
-                  className={`border ${theme.borderClass} rounded-2xl p-4 shadow-xs`}
-                >
-                  <p className={`font-semibold ${theme.textMuted}`}>
-                    Valorización a PVP
-                  </p>
-                  <p className="text-2xl font-extrabold mt-1 text-emerald-700">
-                    ${inventoryMetrics.saleValue.toFixed(2)}
-                  </p>
-                  <p className={`text-[11px] mt-1 ${theme.textMuted}`}>
-                    Bs. {formatBs(inventoryMetrics.saleValue)}
-                  </p>
-                </div>
-              </section>
-
-              <section
+          {!isOwner && clinicalTab === "Inventario Vacunas e Insumos" && (
+            <div className="space-y-5">
+              <div
                 style={{ backgroundColor: theme.surfaceBg }}
-                className={`border ${theme.borderClass} rounded-2xl p-5 shadow-xs space-y-4`}
+                className={`rounded-2xl border ${theme.borderClass} p-5 space-y-4`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 flex-wrap">
+                  <div>
+                    <h2 className="text-base font-bold">
+                      Inventario de Vacunas e Insumos Médicos
+                    </h2>
+                    <p className={`text-xs ${theme.textMuted}`}>
+                      Control de existencias, lotes, entradas/salidas, alertas
+                      de stock crítico y valoración en USD / Bs.
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void loadClinicalSheet(clinicalTab, undefined, true)
+                      }
+                      className={`rounded-xl border ${theme.borderClass} px-3 py-2 text-xs font-semibold hover:opacity-80`}
+                    >
+                      Actualizar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={openNewInventoryModal}
+                      style={{ backgroundColor: theme.accentHex }}
+                      className="rounded-xl px-4 py-2 text-xs font-semibold text-white hover:opacity-95"
+                    >
+                      + Nuevo Ítem
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                  <div
+                    style={{ backgroundColor: theme.surfaceSoftBg }}
+                    className={`rounded-xl border ${theme.borderClass} p-4`}
+                  >
+                    <span className={`text-xs ${theme.textMuted}`}>
+                      Ítems en Inventario
+                    </span>
+                    <div className="text-2xl font-extrabold mt-1">
+                      {inventoryMetrics.totalItems}
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-amber-200 bg-amber-50/90 p-4">
+                    <span className="text-xs font-semibold text-amber-800">
+                      Alertas Stock Crítico
+                    </span>
+                    <div className="text-2xl font-extrabold text-amber-950 mt-1">
+                      {inventoryMetrics.criticalCount}
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-sky-200 bg-sky-50/90 p-4">
+                    <span className="text-xs font-semibold text-sky-800">
+                      Valor Inventario (Costo)
+                    </span>
+                    <div className="text-xl font-extrabold text-sky-950 mt-1">
+                      ${inventoryMetrics.costValue.toFixed(2)}
+                    </div>
+                    <div className="text-xs font-semibold text-sky-700">
+                      Bs. {formatBs(inventoryMetrics.costValue)}
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/90 p-4">
+                    <span className="text-xs font-semibold text-emerald-800">
+                      Valor Inventario (Venta)
+                    </span>
+                    <div className="text-xl font-extrabold text-emerald-950 mt-1">
+                      ${inventoryMetrics.saleValue.toFixed(2)}
+                    </div>
+                    <div className="text-xs font-semibold text-emerald-700">
+                      Bs. {formatBs(inventoryMetrics.saleValue)}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div
+                style={{ backgroundColor: theme.surfaceBg }}
+                className={`rounded-2xl border ${theme.borderClass} overflow-hidden`}
+              >
+                <div
+                  className={`px-5 py-3.5 border-b ${theme.borderClass} flex flex-wrap items-center justify-between gap-3`}
+                >
+                  <div className="flex flex-wrap items-center gap-2">
                     {(
                       [
                         "Todos",
@@ -8075,22 +8245,23 @@ export default function Page() {
                         "Biológicos / Vacunas",
                         "Descartables",
                       ] as const
-                    ).map((flt) => (
+                    ).map((fOpt) => (
                       <button
-                        key={flt}
+                        key={fOpt}
                         type="button"
-                        onClick={() => setInventoryFilter(flt)}
+                        onClick={() => setInventoryFilter(fOpt)}
                         style={
-                          inventoryFilter === flt
-                            ? {
-                                backgroundColor: theme.accentHex,
-                                color: "#fff",
-                              }
+                          inventoryFilter === fOpt
+                            ? { backgroundColor: theme.accentHex }
                             : undefined
                         }
-                        className={`rounded-xl px-3 py-1.5 font-semibold border ${theme.borderClass}`}
+                        className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                          inventoryFilter === fOpt
+                            ? "text-white"
+                            : `border ${theme.borderClass}`
+                        }`}
                       >
-                        {flt}
+                        {fOpt}
                       </button>
                     ))}
                   </div>
@@ -8099,98 +8270,107 @@ export default function Page() {
                     type="text"
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    placeholder="Buscar vacuna, insumo, lote, paciente o representante..."
-                    className={`w-full sm:w-80 rounded-xl border ${theme.borderClass} px-3.5 py-2 text-xs outline-none ${
-                      theme.isDark
-                        ? "bg-slate-800 text-slate-100"
-                        : "bg-slate-50 text-slate-900"
-                    }`}
+                    placeholder="Buscar vacuna, lote o insumo..."
+                    className={`${inputBaseClass} max-w-xs`}
                   />
                 </div>
 
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
+                  <table className="w-full text-left border-collapse text-xs">
                     <thead>
                       <tr
                         style={{ backgroundColor: theme.surfaceSoftBg }}
-                        className={`border-b ${theme.borderClass}`}
+                        className={`border-b ${theme.borderClass} ${theme.textMuted}`}
                       >
-                        <th className="py-2.5 px-3 font-semibold">Código</th>
-                        <th className="py-2.5 px-3 font-semibold">
-                          Vacuna / Insumo
+                        <th className="py-2.5 px-4 font-semibold">Código</th>
+                        <th className="py-2.5 px-4 font-semibold">
+                          Producto / Vacuna / Insumo
                         </th>
-                        <th className="py-2.5 px-3 font-semibold">Categoría</th>
-                        <th className="py-2.5 px-3 font-semibold">
-                          Paciente / Cliente
+                        <th className="py-2.5 px-4 font-semibold">
+                          Lote / Venc.
                         </th>
-                        <th className="py-2.5 px-3 font-semibold">
-                          Representante
+                        <th className="py-2.5 px-4 font-semibold">
+                          Stock Actual
                         </th>
-                        <th className="py-2.5 px-3 font-semibold">Lote</th>
-                        <th className="py-2.5 px-3 font-semibold">Stock</th>
-                        <th className="py-2.5 px-3 font-semibold">
-                          Costo / PVP
+                        <th className="py-2.5 px-4 font-semibold">
+                          Costo USD (Editable)
                         </th>
-                        <th className="py-2.5 px-3 font-semibold">Estado</th>
-                        <th className="py-2.5 px-3 font-semibold">Movimientos</th>
+                        <th className="py-2.5 px-4 font-semibold">
+                          Estado
+                        </th>
+                        <th className="py-2.5 px-4 font-semibold text-right">
+                          Acciones
+                        </th>
                       </tr>
                     </thead>
-                    <tbody>
+                    <tbody className={`divide-y ${theme.borderClass}`}>
                       {filteredInventory.map((item) => (
-                        <tr
-                          key={item.id}
-                          className={`border-b ${theme.borderClass}`}
-                        >
-                          <td className="py-2.5 px-3 font-mono font-semibold">
+                        <tr key={item.id}>
+                          <td className="py-3 px-4 font-mono font-semibold">
                             {item.id}
                           </td>
-                          <td className="py-2.5 px-3 font-semibold">
-                            <div>{item.name}</div>
+                          <td className="py-3 px-4">
+                            <div className="font-bold">{item.name}</div>
                             <div className={`text-[11px] ${theme.textMuted}`}>
-                              Vence: {item.expiryDate} · Mín: {item.minStock}
+                              {item.category}
                             </div>
                           </td>
-                          <td className="py-2.5 px-3">{item.category}</td>
-                          <td className="py-2.5 px-3">
-                            {item.associatedPatientName}
+                          <td className="py-3 px-4 whitespace-nowrap">
+                            <div className="font-medium">{item.lot}</div>
+                            <div className={`text-[11px] ${theme.textMuted}`}>
+                              Vence: {item.expiryDate}
+                            </div>
                           </td>
-                          <td className="py-2.5 px-3">
-                            {item.associatedRepresentative}
+                          <td className="py-3 px-4 whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleAdjustStock(item.id, 0, 1)
+                                }
+                                className="h-6 w-6 rounded-md border border-slate-300 font-bold hover:bg-slate-100"
+                                title="Registrar salida (-1)"
+                              >
+                                -
+                              </button>
+                              <span className="font-extrabold text-sm px-1.5">
+                                {item.currentStock}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleAdjustStock(item.id, 1, 0)
+                                }
+                                className="h-6 w-6 rounded-md border border-slate-300 font-bold hover:bg-slate-100"
+                                title="Registrar entrada (+1)"
+                              >
+                                +
+                              </button>
+                            </div>
+                            <div className={`text-[10px] ${theme.textMuted}`}>
+                              Mínimo: {item.minStock}
+                            </div>
                           </td>
-                          <td className="py-2.5 px-3 font-mono">{item.lot}</td>
-                          <td className="py-2.5 px-3 font-bold">
-                            {item.currentStock} uds
-                          </td>
-                          <td className="py-2.5 px-3">
+                          <td className="py-3 px-4 whitespace-nowrap">
                             {editingCostId === item.id ? (
-                              <div className="flex items-center gap-1">
-                                <input
-                                  type="number"
-                                  step="0.01"
-                                  min="0"
-                                  value={editingCostValue}
-                                  onChange={(e) =>
-                                    setEditingCostValue(e.target.value)
+                              <input
+                                type="number"
+                                step="0.5"
+                                min="0"
+                                autoFocus
+                                value={editingCostValue}
+                                onChange={(e) =>
+                                  setEditingCostValue(e.target.value)
+                                }
+                                onBlur={() => commitInlineCostPrice(item.id)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") {
+                                    e.preventDefault();
+                                    commitInlineCostPrice(item.id);
                                   }
-                                  onKeyDown={(e) => {
-                                    if (e.key === "Enter") {
-                                      e.preventDefault();
-                                      commitInlineCostPrice(item.id);
-                                    } else if (e.key === "Escape") {
-                                      setEditingCostId(null);
-                                    }
-                                  }}
-                                  className="w-20 rounded border border-sky-500 bg-white px-2 py-0.5 text-xs font-semibold text-slate-900"
-                                  autoFocus
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => commitInlineCostPrice(item.id)}
-                                  className="rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white"
-                                >
-                                  OK
-                                </button>
-                              </div>
+                                }}
+                                className="w-20 rounded-lg border border-sky-500 bg-white px-2 py-1 text-xs font-bold text-slate-900"
+                              />
                             ) : (
                               <button
                                 type="button"
@@ -8198,246 +8378,226 @@ export default function Page() {
                                   setEditingCostId(item.id);
                                   setEditingCostValue(String(item.costUsd));
                                 }}
-                                title="Clic para editar costo unitario"
-                                className="text-left hover:underline"
+                                className="font-bold hover:underline text-left"
+                                title="Clic para editar costo"
                               >
-                                <div className="font-semibold">
-                                  Costo: ${item.costUsd.toFixed(2)}
-                                </div>
-                                <div
-                                  className={`text-[11px] ${theme.textMuted}`}
-                                >
-                                  PVP: ${item.salePriceUsd.toFixed(2)}
-                                </div>
+                                ${item.costUsd.toFixed(2)}
                               </button>
                             )}
+                            <div className={`text-[11px] ${theme.textMuted}`}>
+                              Bs. {formatBs(item.costUsd)}
+                            </div>
                           </td>
-                          <td className="py-2.5 px-3">
+                          <td className="py-3 px-4 whitespace-nowrap">
                             <span
-                              className={`inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${badgeStyle(
+                              className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${badgeStyle(
                                 item.statusLabel
                               )}`}
                             >
                               {item.statusLabel}
                             </span>
                           </td>
-                          <td className="py-2.5 px-3">
-                            <div className="flex items-center gap-1 flex-wrap">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleAdjustStock(item.id, 1, 0)
-                                }
-                                className="rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100"
-                              >
-                                +1
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleAdjustStock(item.id, 0, 1)
-                                }
-                                className="rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-100"
-                              >
-                                -1
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => openEditInventoryModal(item)}
-                                className={`rounded-lg border ${theme.borderClass} px-2 py-1 text-[11px] font-semibold`}
-                              >
-                                Editar
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleDeleteInventoryItem(item.id)
-                                }
-                                className="rounded-lg border border-rose-300 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
-                              >
-                                Eliminar
-                              </button>
-                            </div>
+                          <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => openEditInventoryModal(item)}
+                              className={`rounded-lg border ${theme.borderClass} px-2.5 py-1 text-[11px] font-semibold hover:opacity-80`}
+                            >
+                              Editar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleDeleteInventoryItem(item.id)
+                              }
+                              className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+                            >
+                              Eliminar
+                            </button>
                           </td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
-              </section>
-            </div>
-          ) : (
-            <section
-              style={{ backgroundColor: theme.surfaceBg }}
-              className={`border ${theme.borderClass} rounded-2xl p-5 shadow-xs space-y-4 text-xs`}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <span className="font-bold">
-                    {filteredRecords.length} registro(s)
-                  </span>
-                  {loadingSheet && (
-                    <span className={theme.textMuted}>
-                      · Sincronizando hoja...
-                    </span>
-                  )}
-                </div>
-
-                <input
-                  type="text"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder={`Buscar en ${clinicalTab}...`}
-                  className={`w-full sm:w-80 rounded-xl border ${theme.borderClass} px-3.5 py-2 text-xs outline-none ${
-                    theme.isDark
-                      ? "bg-slate-800 text-slate-100"
-                      : "bg-slate-50 text-slate-900"
-                  }`}
-                />
               </div>
+            </div>
+          )}
 
-              {sheetError && (
-                <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-900">
-                  {sheetError}
-                </div>
-              )}
+          {!isOwner &&
+            clinicalTab !== "Configuracion" &&
+            clinicalTab !== "Presupuestos y Caja" &&
+            clinicalTab !== "Inventario Vacunas e Insumos" && (
+              <div
+                style={{ backgroundColor: theme.surfaceBg }}
+                className={`rounded-2xl border ${theme.borderClass} shadow-2xs overflow-hidden`}
+              >
+                <div
+                  className={`px-5 py-3.5 border-b ${theme.borderClass} flex flex-col sm:flex-row sm:items-center justify-between gap-3`}
+                >
+                  <div>
+                    <h2 className="text-sm font-bold">{clinicalTab}</h2>
+                    <p className={`text-xs ${theme.textMuted}`}>
+                      {records.length} registro(s) disponibles
+                    </p>
+                  </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr
-                      style={{ backgroundColor: theme.surfaceSoftBg }}
-                      className={`border-b ${theme.borderClass}`}
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                      placeholder={`Buscar en ${clinicalTab}...`}
+                      className={`${inputBaseClass} w-full sm:w-64`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void loadClinicalSheet(clinicalTab, undefined, true)
+                      }
+                      className={`rounded-xl border ${theme.borderClass} px-3 py-2 text-xs font-semibold hover:opacity-80 shrink-0`}
                     >
-                      {displayHeaders.map((col) => (
-                        <th key={col} className="py-2.5 px-3 font-semibold">
-                          {col}
-                        </th>
-                      ))}
-                      <th className="py-2.5 px-3 font-semibold">Acciones</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredRecords.length === 0 ? (
-                      <tr>
-                        <td
-                          colSpan={displayHeaders.length + 1}
-                          className={`py-8 text-center ${theme.textMuted}`}
+                      Actualizar
+                    </button>
+                  </div>
+                </div>
+
+                {sheetError && (
+                  <div className="mx-5 mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-800">
+                    {sheetError}
+                  </div>
+                )}
+
+                {loadingSheet ? (
+                  <div className="p-8 text-center text-xs text-slate-500">
+                    Cargando registros de {clinicalTab}...
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr
+                          style={{ backgroundColor: theme.surfaceSoftBg }}
+                          className={`border-b ${theme.borderClass} ${theme.textMuted}`}
                         >
-                          {loadingSheet
-                            ? "Cargando registros..."
-                            : "No hay registros que coincidan con la búsqueda."}
-                        </td>
-                      </tr>
-                    ) : (
-                      filteredRecords.map((row, idx) => {
-                        const enriched = enrichRowWithClientInfo(
-                          row,
-                          idx,
-                          patientOptions,
-                          clinicalTab
-                        );
-                        return (
-                          <tr
-                            key={`${getRecordId(enriched, idx)}-${idx}`}
-                            className={`border-b ${theme.borderClass}`}
-                          >
-                            {displayHeaders.map((col) => {
-                              const val = resolveCellValue(enriched, col);
-                              const isStatusCol =
-                                col.toLowerCase().includes("estado") ||
-                                col.toLowerCase().includes("inmunización");
-                              return (
-                                <td key={col} className="py-2.5 px-3">
-                                  {isStatusCol && val !== "—" ? (
-                                    <span
-                                      className={`inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${badgeStyle(
-                                        val
-                                      )}`}
+                          {effectiveHeaders.map((col) => (
+                            <th
+                              key={col}
+                              className="py-2.5 px-4 font-semibold whitespace-nowrap"
+                            >
+                              {col}
+                            </th>
+                          ))}
+                          <th className="py-2.5 px-4 font-semibold text-right whitespace-nowrap">
+                            Acciones
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className={`divide-y ${theme.borderClass}`}>
+                        {records
+                          .filter((r) => {
+                            const q = searchTerm.trim().toLowerCase();
+                            if (!q) return true;
+                            return Object.values(r).some((val) =>
+                              String(val || "")
+                                .toLowerCase()
+                                .includes(q)
+                            );
+                          })
+                          .map((row, idx) => {
+                            const rowId = getRecordId(row, idx);
+                            return (
+                              <tr key={`${rowId}-${idx}`}>
+                                {effectiveHeaders.map((col) => {
+                                  const val = resolveCellValue(row, col);
+                                  const isStatusCol =
+                                    col.toLowerCase().includes("estado") ||
+                                    col.toLowerCase().includes("alergia");
+
+                                  return (
+                                    <td
+                                      key={col}
+                                      className="py-2.5 px-4 max-w-[260px] truncate"
+                                      title={val}
                                     >
-                                      {val}
-                                    </span>
-                                  ) : (
-                                    <span>{val}</span>
+                                      {isStatusCol && val !== "—" ? (
+                                        <span
+                                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${badgeStyle(
+                                            val
+                                          )}`}
+                                        >
+                                          {val}
+                                        </span>
+                                      ) : (
+                                        val
+                                      )}
+                                    </td>
+                                  );
+                                })}
+                                <td className="py-2.5 px-4 text-right space-x-1.5 whitespace-nowrap">
+                                  <button
+                                    type="button"
+                                    onClick={() => openDetailModal(row, idx)}
+                                    className={`rounded-lg border ${theme.borderClass} px-2.5 py-1 text-[11px] font-semibold hover:opacity-80`}
+                                  >
+                                    Ver
+                                  </button>
+
+                                  {clinicalTab === "Consultas" && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        openOrderForConsultationRow(row, idx)
+                                      }
+                                      className="rounded-lg bg-sky-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-sky-700"
+                                    >
+                                      Orden / PDF
+                                    </button>
+                                  )}
+
+                                  {EDITABLE_MODULES.has(clinicalTab) && (
+                                    <button
+                                      type="button"
+                                      onClick={() => openEditModal(row, idx)}
+                                      className={`rounded-lg border ${theme.borderClass} px-2.5 py-1 text-[11px] font-semibold hover:opacity-80`}
+                                    >
+                                      Editar
+                                    </button>
+                                  )}
+
+                                  {DELETABLE_MODULES.has(clinicalTab) && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        void handleDeleteRow(row, idx)
+                                      }
+                                      className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+                                    >
+                                      Eliminar
+                                    </button>
                                   )}
                                 </td>
-                              );
-                            })}
-                            <td className="py-2.5 px-3">
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <button
-                                  type="button"
-                                  onClick={() => openDetailModal(enriched, idx)}
-                                  className={`rounded-lg border ${theme.borderClass} px-2.5 py-1 text-[11px] font-semibold hover:opacity-80`}
-                                >
-                                  Ver ficha
-                                </button>
-                                {clinicalTab === "Consultas" && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      openOrderForConsultationRow(
-                                        enriched,
-                                        idx
-                                      )
-                                    }
-                                    style={{
-                                      borderColor: theme.accentHex,
-                                      color: theme.accentHex,
-                                    }}
-                                    className="rounded-lg border px-2.5 py-1 text-[11px] font-semibold hover:opacity-80"
-                                  >
-                                    Orden / PDF
-                                  </button>
-                                )}
-                                {canEditTab && (
-                                  <button
-                                    type="button"
-                                    onClick={() => openEditModal(enriched, idx)}
-                                    style={{
-                                      backgroundColor: theme.accentHex,
-                                    }}
-                                    className="rounded-lg px-2.5 py-1 text-[11px] font-semibold text-white hover:opacity-95"
-                                  >
-                                    Editar
-                                  </button>
-                                )}
-                                {canDeleteTab && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      void handleDeleteRow(enriched, idx)
-                                    }
-                                    className="rounded-lg border border-rose-300 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
-                                  >
-                                    Eliminar
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
+                              </tr>
+                            );
+                          })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
-            </section>
-          )}
+            )}
         </main>
       </div>
 
       {detailRowModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-          <div className="w-full max-w-2xl rounded-2xl bg-white text-slate-900 border border-slate-200 shadow-2xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
+          <div className="w-full max-w-xl rounded-2xl bg-white text-slate-900 border border-slate-200 shadow-2xl overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
               <div>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-sky-700 block">
-                  {clinicalTab} · {detailRowModal.rowId}
-                </span>
-                <h2 className="text-base font-bold text-slate-900">
-                  {detailRowModal.title}
-                </h2>
+                <h3 className="text-base font-bold">{detailRowModal.title}</h3>
+                <p className="text-xs text-slate-500">
+                  ID: {detailRowModal.rowId}
+                </p>
               </div>
               <button
                 type="button"
@@ -8448,18 +8608,18 @@ export default function Page() {
               </button>
             </div>
 
-            <div className="p-6 max-h-[70vh] overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              {detailRowModal.entries.map((ent) => (
+            <div className="p-6 max-h-[70vh] overflow-y-auto divide-y divide-slate-100 text-xs">
+              {detailRowModal.entries.map((entry) => (
                 <div
-                  key={ent.label}
-                  className="rounded-xl border border-slate-200 bg-slate-50 p-3"
+                  key={entry.label}
+                  className="py-2.5 flex flex-col sm:flex-row sm:justify-between gap-1"
                 >
-                  <p className="text-[11px] font-semibold text-slate-500">
-                    {ent.label}
-                  </p>
-                  <p className="font-semibold text-slate-900 mt-0.5 break-words">
-                    {ent.value || "—"}
-                  </p>
+                  <span className="font-semibold text-slate-500">
+                    {entry.label}
+                  </span>
+                  <span className="font-medium text-slate-900 sm:text-right break-words max-w-sm">
+                    {entry.value || "—"}
+                  </span>
                 </div>
               ))}
             </div>
@@ -8468,7 +8628,7 @@ export default function Page() {
               <button
                 type="button"
                 onClick={() => setDetailRowModal(null)}
-                className="rounded-xl bg-sky-600 px-4 py-2 text-xs font-bold text-white hover:bg-sky-700"
+                className="rounded-xl bg-slate-900 px-4 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
               >
                 Cerrar
               </button>
@@ -8479,70 +8639,42 @@ export default function Page() {
 
       {recordModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 overflow-y-auto">
-          <form
-            onSubmit={handleSubmitRecord}
-            className="w-full max-w-2xl rounded-2xl bg-white text-slate-900 border border-slate-200 shadow-2xl overflow-hidden my-auto"
-          >
-            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
-              <h2 className="text-base font-bold text-slate-900">
+          <div className="w-full max-w-2xl rounded-2xl bg-white text-slate-900 border border-slate-200 shadow-2xl overflow-hidden my-auto">
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="text-base font-bold">
                 {editingRowId
-                  ? `Editar Registro (${editingRowId})`
-                  : `Nuevo Registro en ${clinicalTab}`}
-              </h2>
+                  ? `Editar Registro · ${clinicalTab}`
+                  : `Nuevo Registro · ${clinicalTab}`}
+              </h3>
               <button
                 type="button"
-                onClick={() => {
-                  setRecordModalOpen(false);
-                  setEditingRowId(null);
-                }}
+                onClick={() => setRecordModalOpen(false)}
                 className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
               >
                 ✕
               </button>
             </div>
 
-            <div className="p-6 max-h-[70vh] overflow-y-auto space-y-3 text-xs">
+            <form
+              onSubmit={handleSubmitRecord}
+              className="p-6 space-y-4 max-h-[75vh] overflow-y-auto text-xs"
+            >
               {clinicalTab !== "Pacientes" && patientOptions.length > 0 && (
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">
-                    Autocompletar desde Paciente Registrado
+                    Autocompletar desde Paciente
                   </label>
                   <select
-                    value={formValues["ID Paciente"] || ""}
                     onChange={(e) =>
                       setFormValues((prev) =>
                         applyPatientToRecordForm(e.target.value, prev)
                       )
                     }
-                    className="w-full rounded-lg border-2 border-sky-500 bg-sky-50/40 px-3 py-2 text-xs font-semibold text-slate-900"
+                    className="w-full rounded-lg border border-sky-400 bg-sky-50/50 px-3 py-2 text-xs font-semibold text-slate-900"
                   >
                     {patientOptions.map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.id} · {p.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              {clinicalTab === "Vacunación" && (
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Seleccionar Vacuna del Catálogo (Autocompleta Precio, Lote
-                    y Próxima Dosis)
-                  </label>
-                  <select
-                    onChange={(e) => handleVaccineSelectInModal(e.target.value)}
-                    defaultValue=""
-                    className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-900"
-                  >
-                    <option value="" disabled>
-                      -- Seleccionar vacuna --
-                    </option>
-                    {VACCINE_CATALOG.map((v) => (
-                      <option key={v.id} value={v.name}>
-                        {v.name} · ${v.priceUsd} · Lote {v.lot} (+
-                        {v.nextDoseInterval})
+                        {p.name} ({p.id}) · {p.age}
                       </option>
                     ))}
                   </select>
@@ -8550,98 +8682,92 @@ export default function Page() {
               )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {editableColumns.map((col) => (
-                  <div key={col}>
-                    <label className="block font-semibold text-slate-700 mb-1">
-                      {col}
-                    </label>
-                    <input
-                      type="text"
-                      value={formValues[col] ?? ""}
-                      onChange={(e) =>
-                        setFormValues((prev) => ({
-                          ...prev,
-                          [col]: e.target.value,
-                        }))
-                      }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-sky-500"
-                    />
-                  </div>
-                ))}
-              </div>
-            </div>
+                {editableColumns.map((col) => {
+                  const lower = col.toLowerCase();
+                  const isVaccineField =
+                    clinicalTab === "Vacunación" && lower.includes("vacuna");
 
-            <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2 text-xs">
-              <button
-                type="button"
-                onClick={() => {
-                  setRecordModalOpen(false);
-                  setEditingRowId(null);
-                }}
-                className="rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-100"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                disabled={submittingRecord}
-                style={{ backgroundColor: theme.accentHex }}
-                className="rounded-lg px-4 py-1.5 font-bold text-white hover:opacity-95 disabled:opacity-60"
-              >
-                {submittingRecord ? "Guardando..." : "Guardar"}
-              </button>
-            </div>
-          </form>
+                  return (
+                    <div key={col}>
+                      <label className="block font-semibold text-slate-700 mb-1">
+                        {col}
+                      </label>
+                      {isVaccineField ? (
+                        <select
+                          value={formValues[col] || ""}
+                          onChange={(e) =>
+                            handleVaccineSelectInModal(e.target.value)
+                          }
+                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
+                        >
+                          {VACCINE_CATALOG.map((v) => (
+                            <option key={v.id} value={v.name}>
+                              {v.name} (${v.priceUsd})
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          type="text"
+                          value={formValues[col] || ""}
+                          onChange={(e) =>
+                            setFormValues((prev) => ({
+                              ...prev,
+                              [col]: e.target.value,
+                            }))
+                          }
+                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
+                        />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="pt-3 border-t border-slate-100 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRecordModalOpen(false)}
+                  className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingRecord}
+                  style={{ backgroundColor: theme.accentHex }}
+                  className="rounded-xl px-4 py-2 text-xs font-bold text-white hover:opacity-95 disabled:opacity-60"
+                >
+                  {submittingRecord ? "Guardando..." : "Guardar"}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 
-      <ClinicalDocumentsModal
-        open={docsModalOpen}
-        onClose={() => setDocsModalOpen(false)}
-        patients={patientOptions}
-        consultations={consultationOptions}
-        doctors={doctorOptions}
-        defaultDoctor={doctorOptions[0]}
-        clinicHeader={{
-          clinicName:
-            selectedClient?.clientName ||
-            clientSession?.clientName ||
-            "CLÍNICA PEDIÁTRICA SAN JOSÉ",
-          specialty: "Pediatría Médica y Puericultura",
-          mpps: "MPPS: 98.412 · CM: 14.205",
-          addressPhone: "Valencia, Edo. Carabobo · Tel: (0412) 000-0000",
-        }}
-        onSaveDocument={handleSaveClinicalDoc}
-        initialDocType={docsInitialType}
-        initialPatientId={docsInitialPatientId}
-        initialConsultationId={docsInitialConsultationId}
-        initialDiagnosisText={docsInitialDiagnosisText}
-        initialWeightKg={docsInitialWeightKg}
-        initialContentText={docsInitialContentText}
-      />
-
       {billingModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 overflow-y-auto">
-          <form
-            onSubmit={handleSaveBillingRecord}
-            className="w-full max-w-lg rounded-2xl bg-white text-slate-900 border border-slate-200 shadow-2xl overflow-hidden my-auto text-xs"
-          >
+          <div className="w-full max-w-lg rounded-2xl bg-white text-slate-900 border border-slate-200 shadow-2xl overflow-hidden my-auto">
             <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-              <h2 className="text-base font-bold text-slate-900">
+              <h3 className="text-base font-bold">
                 {editingBillingId
                   ? `Editar ${editingBillingId}`
-                  : "Nuevo Cobro / Presupuesto"}
-              </h2>
+                  : "Registrar Cobro / Presupuesto"}
+              </h3>
               <button
                 type="button"
                 onClick={() => setBillingModalOpen(false)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
               >
                 ✕
               </button>
             </div>
 
-            <div className="p-6 space-y-3">
+            <form
+              onSubmit={handleSaveBillingRecord}
+              className="p-6 space-y-3 text-xs"
+            >
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">
                   Paciente
@@ -8649,12 +8775,11 @@ export default function Page() {
                 <select
                   value={billingForm.patientId}
                   onChange={(e) => {
-                    const pat = patientOptions.find(
-                      (p) => p.id === e.target.value
-                    );
+                    const pid = e.target.value;
+                    const pat = patientOptions.find((p) => p.id === pid);
                     setBillingForm((prev) => ({
                       ...prev,
-                      patientId: e.target.value,
+                      patientId: pid,
                       representative: pat?.representative || prev.representative,
                       phone: pat?.phone || prev.phone,
                     }));
@@ -8663,13 +8788,13 @@ export default function Page() {
                 >
                   {patientOptions.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.id} · {p.name}
+                      {p.name} ({p.id})
                     </option>
                   ))}
                 </select>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">
                     Representante
@@ -8686,7 +8811,6 @@ export default function Page() {
                     className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
                   />
                 </div>
-
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">
                     Teléfono / WhatsApp
@@ -8705,10 +8829,10 @@ export default function Page() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">
-                    Categoría
+                    Tipo
                   </label>
                   <select
                     value={billingForm.category}
@@ -8747,7 +8871,7 @@ export default function Page() {
 
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">
-                  Concepto / Servicio
+                  Concepto
                 </label>
                 <input
                   type="text"
@@ -8763,14 +8887,14 @@ export default function Page() {
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">
                     Monto USD ($)
                   </label>
                   <input
                     type="number"
-                    step="0.01"
+                    step="0.5"
                     min="0"
                     value={billingForm.amountUsd}
                     onChange={(e) =>
@@ -8786,7 +8910,7 @@ export default function Page() {
 
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">
-                    Método de Pago
+                    Método
                   </label>
                   <select
                     value={billingForm.method}
@@ -8825,7 +8949,7 @@ export default function Page() {
 
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">
-                  Nota de Seguimiento
+                  Nota de seguimiento
                 </label>
                 <input
                   type="text"
@@ -8839,105 +8963,96 @@ export default function Page() {
                   className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
                 />
               </div>
-            </div>
 
-            <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2">
-              {editingBillingId ? (
-                <button
-                  type="button"
-                  onClick={() => handleDeleteBillingRecord(editingBillingId)}
-                  className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 font-semibold text-rose-700 hover:bg-rose-100"
-                >
-                  Eliminar
-                </button>
-              ) : (
-                <span />
-              )}
-              <div className="flex items-center gap-2">
+              <div className="pt-3 border-t border-slate-100 flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setBillingModalOpen(false)}
-                  className="rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 font-semibold text-slate-700"
+                  className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   style={{ backgroundColor: theme.accentHex }}
-                  className="rounded-lg px-4 py-1.5 font-bold text-white"
+                  className="rounded-xl px-4 py-2 text-xs font-bold text-white"
                 >
                   Guardar
                 </button>
               </div>
-            </div>
-          </form>
+            </form>
+          </div>
         </div>
       )}
 
       {receiptBilling && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white text-slate-900 border border-slate-200 shadow-2xl overflow-hidden text-xs">
-            <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+          <div className="w-full max-w-md rounded-2xl bg-white text-slate-900 border border-slate-200 shadow-2xl overflow-hidden p-6 space-y-4 text-xs">
+            <div className="flex items-start justify-between border-b border-slate-200 pb-3">
               <div>
-                <p className="text-[10px] uppercase tracking-wider text-sky-300 font-bold">
-                  {selectedClient?.clientName || clientSession?.clientName}
+                <span className="text-[10px] font-bold uppercase tracking-wider text-sky-600">
+                  Comprobante de Caja
+                </span>
+                <h3 className="text-base font-bold">
+                  {selectedClient?.clientName || "Clínica Pediátrica"}
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  Código: {receiptBilling.id} · Fecha: {receiptBilling.date}
                 </p>
-                <h2 className="text-base font-bold">
-                  Comprobante · {receiptBilling.id}
-                </h2>
               </div>
               <button
                 type="button"
                 onClick={() => setReceiptBilling(null)}
-                className="text-slate-300 hover:text-white"
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
               >
                 ✕
               </button>
             </div>
 
-            <div className="p-6 space-y-2.5">
-              <p>
-                <strong>Fecha:</strong> {receiptBilling.date}
-              </p>
-              <p>
+            <div className="space-y-1.5">
+              <div>
                 <strong>Paciente:</strong> {receiptBilling.patientName} (
                 {receiptBilling.patientId})
-              </p>
-              <p>
+              </div>
+              <div>
                 <strong>Representante:</strong> {receiptBilling.representative}
-              </p>
-              <p>
+              </div>
+              <div>
                 <strong>Concepto:</strong> {receiptBilling.concept}
-              </p>
-              <p>
-                <strong>Monto USD:</strong> ${receiptBilling.amountUsd.toFixed(2)}
-              </p>
-              <p>
-                <strong>Monto Bs. (BCV {formattedBcvRate}):</strong> Bs.{" "}
-                {formatBs(receiptBilling.amountUsd)}
-              </p>
-              <p>
-                <strong>Método / Ref:</strong> {receiptBilling.method} ·{" "}
-                {receiptBilling.reference}
-              </p>
-              <p>
+              </div>
+              <div>
+                <strong>Método:</strong> {receiptBilling.method} ·{" "}
+                <strong>Ref.:</strong> {receiptBilling.reference}
+              </div>
+              <div>
                 <strong>Estado:</strong> {receiptBilling.status}
-              </p>
+              </div>
             </div>
 
-            <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+            <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 flex items-center justify-between">
+              <span className="font-semibold">Total:</span>
+              <div className="text-right">
+                <div className="text-base font-extrabold text-emerald-700">
+                  ${receiptBilling.amountUsd.toFixed(2)}
+                </div>
+                <div className="text-[11px] text-slate-500">
+                  Bs. {formatBs(receiptBilling.amountUsd)}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 font-semibold text-slate-800"
+                className="rounded-xl border border-slate-300 px-3.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-50"
               >
                 Imprimir
               </button>
               <button
                 type="button"
                 onClick={() => setReceiptBilling(null)}
-                style={{ backgroundColor: theme.accentHex }}
-                className="rounded-lg px-4 py-1.5 font-bold text-white"
+                className="rounded-xl bg-slate-900 px-4 py-1.5 font-semibold text-white"
               >
                 Cerrar
               </button>
@@ -8948,16 +9063,13 @@ export default function Page() {
 
       {inventoryModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 overflow-y-auto">
-          <form
-            onSubmit={handleSaveInventoryItem}
-            className="w-full max-w-lg rounded-2xl bg-white text-slate-900 border border-slate-200 shadow-2xl overflow-hidden my-auto text-xs"
-          >
+          <div className="w-full max-w-lg rounded-2xl bg-white text-slate-900 border border-slate-200 shadow-2xl overflow-hidden my-auto">
             <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-              <h2 className="text-base font-bold text-slate-900">
+              <h3 className="text-base font-bold">
                 {editingInventoryId
-                  ? `Editar Ítem (${editingInventoryId})`
+                  ? `Editar Ítem · ${editingInventoryId}`
                   : "Nuevo Ítem de Inventario"}
-              </h2>
+              </h3>
               <button
                 type="button"
                 onClick={() => setInventoryModalOpen(false)}
@@ -8967,7 +9079,10 @@ export default function Page() {
               </button>
             </div>
 
-            <div className="p-6 space-y-3">
+            <form
+              onSubmit={handleSaveInventoryItem}
+              className="p-6 space-y-3 text-xs"
+            >
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">
                   Nombre de Vacuna o Insumo
@@ -8986,7 +9101,7 @@ export default function Page() {
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">
                     Categoría
@@ -9025,7 +9140,80 @@ export default function Page() {
                     className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
                   />
                 </div>
+              </div>
 
+              <div className="grid grid-cols-4 gap-2">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Stock Inicial
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={inventoryForm.initialStock}
+                    onChange={(e) =>
+                      setInventoryForm((prev) => ({
+                        ...prev,
+                        initialStock: e.target.value,
+                      }))
+                    }
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Entradas
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={inventoryForm.inQty}
+                    onChange={(e) =>
+                      setInventoryForm((prev) => ({
+                        ...prev,
+                        inQty: e.target.value,
+                      }))
+                    }
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Salidas
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={inventoryForm.outQty}
+                    onChange={(e) =>
+                      setInventoryForm((prev) => ({
+                        ...prev,
+                        outQty: e.target.value,
+                      }))
+                    }
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Stock Mín.
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={inventoryForm.minStock}
+                    onChange={(e) =>
+                      setInventoryForm((prev) => ({
+                        ...prev,
+                        minStock: e.target.value,
+                      }))
+                    }
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">
                     Vencimiento
@@ -9042,90 +9230,13 @@ export default function Page() {
                     className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
                   />
                 </div>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">
-                    Stock Inicial
+                    Costo USD ($)
                   </label>
                   <input
                     type="number"
-                    min="0"
-                    value={inventoryForm.initialStock}
-                    onChange={(e) =>
-                      setInventoryForm((prev) => ({
-                        ...prev,
-                        initialStock: e.target.value,
-                      }))
-                    }
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Entradas (+)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={inventoryForm.inQty}
-                    onChange={(e) =>
-                      setInventoryForm((prev) => ({
-                        ...prev,
-                        inQty: e.target.value,
-                      }))
-                    }
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Salidas (-)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={inventoryForm.outQty}
-                    onChange={(e) =>
-                      setInventoryForm((prev) => ({
-                        ...prev,
-                        outQty: e.target.value,
-                      }))
-                    }
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Stock Mínimo
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={inventoryForm.minStock}
-                    onChange={(e) =>
-                      setInventoryForm((prev) => ({
-                        ...prev,
-                        minStock: e.target.value,
-                      }))
-                    }
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Costo Unitario USD ($)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
+                    step="0.5"
                     min="0"
                     value={inventoryForm.costUsd}
                     onChange={(e) =>
@@ -9137,14 +9248,13 @@ export default function Page() {
                     className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
                   />
                 </div>
-
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">
-                    Precio Venta USD ($)
+                    Precio Venta ($)
                   </label>
                   <input
                     type="number"
-                    step="0.01"
+                    step="0.5"
                     min="0"
                     value={inventoryForm.salePriceUsd}
                     onChange={(e) =>
@@ -9157,40 +9267,49 @@ export default function Page() {
                   />
                 </div>
               </div>
-            </div>
 
-            <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2">
-              {editingInventoryId ? (
-                <button
-                  type="button"
-                  onClick={() => handleDeleteInventoryItem(editingInventoryId)}
-                  className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 font-semibold text-rose-700 hover:bg-rose-100"
-                >
-                  Eliminar
-                </button>
-              ) : (
-                <span />
-              )}
-              <div className="flex items-center gap-2">
+              <div className="pt-3 border-t border-slate-100 flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setInventoryModalOpen(false)}
-                  className="rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 font-semibold text-slate-700"
+                  className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   style={{ backgroundColor: theme.accentHex }}
-                  className="rounded-lg px-4 py-1.5 font-bold text-white"
+                  className="rounded-xl px-4 py-2 text-xs font-bold text-white"
                 >
                   Guardar
                 </button>
               </div>
-            </div>
-          </form>
+            </form>
+          </div>
         </div>
       )}
+
+      <ClinicalDocumentsModal
+        open={docsModalOpen}
+        onClose={() => setDocsModalOpen(false)}
+        patients={patientOptions}
+        consultations={consultationOptions}
+        doctors={doctorOptions}
+        defaultDoctor={clientSession?.userName || doctorOptions[0]}
+        clinicHeader={{
+          clinicName: selectedClient?.clientName || "CLÍNICA PEDIÁTRICA SAN JOSÉ",
+          specialty: "Pediatría Médica y Puericultura",
+          mpps: "MPPS: 98.412 · CM: 14.205",
+          addressPhone: "Valencia, Edo. Carabobo · Tel: (0412) 000-0000",
+        }}
+        onSaveDocument={handleSaveClinicalDoc}
+        initialDocType={docsInitialType}
+        initialPatientId={docsInitialPatientId}
+        initialConsultationId={docsInitialConsultationId}
+        initialDiagnosisText={docsInitialDiagnosisText}
+        initialWeightKg={docsInitialWeightKg}
+        initialContentText={docsInitialContentText}
+      />
     </div>
   );
 }
