@@ -41,12 +41,25 @@ interface SaasModuleSpec {
   dataAndPermissions: string;
 }
 
+type UserPermissionKey =
+  | "canCreateUsers"
+  | "canChangePassword"
+  | "canEditClinicalRecords"
+  | "canIssueRecipesAndDocs"
+  | "canManagePharmacyOrders"
+  | "canViewFinancials";
+
+type UserPermissionsMap = Record<UserPermissionKey, boolean>;
+
 interface RegisteredClientUser {
   id: string;
   name: string;
   username: string;
   password: string;
   roleLabel: string;
+  specialty?: string;
+  mppsCode?: string;
+  permissions?: UserPermissionsMap;
   active: boolean;
 }
 
@@ -63,6 +76,9 @@ interface SaasClientAccount {
   moduleIds: string[];
   userLimit: number;
   logoUrl?: string;
+  specialty?: string;
+  mppsCode?: string;
+  address?: string;
   users: RegisteredClientUser[];
 }
 
@@ -1218,19 +1234,93 @@ const SAAS_MODULES: SaasModuleSpec[] = [
   },
 ];
 
+const DEFAULT_USER_PERMISSIONS: Record<string, UserPermissionsMap> = {
+  "Administrador Cliente": {
+    canCreateUsers: true,
+    canChangePassword: true,
+    canEditClinicalRecords: true,
+    canIssueRecipesAndDocs: true,
+    canManagePharmacyOrders: true,
+    canViewFinancials: true,
+  },
+  "Administrador Clínica": {
+    canCreateUsers: true,
+    canChangePassword: true,
+    canEditClinicalRecords: true,
+    canIssueRecipesAndDocs: true,
+    canManagePharmacyOrders: true,
+    canViewFinancials: true,
+  },
+  Médico: {
+    canCreateUsers: false,
+    canChangePassword: true,
+    canEditClinicalRecords: true,
+    canIssueRecipesAndDocs: true,
+    canManagePharmacyOrders: true,
+    canViewFinancials: false,
+  },
+  "Médico Pediatra": {
+    canCreateUsers: false,
+    canChangePassword: true,
+    canEditClinicalRecords: true,
+    canIssueRecipesAndDocs: true,
+    canManagePharmacyOrders: true,
+    canViewFinancials: false,
+  },
+  Enfermería: {
+    canCreateUsers: false,
+    canChangePassword: true,
+    canEditClinicalRecords: true,
+    canIssueRecipesAndDocs: false,
+    canManagePharmacyOrders: false,
+    canViewFinancials: false,
+  },
+  Recepción: {
+    canCreateUsers: false,
+    canChangePassword: true,
+    canEditClinicalRecords: false,
+    canIssueRecipesAndDocs: false,
+    canManagePharmacyOrders: true,
+    canViewFinancials: false,
+  },
+};
+
+const PERMISSION_OPTIONS_LIST: { key: UserPermissionKey; label: string }[] = [
+  { key: "canCreateUsers", label: "Crear usuarios" },
+  { key: "canChangePassword", label: "Cambiar clave" },
+  { key: "canEditClinicalRecords", label: "Editar historias" },
+  { key: "canIssueRecipesAndDocs", label: "Emitir récipes" },
+  { key: "canManagePharmacyOrders", label: "Farmacia/Órdenes" },
+  { key: "canViewFinancials", label: "Ver finanzas" },
+];
+
+function getPermissionsForRole(role: string): UserPermissionsMap {
+  return {
+    ...(DEFAULT_USER_PERMISSIONS[role] || DEFAULT_USER_PERMISSIONS["Médico"]),
+  };
+}
+
+function isMedicalRoleLabel(role: string): boolean {
+  const clean = String(role || "").toLowerCase();
+  return clean.includes("médico") || clean.includes("medico") || clean.includes("pediatra") || clean.includes("admin");
+}
+
 const INITIAL_SAAS_CLIENTS: SaasClientAccount[] = [
   {
     id: "CTA-001",
-    clientName: "CLÍNICA PEDIÁTRICA SAN JOSÉ",
+    clientName: "Clínica Pediátrica San Diego",
     ownerName: "Dra. Valentina Rojas",
     email: "admin@sanjosepediatria.com",
     spreadsheetId: DEFAULT_SPREADSHEET_ID,
-    planName: "Módulo Pediátrico Integral",
-    monthlyPriceUsd: 45,
+    planName: "Módulo Multi-Consultorio Pro",
+    monthlyPriceUsd: 75,
     status: "Activo",
     dueDate: "15/01/2027",
     moduleIds: ["MOD-1", "MOD-2", "MOD-3"],
     userLimit: 5,
+    specialty: "Pediatría Médica y Puericultura",
+    mppsCode: "MPPS: 98.412 · CM: 14.205",
+    address: "C.C. San Diego, Nivel 2, Consultorio 204, San Diego, Carabobo",
     users: [
       {
         id: "USR-101",
@@ -1238,6 +1328,9 @@ const INITIAL_SAAS_CLIENTS: SaasClientAccount[] = [
         username: "vrojas.admin",
         password: "1234",
         roleLabel: "Administrador Clínica",
+        specialty: "Pediatría Médica y Puericultura",
+        mppsCode: "MPPS: 98.412",
+        permissions: getPermissionsForRole("Administrador Clínica"),
         active: true,
       },
       {
@@ -1246,6 +1339,7 @@ const INITIAL_SAAS_CLIENTS: SaasClientAccount[] = [
         username: "csilva.recepcion",
         password: "1234",
         roleLabel: "Recepción",
+        permissions: getPermissionsForRole("Recepción"),
         active: true,
       },
       {
@@ -1254,6 +1348,9 @@ const INITIAL_SAAS_CLIENTS: SaasClientAccount[] = [
         username: "gbrizuela.pediatra",
         password: "1234",
         roleLabel: "Médico Pediatra",
+        specialty: "Pediatría y Puericultura",
+        mppsCode: "MPPS: 104.521",
+        permissions: getPermissionsForRole("Médico Pediatra"),
         active: true,
       },
     ],
@@ -2034,6 +2131,7 @@ function buildClinicalPdfBlob(params: {
   specialty: string;
   mpps: string;
   addressPhone: string;
+  logoUrl?: string;
   docType: ClinicalDocumentType;
   docCode: string;
   patientName: string;
@@ -2280,6 +2378,7 @@ interface ClinicalDocumentsModalProps {
     specialty: string;
     mpps: string;
     addressPhone: string;
+    logoUrl?: string;
   };
   onSaveDocument?: (doc: SavedClinicalDocument) => Promise<void> | void;
   initialDocType?: ClinicalDocumentType;
@@ -2797,6 +2896,22 @@ function ClinicalDocumentsModal({
       color: #ffffff;
       padding: ${isHalf ? "12px 14px" : "16px 18px"};
       border-radius: 8px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .header-logo {
+      width: ${isHalf ? "44px" : "56px"};
+      height: ${isHalf ? "44px" : "56px"};
+      object-fit: contain;
+      background: #ffffff;
+      border-radius: 8px;
+      padding: 4px;
+      flex-shrink: 0;
+    }
+    .header-meta {
+      flex: 1;
+      min-width: 0;
     }
     .header h1 { margin: 0; font-size: ${isHalf ? "15px" : "18px"}; }
     .header p { margin: 3px 0 0; font-size: ${
@@ -2852,11 +2967,20 @@ function ClinicalDocumentsModal({
 </head>
 <body>
   <div class="header">
-    <h1>${escapeHtml(clinicHeader.clinicName)}</h1>
-    <p>${escapeHtml(clinicHeader.specialty)} · ${escapeHtml(
+    ${
+      clinicHeader.logoUrl
+        ? `<img src="${escapeHtml(clinicHeader.logoUrl)}" alt="${escapeHtml(
+            clinicHeader.clinicName
+          )}" class="header-logo" />`
+        : ""
+    }
+    <div class="header-meta">
+      <h1>${escapeHtml(clinicHeader.clinicName)}</h1>
+      <p>${escapeHtml(clinicHeader.specialty)} · ${escapeHtml(
       clinicHeader.mpps
     )}</p>
-    <p>${escapeHtml(clinicHeader.addressPhone)}</p>
+      <p>${escapeHtml(clinicHeader.addressPhone)}</p>
+    </div>
   </div>
 
   <div class="doc-title">${escapeHtml(docType)}</div>
@@ -2934,6 +3058,7 @@ function ClinicalDocumentsModal({
       specialty: clinicHeader.specialty,
       mpps: clinicHeader.mpps,
       addressPhone: clinicHeader.addressPhone,
+      logoUrl: clinicHeader.logoUrl,
       docType,
       docCode,
       patientName: currentPatient?.name || "Paciente seleccionado",
@@ -3576,11 +3701,23 @@ export default function Page() {
   const [dueDate, setDueDate] = useState<string>("15/01/2027");
   const [userLimit, setUserLimit] = useState<number>(3);
   const [clientLogoUrl, setClientLogoUrl] = useState<string>("");
+  const [clientSpecialty, setClientSpecialty] = useState<string>("Pediatría y Puericultura");
+  const [clientMppsCode, setClientMppsCode] = useState<string>("MPPS: ");
+  const [clientAddress, setClientAddress] = useState<string>("");
 
   const [newUserName, setNewUserName] = useState<string>("");
   const [newUsername, setNewUsername] = useState<string>("");
   const [newUserPassword, setNewUserPassword] = useState<string>("1234");
   const [newUserRole, setNewUserRole] = useState<string>("Médico");
+  const [newUserSpecialty, setNewUserSpecialty] = useState<string>("Pediatría y Puericultura");
+  const [newUserMpps, setNewUserMpps] = useState<string>("MPPS: ");
+  const [newUserPermissions, setNewUserPermissions] = useState<UserPermissionsMap>(
+    () => getPermissionsForRole("Médico")
+  );
+  const [ownOldPassword, setOwnOldPassword] = useState<string>("");
+  const [ownNewPassword, setOwnNewPassword] = useState<string>("");
+  const [ownConfirmPassword, setOwnConfirmPassword] = useState<string>("");
+  const [showOwnPasswordBox, setShowOwnPasswordBox] = useState<boolean>(false);
   const [passwordTargetUserId, setPasswordTargetUserId] = useState<string>(
     INITIAL_SAAS_CLIENTS[0].users[0]?.id || ""
   );
@@ -6025,6 +6162,9 @@ export default function Page() {
     setDueDate("15/01/2027");
     setUserLimit(3);
     setClientLogoUrl("");
+    setClientSpecialty("Pediatría y Puericultura");
+    setClientMppsCode("MPPS: ");
+    setClientAddress("");
     setClientInitialUsername("");
     setClientInitialPassword("1234");
   };
@@ -6041,6 +6181,9 @@ export default function Page() {
     setDueDate(acc.dueDate);
     setUserLimit(acc.userLimit);
     setClientLogoUrl(acc.logoUrl || "");
+    setClientSpecialty(acc.specialty || "Pediatría y Puericultura");
+    setClientMppsCode(acc.mppsCode || "MPPS: ");
+    setClientAddress(acc.address || "");
     setOwnerMenu("Clientes SaaS");
     setActionFeedback("");
   };
@@ -6075,6 +6218,9 @@ export default function Page() {
                 dueDate: updatedDue,
                 userLimit: cleanLimit,
                 logoUrl: clientLogoUrl,
+                specialty: clientSpecialty.trim() || "Pediatría y Puericultura",
+                mppsCode: clientMppsCode.trim() || "MPPS: ",
+                address: clientAddress.trim(),
               }
             : acc
         )
@@ -6137,6 +6283,9 @@ export default function Page() {
         moduleIds: [modSpec.id],
         userLimit: cleanLimit,
         logoUrl: clientLogoUrl,
+        specialty: clientSpecialty.trim() || "Pediatría y Puericultura",
+        mppsCode: clientMppsCode.trim() || "MPPS: ",
+        address: clientAddress.trim(),
         users: [
           {
             id: initUserId,
@@ -6144,6 +6293,9 @@ export default function Page() {
             username: finalInitUser,
             password: finalInitPass,
             roleLabel: "Administrador Cliente",
+            specialty: clientSpecialty.trim() || "Pediatría y Puericultura",
+            mppsCode: clientMppsCode.trim() || "MPPS: ",
+            permissions: getPermissionsForRole("Administrador Cliente"),
             active: true,
           },
         ],
@@ -6247,12 +6399,20 @@ export default function Page() {
     }
 
     const cleanLogin = newUsername.trim().toLowerCase().replace(/^@+/, "");
+    const isMed = isMedicalRoleLabel(newUserRole);
     const newUser: RegisteredClientUser = {
       id: `USR-${Date.now()}`,
       name: newUserName.trim(),
       username: cleanLogin,
       password: cleanPass,
       roleLabel: newUserRole,
+      specialty: isMed
+        ? newUserSpecialty.trim() || selectedClient.specialty || "Pediatría y Puericultura"
+        : "",
+      mppsCode: isMed
+        ? newUserMpps.trim() || selectedClient.mppsCode || "MPPS: "
+        : "",
+      permissions: { ...newUserPermissions },
       active: true,
     };
 
@@ -6267,6 +6427,7 @@ export default function Page() {
     setNewUserName("");
     setNewUsername("");
     setNewUserPassword("1234");
+    setNewUserMpps(selectedClient.mppsCode || "MPPS: ");
     setActionFeedback(
       `Usuario "${newUser.username}" creado con clave "${cleanPass}" para ${selectedClient.clientName}.`
     );
@@ -6284,6 +6445,100 @@ export default function Page() {
           clave: newUser.password,
           rol: newUser.roleLabel,
           estado: "Activo",
+        }),
+      });
+    } catch {
+      // Respaldado en localStorage
+    }
+  };
+
+  const handleDirectOwnerToClientModule = (acc: SaasClientAccount) => {
+    persistSelectedClient(acc.id);
+    const firstUser = acc.users[0];
+    const modId = acc.moduleIds?.[0] || "MOD-2";
+    const sessionPayload: ActiveClientSession = {
+      userId: firstUser?.id || `USR-OWNER-${acc.id}`,
+      username: firstUser?.username || "propietario.acceso",
+      userName: firstUser?.name || acc.ownerName || acc.clientName,
+      roleLabel: firstUser?.roleLabel || "Administrador Clínica",
+      clientId: acc.id,
+      clientName: acc.clientName,
+      planName: acc.planName,
+      moduleId: modId,
+    };
+    setClientSession(sessionPayload);
+    if (typeof window !== "undefined") {
+      try {
+        window.sessionStorage.setItem(
+          CLIENT_SESSION_STORAGE_KEY,
+          JSON.stringify(sessionPayload)
+        );
+      } catch {
+        // ignore storage errors
+      }
+    }
+    setClinicalTab("Agenda");
+    persistRole("cliente");
+  };
+
+  const handleChangeOwnPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedClient) return;
+    const activeUser =
+      selectedClient.users.find(
+        (u) =>
+          u.id === clientSession?.userId ||
+          u.username.toLowerCase() === String(clientSession?.username || "").toLowerCase()
+      ) || selectedClient.users[0];
+    if (!activeUser) return;
+
+    const currentSavedPass = String(activeUser.password || "1234");
+    if (ownOldPassword.trim() !== currentSavedPass) {
+      setActionFeedback("La contraseña actual ingresada no coincide.");
+      return;
+    }
+    if (ownNewPassword.trim().length < 4) {
+      setActionFeedback("La nueva contraseña debe tener al menos 4 caracteres.");
+      return;
+    }
+    if (ownNewPassword.trim() !== ownConfirmPassword.trim()) {
+      setActionFeedback("La nueva contraseña y su confirmación no coinciden.");
+      return;
+    }
+
+    const nextPass = ownNewPassword.trim();
+    persistClientsState((prev) =>
+      prev.map((acc) =>
+        acc.id === selectedClient.id
+          ? {
+              ...acc,
+              users: acc.users.map((u) =>
+                u.id === activeUser.id ? { ...u, password: nextPass } : u
+              ),
+            }
+          : acc
+      )
+    );
+    setOwnOldPassword("");
+    setOwnNewPassword("");
+    setOwnConfirmPassword("");
+    setShowOwnPasswordBox(false);
+    setActionFeedback(
+      `Contraseña actualizada correctamente para @${activeUser.username}.`
+    );
+
+    try {
+      await fetch("/api/saas-crm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          accion: "actualizar_clave",
+          usuarioId: activeUser.id,
+          clienteId: selectedClient.id,
+          nombre: activeUser.name,
+          usuario: activeUser.username,
+          rol: activeUser.roleLabel,
+          clave: nextPass,
         }),
       });
     } catch {
@@ -6711,10 +6966,19 @@ export default function Page() {
             )}
 
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-base md:text-lg font-bold truncate">
                   {isOwner ? ownerMenu : clinicalTab}
                 </h1>
+                {!isOwner && (
+                  <button
+                    type="button"
+                    onClick={() => setShowOwnPasswordBox((v) => !v)}
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Cambiar contraseña
+                  </button>
+                )}
               </div>
               <p className={`text-[11px] truncate ${theme.textMuted}`}>
                 {isOwner
@@ -7006,6 +7270,46 @@ export default function Page() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div>
                       <label className={`block font-medium mb-1 ${theme.textMuted}`}>
+                        Especialidad del Cliente
+                      </label>
+                      <input
+                        type="text"
+                        value={clientSpecialty}
+                        onChange={(e) => setClientSpecialty(e.target.value)}
+                        placeholder="Ej. Pediatría y Puericultura"
+                        className={inputBaseClass}
+                      />
+                    </div>
+                    <div>
+                      <label className={`block font-medium mb-1 ${theme.textMuted}`}>
+                        Código MPPS (Min. Salud)
+                      </label>
+                      <input
+                        type="text"
+                        value={clientMppsCode}
+                        onChange={(e) => setClientMppsCode(e.target.value)}
+                        placeholder="Ej. MPPS: 98.412"
+                        className={inputBaseClass}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className={`block font-medium mb-1 ${theme.textMuted}`}>
+                      Dirección del Consultorio / Clínica
+                    </label>
+                    <input
+                      type="text"
+                      value={clientAddress}
+                      onChange={(e) => setClientAddress(e.target.value)}
+                      placeholder="Ej. Urb. San Diego, Consultorio 204, Valencia"
+                      className={inputBaseClass}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label className={`block font-medium mb-1 ${theme.textMuted}`}>
                         Responsable / Titular
                       </label>
                       <input
@@ -7215,6 +7519,13 @@ export default function Page() {
                             </span>
                           </td>
                           <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => handleDirectOwnerToClientModule(acc)}
+                              className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                            >
+                              Ir al módulo
+                            </button>
                             <button
                               type="button"
                               onClick={() => handleEnterClientModule(acc)}
@@ -7474,7 +7785,11 @@ export default function Page() {
                           </label>
                           <select
                             value={newUserRole}
-                            onChange={(e) => setNewUserRole(e.target.value)}
+                            onChange={(e) => {
+                              const nextRole = e.target.value;
+                              setNewUserRole(nextRole);
+                              setNewUserPermissions(getPermissionsForRole(nextRole));
+                            }}
                             className={inputBaseClass}
                           >
                             <option value="Médico">Médico</option>
@@ -7484,6 +7799,69 @@ export default function Page() {
                               Administrador Cliente
                             </option>
                           </select>
+                        </div>
+                      </div>
+
+                      {isMedicalRoleLabel(newUserRole) && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div>
+                            <label
+                              className={`block font-medium mb-1 ${theme.textMuted}`}
+                            >
+                              Especialidad del Médico
+                            </label>
+                            <input
+                              type="text"
+                              value={newUserSpecialty}
+                              onChange={(e) => setNewUserSpecialty(e.target.value)}
+                              placeholder="Ej. Pediatría y Puericultura"
+                              className={inputBaseClass}
+                            />
+                          </div>
+                          <div>
+                            <label
+                              className={`block font-medium mb-1 ${theme.textMuted}`}
+                            >
+                              Código MPPS (Min. Salud)
+                            </label>
+                            <input
+                              type="text"
+                              value={newUserMpps}
+                              onChange={(e) => setNewUserMpps(e.target.value)}
+                              placeholder="Ej. MPPS: 98.412"
+                              className={inputBaseClass}
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      <div className={`pt-2 border-t ${theme.borderClass}`}>
+                        <span className={`block font-medium mb-1.5 ${theme.textMuted}`}>
+                          Permisos del Usuario ({newUserRole}):
+                        </span>
+                        <div className="flex flex-wrap gap-2">
+                          {PERMISSION_OPTIONS_LIST.map((perm) => {
+                            const activePerm = Boolean(newUserPermissions[perm.key]);
+                            return (
+                              <label
+                                key={perm.key}
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50/80 px-2.5 py-1 text-[11px] font-medium text-slate-700 cursor-pointer"
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={activePerm}
+                                  onChange={(e) =>
+                                    setNewUserPermissions((prev) => ({
+                                      ...prev,
+                                      [perm.key]: e.target.checked,
+                                    }))
+                                  }
+                                  className="rounded border-slate-300"
+                                />
+                                <span>{perm.label}</span>
+                              </label>
+                            );
+                          })}
                         </div>
                       </div>
 
@@ -9297,10 +9675,14 @@ export default function Page() {
         doctors={doctorOptions}
         defaultDoctor={clientSession?.userName || doctorOptions[0]}
         clinicHeader={{
-          clinicName: selectedClient?.clientName || "CLÍNICA PEDIÁTRICA SAN JOSÉ",
-          specialty: "Pediatría Médica y Puericultura",
-          mpps: "MPPS: 98.412 · CM: 14.205",
-          addressPhone: "Valencia, Edo. Carabobo · Tel: (0412) 000-0000",
+          clinicName: selectedClient?.clientName || "Clínica Pediátrica San Diego",
+          specialty:
+            selectedClient?.specialty || "Pediatría Médica y Puericultura",
+          mpps: selectedClient?.mppsCode || "MPPS: 98.412 · CM: 14.205",
+          addressPhone:
+            selectedClient?.address ||
+            "Valencia, Edo. Carabobo · Tel: (0412) 000-0000",
+          logoUrl: selectedClient?.logoUrl || "",
         }}
         onSaveDocument={handleSaveClinicalDoc}
         initialDocType={docsInitialType}
