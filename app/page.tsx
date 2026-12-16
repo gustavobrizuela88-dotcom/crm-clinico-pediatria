@@ -1439,6 +1439,12 @@ function normalizeRole(raw: string | null | undefined): "propietario" | "cliente
   return clean === "propietario" || clean === "owner" ? "propietario" : "cliente";
 }
 
+const OWNER_PORTAL_EMAIL = "gustavobrizuela88@gmail.com";
+const OWNER_PORTAL_ALIASES = ["propietario", "owner", "gustavobrizuela88@gmail.com"];
+const OWNER_PORTAL_QUICK_PASS = "1234";
+const OWNER_PORTAL_HOST_DEFAULT =
+  "crm-clinico-pediatria-jpqrc2voc-crm-pediatrico.vercel.app";
+
 function isOwnerDirectHostOrEnv(hostname?: string): boolean {
   const allowFlag = (process.env.NEXT_PUBLIC_ALLOW_DIRECT_OWNER || "")
     .trim()
@@ -1466,6 +1472,7 @@ function isOwnerDirectHostOrEnv(hostname?: string): boolean {
     host === "localhost" ||
     host === "127.0.0.1" ||
     host.endsWith(".localhost") ||
+    host === OWNER_PORTAL_HOST_DEFAULT ||
     process.env.NODE_ENV === "development"
   );
 }
@@ -4132,6 +4139,26 @@ export default function Page() {
       return;
     }
 
+    if (
+      OWNER_PORTAL_ALIASES.includes(cleanUser) &&
+      cleanPass === OWNER_PORTAL_QUICK_PASS
+    ) {
+      setLoggingIn(true);
+      setLoginError("");
+      setClientSession(null);
+      setRole("propietario");
+      setDirectOwnerAllowed(true);
+      try {
+        window.sessionStorage.removeItem(CLIENT_SESSION_STORAGE_KEY);
+        window.localStorage.removeItem(CLIENT_SESSION_STORAGE_KEY);
+        window.localStorage.setItem(ROLE_STORAGE_KEY, "propietario");
+        window.sessionStorage.setItem(ROLE_STORAGE_KEY, "propietario");
+      } catch {}
+      setLoginPassword("");
+      setLoggingIn(false);
+      return;
+    }
+
     setLoggingIn(true);
     setLoginError("");
 
@@ -6594,6 +6621,30 @@ export default function Page() {
             >
               {loggingIn ? "Verificando..." : "Entrar al CRM"}
             </button>
+
+            <div className="pt-3 border-t border-slate-200">
+              <button
+                type="button"
+                disabled={loggingIn}
+                onClick={() => {
+                  setLoginUsername(OWNER_PORTAL_EMAIL);
+                  setLoginPassword(OWNER_PORTAL_QUICK_PASS);
+                  setLoginError("");
+                  setClientSession(null);
+                  setRole("propietario");
+                  setDirectOwnerAllowed(true);
+                  try {
+                    window.sessionStorage.removeItem(CLIENT_SESSION_STORAGE_KEY);
+                    window.localStorage.removeItem(CLIENT_SESSION_STORAGE_KEY);
+                    window.localStorage.setItem(ROLE_STORAGE_KEY, "propietario");
+                    window.sessionStorage.setItem(ROLE_STORAGE_KEY, "propietario");
+                  } catch {}
+                }}
+                className="w-full rounded-xl border border-slate-300 bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-800 transition"
+              >
+                Acceso rápido Propietario ({OWNER_PORTAL_EMAIL} / {OWNER_PORTAL_QUICK_PASS})
+              </button>
+            </div>
           </form>
         </div>
       </div>
