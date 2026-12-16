@@ -91,6 +91,7 @@ interface ActiveClientSession {
   clientName?: string;
   planName?: string;
   moduleId?: string;
+  permissions?: UserPermissionsMap;
 }
 
 interface ClinicalNavItem {
@@ -2882,7 +2883,6 @@ function ClinicalDocumentsModal({
   <meta charset="utf-8" />
   <title>${escapeHtml(docType)} - ${escapeHtml(docCode)}</title>
   <style>
-  <style>
     @page { size: ${pageCssSize}; margin: 12mm; }
     html, body {
       background: #f0f7ff;
@@ -4375,6 +4375,10 @@ export default function Page() {
         clientName: acc.clientName,
         planName: modSpec.name,
         moduleId: modSpec.id,
+        permissions: {
+          ...getPermissionsForRole(matchedUser.roleLabel),
+          ...(matchedUser.permissions || {}),
+        },
       };
 
       sheetCacheRef.current = {};
@@ -9737,6 +9741,93 @@ export default function Page() {
         initialContentText={docsInitialContentText}
       />
     
+      {showOwnPasswordBox && !isOwner && selectedClient && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          onClick={() => setShowOwnPasswordBox(false)}
+        >
+          <div
+            style={{ backgroundColor: theme.surfaceBg }}
+            className={`w-full max-w-md rounded-2xl border ${theme.borderClass} p-5 shadow-xl space-y-4`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-2 border-b border-slate-200/70 pb-3">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-sky-600">
+                  Seguridad de Cuenta
+                </p>
+                <h3 className="text-base font-bold">Cambiar mi contraseña</h3>
+                <p className={`text-xs ${theme.textMuted}`}>
+                  @{clientSession?.username || selectedClient.users[0]?.username || "usuario"}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowOwnPasswordBox(false)}
+                className={`rounded-lg border ${theme.borderClass} px-2.5 py-1 text-xs font-semibold`}
+              >
+                Cerrar
+              </button>
+            </div>
+
+            <form onSubmit={handleChangeOwnPassword} className="space-y-3 text-xs">
+              <div>
+                <label className={`block font-medium mb-1 ${theme.textMuted}`}>
+                  Contraseña actual
+                </label>
+                <input
+                  type="password"
+                  value={ownOldPassword}
+                  onChange={(e) => setOwnOldPassword(e.target.value)}
+                  className={inputBaseClass}
+                  required
+                />
+              </div>
+              <div>
+                <label className={`block font-medium mb-1 ${theme.textMuted}`}>
+                  Nueva contraseña (mín. 4 caracteres)
+                </label>
+                <input
+                  type="password"
+                  value={ownNewPassword}
+                  onChange={(e) => setOwnNewPassword(e.target.value)}
+                  className={inputBaseClass}
+                  required
+                />
+              </div>
+              <div>
+                <label className={`block font-medium mb-1 ${theme.textMuted}`}>
+                  Confirmar nueva contraseña
+                </label>
+                <input
+                  type="password"
+                  value={ownConfirmPassword}
+                  onChange={(e) => setOwnConfirmPassword(e.target.value)}
+                  className={inputBaseClass}
+                  required
+                />
+              </div>
+              <div className="pt-2 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowOwnPasswordBox(false)}
+                  className={`rounded-xl border ${theme.borderClass} px-3.5 py-2 font-semibold`}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  style={{ backgroundColor: theme.accentHex }}
+                  className="rounded-xl px-4 py-2 font-bold text-white"
+                >
+                  Guardar clave
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {inspectingUser && selectedClient && (() => {
         const currentUsr =
           selectedClient.users.find((item) => item.id === inspectingUser.id) ||
