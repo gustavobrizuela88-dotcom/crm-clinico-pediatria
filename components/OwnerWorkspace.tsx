@@ -20,7 +20,6 @@ import { ViewModeToggle } from "./KanbanBoard";
 
 const CLIENT_CRM_URL = "https://crm-clinico-pediatria-iota.vercel.app/";
 const STORAGE_CLIENTS_KEY = "crm_saas_owner_clients_v1";
-const STORAGE_CLIENT_PASSWORDS_KEY = "crm_saas_client_passwords_v1";
 
 export type SpecialPermissionKey =
   | "canCreateUsers"
@@ -140,6 +139,53 @@ const INCOME_CATEGORIES = [
   "Otro Ingreso",
 ];
 
+function normalizeTabsList(tabs: unknown): string[] {
+  if (Array.isArray(tabs)) {
+    return tabs.filter((item): item is string => typeof item === "string");
+  }
+  return [...ALL_CLINICAL_TABS];
+}
+
+function normalizeModuleSpec(
+  raw: unknown,
+  fallbackIndex = 0
+): SaasModuleSpec {
+  const obj =
+    raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const id =
+    typeof obj.id === "string" && obj.id.trim()
+      ? obj.id.trim()
+      : `MOD-${fallbackIndex + 1}`;
+  const name =
+    typeof obj.name === "string" && obj.name.trim()
+      ? obj.name.trim()
+      : "Módulo Clínico";
+  const priceUsd =
+    typeof obj.priceUsd === "number" && Number.isFinite(obj.priceUsd)
+      ? obj.priceUsd
+      : Number(obj.priceUsd) || 0;
+  const maxUsers =
+    typeof obj.maxUsers === "number" && Number.isFinite(obj.maxUsers)
+      ? Math.max(1, Math.floor(obj.maxUsers))
+      : Math.max(1, parseInt(String(obj.maxUsers ?? "1"), 10) || 1);
+  const summary = typeof obj.summary === "string" ? obj.summary : "";
+  const dataAndPermissions =
+    typeof obj.dataAndPermissions === "string" ? obj.dataAndPermissions : "";
+  const includedTabs = normalizeTabsList(obj.includedTabs);
+  const active = typeof obj.active === "boolean" ? obj.active : true;
+
+  return {
+    id,
+    name,
+    priceUsd,
+    maxUsers,
+    summary,
+    dataAndPermissions,
+    includedTabs,
+    active,
+  };
+}
+
 function getNormalizedPermissions(
   roleLabel: string,
   existing?: Partial<SpecialPermissionsConfig>
@@ -194,6 +240,11 @@ export function OwnerWorkspace({
   actionFeedback,
   setActionFeedback,
 }: OwnerWorkspaceProps) {
+  const safeModules = useMemo<SaasModuleSpec[]>(() => {
+    const list = Array.isArray(modules) ? modules : [];
+    return list.map((m, idx) => normalizeModuleSpec(m, idx));
+  }, [modules]);
+
   const [clientViewMode, setClientViewMode] = useState<ViewMode>("table");
   const [cashViewMode, setCashViewMode] = useState<ViewMode>("table");
   const [clientSearch, setClientSearch] = useState("");
@@ -204,9 +255,11 @@ export function OwnerWorkspace({
     null
   );
 
-  // Persistencia local de logos, direcciones y claves de clientes para que no se pierdan al cambiar de vista
   const [persistedOverrides, setPersistedOverrides] = useState<
-    Record<string, { clinicAddress?: string; logoUrl?: string; password?: string }>
+    Record<
+      string,
+      { clinicAddress?: string; logoUrl?: string; password?: string }
+    >
   >({});
 
   useEffect(() => {
@@ -245,12 +298,9 @@ export function OwnerWorkspace({
   };
 
   const enrichedClients: EnrichedClientAccount[] = useMemo(() => {
-    return clients.map((c) => {
+    return (Array.isArray(clients) ? clients : []).map((c) => {
       const ov = persistedOverrides[c.id] || {};
-      const addr =
-        ov.clinicAddress ||
-        getClientAddress(c) ||
-        "";
+      const addr = ov.clinicAddress || getClientAddress(c) || "";
       const logo = ov.logoUrl || getClientLogo(c) || "";
       const pass = ov.password || c.accessPassword || "";
       return {
@@ -259,7 +309,7 @@ export function OwnerWorkspace({
         clinicAddress: addr,
         logoUrl: logo,
         accessPassword: pass,
-        users: (c.users || []).map((u) => {
+        users: (Array.isArray(c.users) ? c.users : []).map((u) => {
           const rec = u as ClientUserRecord;
           return {
             ...rec,
@@ -275,7 +325,7 @@ export function OwnerWorkspace({
     });
   }, [clients, persistedOverrides]);
 
-  // Client Form State (incluye dirección de la clínica y subida de logo)
+  // Client Form State
   const [editingClientId, setEditingClientId] = useState<string | null>(null);
   const [clientName, setClientName] = useState("");
   const [clinicAddress, setClinicAddress] = useState("");
@@ -285,7 +335,7 @@ export function OwnerWorkspace({
   const [accessPassword, setAccessPassword] = useState("Crm2026*");
   const [clientSheetId, setClientSheetId] = useState(DEFAULT_SPREADSHEET_ID);
   const [selectedFormModuleId, setSelectedFormModuleId] = useState(
-    modules[0]?.id || "MOD-2"
+    safeModules[0]?.id || "MOD-2"
   );
   const [status, setStatus] = useState<SaasClientAccount["status"]>("Activo");
   const [dueDate, setDueDate] = useState("15/01/2027");
@@ -295,23 +345,26 @@ export function OwnerWorkspace({
 
   // Module Editor State
   const [editingModuleId, setEditingModuleId] = useState<string | null>(
-    modules[0]?.id || null
+    safeModules[0]?.id || null
   );
-  const [modForm, setModForm] = useState<SaasModuleSpec>(() => ({
-    ...(modules[0] || {
-      id: "MOD-NEW",
-      name: "Nuevo Módulo",
-      priceUsd: 35,
-      maxUsers: 3,
-      summary: "",
-      dataAndPermissions: "",
-      includedTabs: ALL_CLINICAL_TABS,
-      active: true,
-    }),
-  }));
+  const [modForm, setModForm] = useState<SaasModuleSpec>(() =>
+    normalizeModuleSpec(
+      safeModules[0] || {
+        id: "MOD-NEW",
+        name: "Nuevo Módulo",
+        priceUsd: 35,
+        maxUsers: 3,
+        summary: "",
+        dataAndPermissions: "",
+        includedTabs: ALL_CLINICAL_TABS,
+        active: true,
+      },
+      0
+    )
+  );
   const [isCreatingModule, setIsCreatingModule] = useState(false);
 
-  // Client Users, Special Permissions & Passwords (estructura unificada)
+  // Client Users, Special Permissions & Passwords
   const [newUserName, setNewUserName] = useState("");
   const [newUsername, setNewUsername] = useState("");
   const [newUserRole, setNewUserRole] = useState("Médico");
@@ -322,7 +375,7 @@ export function OwnerWorkspace({
   const [passwordTargetUserId, setPasswordTargetUserId] = useState("");
   const [nextPasswordValue, setNextPasswordValue] = useState("");
 
-  // Cambio rápido de clave del cliente seleccionado (para que el cliente o el propietario la actualicen)
+  // Cambio rápido de clave del cliente seleccionado
   const [clientSelfCodeInput, setClientSelfCodeInput] = useState("");
   const [clientNewPasswordInput, setClientNewPasswordInput] = useState("");
   const [clientConfirmPasswordInput, setClientConfirmPasswordInput] =
@@ -380,6 +433,7 @@ export function OwnerWorkspace({
   }`;
 
   const metrics = useMemo(() => {
+    const safeCash = Array.isArray(cashMovements) ? cashMovements : [];
     const activeClients = enrichedClients.filter((c) => c.status === "Activo");
     const pendingClients = enrichedClients.filter((c) => c.status !== "Activo");
     const totalMrr = enrichedClients
@@ -390,26 +444,26 @@ export function OwnerWorkspace({
       0
     );
 
-    const totalEntradasRecibidas = cashMovements
+    const totalEntradasRecibidas = safeCash
       .filter((m) => m.type === "Entrada" && m.status !== "Pendiente")
       .reduce((sum, m) => sum + m.amountUsd, 0);
 
-    const totalEntradasPendientes = cashMovements
+    const totalEntradasPendientes = safeCash
       .filter((m) => m.type === "Entrada" && m.status === "Pendiente")
       .reduce((sum, m) => sum + m.amountUsd, 0);
 
-    const totalSalidasPagadas = cashMovements
+    const totalSalidasPagadas = safeCash
       .filter((m) => m.type === "Salida" && m.status !== "Pendiente")
       .reduce((sum, m) => sum + m.amountUsd, 0);
 
-    const totalSalidasPendientes = cashMovements
+    const totalSalidasPendientes = safeCash
       .filter((m) => m.type === "Salida" && m.status === "Pendiente")
       .reduce((sum, m) => sum + m.amountUsd, 0);
 
     const balanceNeto = totalEntradasRecibidas - totalSalidasPagadas;
 
     const expenseByCategory: Record<string, number> = {};
-    cashMovements
+    safeCash
       .filter((m) => m.type === "Salida")
       .forEach((m) => {
         expenseByCategory[m.category] =
@@ -417,7 +471,7 @@ export function OwnerWorkspace({
       });
 
     const incomeByClient: Record<string, number> = {};
-    cashMovements
+    safeCash
       .filter((m) => m.type === "Entrada")
       .forEach((m) => {
         const key = m.counterparty || "Otros";
@@ -460,7 +514,8 @@ export function OwnerWorkspace({
   }, [enrichedClients, clientSearch]);
 
   const filteredMovements = useMemo(() => {
-    return cashMovements.filter((m) => {
+    const safeCash = Array.isArray(cashMovements) ? cashMovements : [];
+    return safeCash.filter((m) => {
       const matchesFilter =
         cashFilter === "Todos"
           ? true
@@ -534,7 +589,7 @@ export function OwnerWorkspace({
     setEmail("");
     setAccessPassword("Crm2026*");
     setClientSheetId(DEFAULT_SPREADSHEET_ID);
-    setSelectedFormModuleId(modules[1]?.id || modules[0]?.id || "MOD-2");
+    setSelectedFormModuleId(safeModules[1]?.id || safeModules[0]?.id || "MOD-2");
     setStatus("Activo");
     setDueDate("15/01/2027");
     setUserLimit(5);
@@ -543,8 +598,9 @@ export function OwnerWorkspace({
 
   const openEditClient = (acc: EnrichedClientAccount) => {
     const matchedMod =
-      modules.find((m) => m.id === acc.moduleId || m.name === acc.planName) ||
-      modules[0];
+      safeModules.find(
+        (m) => m.id === acc.moduleId || m.name === acc.planName
+      ) || safeModules[0];
     setEditingClientId(acc.id);
     setClientName(acc.clientName);
     setClinicAddress(getClientAddress(acc));
@@ -567,7 +623,7 @@ export function OwnerWorkspace({
     if (!clientName.trim()) return;
 
     const modSpec =
-      modules.find((m) => m.id === selectedFormModuleId) || modules[0];
+      safeModules.find((m) => m.id === selectedFormModuleId) || safeModules[0];
     const cleanLimit = Math.max(1, Math.min(20, Number(userLimit) || 3));
     const existing = editingClientId
       ? enrichedClients.find((c) => c.id === editingClientId)
@@ -692,16 +748,20 @@ export function OwnerWorkspace({
   };
 
   const selectModuleToEdit = (mod: SaasModuleSpec) => {
+    const normalized = normalizeModuleSpec(mod);
     setIsCreatingModule(false);
-    setEditingModuleId(mod.id);
-    setModForm({ ...mod, includedTabs: [...mod.includedTabs] });
+    setEditingModuleId(normalized.id);
+    setModForm({
+      ...normalized,
+      includedTabs: normalizeTabsList(normalized.includedTabs),
+    });
   };
 
   const startCreateNewModule = () => {
     setIsCreatingModule(true);
     setEditingModuleId(null);
     setModForm({
-      id: `MOD-${modules.length + 1}`,
+      id: `MOD-${safeModules.length + 1}`,
       name: "",
       priceUsd: 55,
       maxUsers: 4,
@@ -713,12 +773,15 @@ export function OwnerWorkspace({
   };
 
   const handleToggleModuleTab = (tab: string) => {
-    setModForm((prev) => ({
-      ...prev,
-      includedTabs: prev.includedTabs.includes(tab)
-        ? prev.includedTabs.filter((t) => t !== tab)
-        : [...prev, tab],
-    }));
+    setModForm((prev) => {
+      const current = normalizeTabsList(prev.includedTabs);
+      return {
+        ...prev,
+        includedTabs: current.includes(tab)
+          ? current.filter((t) => t !== tab)
+          : [...current, tab],
+      };
+    });
   };
 
   const handleSubmitModule = (e: React.FormEvent) => {
@@ -730,6 +793,7 @@ export function OwnerWorkspace({
       name: modForm.name.trim(),
       priceUsd: Math.max(0, Number(modForm.priceUsd) || 0),
       maxUsers: Math.max(1, Number(modForm.maxUsers) || 1),
+      includedTabs: normalizeTabsList(modForm.includedTabs),
     };
     onSaveModule(cleanMod, isCreatingModule);
     setIsCreatingModule(false);
@@ -955,11 +1019,12 @@ export function OwnerWorkspace({
   const handleSubmitMovement = (e: React.FormEvent) => {
     e.preventDefault();
     if (!movForm.concept.trim()) return;
+    const safeCash = Array.isArray(cashMovements) ? cashMovements : [];
     const amount = Math.max(0, parseFloat(movForm.amountUsd) || 0);
     const mov: OwnerCashMovement = {
       id:
         editingMovId ||
-        `FIN-${String(cashMovements.length + 1).padStart(3, "0")}-${Date.now()
+        `FIN-${String(safeCash.length + 1).padStart(3, "0")}-${Date.now()
           .toString()
           .slice(-3)}`,
       date: movForm.date.trim() || new Date().toLocaleDateString("es-VE"),
@@ -985,6 +1050,8 @@ export function OwnerWorkspace({
     metrics.totalSalidasPagadas,
     metrics.totalMrr
   );
+
+  const activeModuleTabs = normalizeTabsList(modForm.includedTabs);
 
   return (
     <div className="space-y-5">
@@ -1211,7 +1278,8 @@ export function OwnerWorkspace({
                   Desglose por Cliente y Categoría de Servicios
                 </h2>
                 <span className={`text-[11px] ${theme.textMuted}`}>
-                  {cashMovements.length} movimientos
+                  {(Array.isArray(cashMovements) ? cashMovements : []).length}{" "}
+                  movimientos
                 </span>
               </div>
 
@@ -1289,7 +1357,9 @@ export function OwnerWorkspace({
                     <th className="py-3 px-3.5">Módulo</th>
                     <th className="py-3 px-3.5">Mensualidad</th>
                     <th className="py-3 px-3.5">Estado</th>
-                    <th className="py-3 px-3.5 text-right">Acciones Propietario</th>
+                    <th className="py-3 px-3.5 text-right">
+                      Acciones Propietario
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -1532,12 +1602,14 @@ export function OwnerWorkspace({
                   value={selectedFormModuleId}
                   onChange={(e) => {
                     setSelectedFormModuleId(e.target.value);
-                    const found = modules.find((m) => m.id === e.target.value);
+                    const found = safeModules.find(
+                      (m) => m.id === e.target.value
+                    );
                     if (found) setUserLimit(found.maxUsers);
                   }}
                   className={inputBaseClass}
                 >
-                  {modules.map((m) => (
+                  {safeModules.map((m) => (
                     <option key={m.id} value={m.id}>
                       {m.name} (${m.priceUsd}/mes)
                     </option>
@@ -1929,10 +2001,11 @@ export function OwnerWorkspace({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-bold">
-                  Catálogo de Módulos SaaS y Precios ({modules.length})
+                  Catálogo de Módulos SaaS y Precios ({safeModules.length})
                 </h2>
                 <p className={`text-xs ${theme.textMuted}`}>
-                  Modifica nombres, precios en USD, límite de usuarios y pestañas habilitadas por módulo.
+                  Modifica nombres, precios en USD, límite de usuarios y
+                  pestañas habilitadas por módulo.
                 </p>
               </div>
               <button
@@ -1946,8 +2019,10 @@ export function OwnerWorkspace({
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              {modules.map((mod) => {
-                const selected = !isCreatingModule && editingModuleId === mod.id;
+              {safeModules.map((mod) => {
+                const modTabs = normalizeTabsList(mod.includedTabs);
+                const selected =
+                  !isCreatingModule && editingModuleId === mod.id;
                 return (
                   <div
                     key={mod.id}
@@ -1971,7 +2046,7 @@ export function OwnerWorkspace({
                         Hasta {mod.maxUsers} usuarios
                       </span>
                       <span className="rounded bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700">
-                        {mod.includedTabs.length} pestañas
+                        {modTabs.length} pestañas
                       </span>
                     </div>
                   </div>
@@ -1991,7 +2066,7 @@ export function OwnerWorkspace({
                     ? "Crear Nuevo Módulo SaaS"
                     : `Editando Módulo: ${modForm.id}`}
                 </h3>
-                {!isCreatingModule && modules.length > 1 && (
+                {!isCreatingModule && safeModules.length > 1 && (
                   <button
                     type="button"
                     onClick={() => onDeleteModule(modForm.id)}
@@ -2097,7 +2172,7 @@ export function OwnerWorkspace({
                 </label>
                 <div className="flex flex-wrap gap-2">
                   {ALL_CLINICAL_TABS.map((tab) => {
-                    const checked = modForm.includedTabs.includes(tab);
+                    const checked = activeModuleTabs.includes(tab);
                     return (
                       <label
                         key={tab}
@@ -2373,7 +2448,6 @@ export function OwnerWorkspace({
                 </button>
               </form>
 
-              {/* Cambio de clave para que el cliente actualice su clave usando su código o usuario */}
               <form
                 onSubmit={handleClientSelfPasswordChange}
                 className="rounded-xl border border-sky-200 bg-sky-50/50 p-3.5 space-y-2"
@@ -2435,8 +2509,8 @@ export function OwnerWorkspace({
                 +${metrics.totalEntradasRecibidas.toFixed(2)}
               </p>
               <p className={`text-[11px] ${theme.textMuted}`}>
-                Bs. {formatBs(metrics.totalEntradasRecibidas, bcvRate)} · Pendiente:
-                ${metrics.totalEntradasPendientes.toFixed(2)}
+                Bs. {formatBs(metrics.totalEntradasRecibidas, bcvRate)} ·
+                Pendiente: ${metrics.totalEntradasPendientes.toFixed(2)}
               </p>
             </div>
             <div
