@@ -829,6 +829,7 @@ export function ClinicalDocumentsModal({
 }: ClinicalDocumentsModalProps) {
   const effectiveHeader = useMemo(
     () => resolvePersistedClinicHeader(clinicHeader),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [clinicHeader, open]
   );
 
