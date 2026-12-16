@@ -298,7 +298,6 @@ export default function GestionSaaSPropietario() {
           return normalizeExtendedCliente(c, localMatch);
         });
 
-        // Incluye clientes creados localmente si el backend aún no los devolvió
         if (localSnap?.clientes) {
           for (const lc of localSnap.clientes) {
             if (!mergedClients.some((mc) => mc.id === lc.id)) {
@@ -766,6 +765,9 @@ export default function GestionSaaSPropietario() {
       sesionActiva.cliente?.moduloCodigo
     );
     const mod = MODULOS_SAAS[modCode];
+    const seccionesList: string[] = Array.isArray(mod?.seccionesHabilitadas)
+      ? mod.seccionesHabilitadas
+      : [];
     const clinicName =
       sesionActiva.cliente?.nombreClinica ||
       sesionActiva.usuario.nombre ||
@@ -829,7 +831,7 @@ export default function GestionSaaSPropietario() {
               Módulos y herramientas habilitados para este cliente ({mod.precio})
             </h2>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
-              {mod.seccionesHabilitadas.map((sec) => (
+              {seccionesList.map((sec) => (
                 <div
                   key={sec}
                   className="rounded-lg border border-sky-200 bg-sky-50/50 p-4 text-sm font-semibold text-slate-800"
