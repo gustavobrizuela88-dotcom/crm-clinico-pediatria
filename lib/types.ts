@@ -41,12 +41,25 @@ export interface SaasModuleSpec {
   active: boolean;
 }
 
+export type UserPermissionKey =
+  | "canCreateUsers"
+  | "canChangePassword"
+  | "canEditClinicalRecords"
+  | "canIssueRecipesAndDocs"
+  | "canManagePharmacyOrders"
+  | "canViewFinancials";
+
+export type UserPermissionsMap = Record<UserPermissionKey, boolean>;
+
 export interface RegisteredClientUser {
   id: string;
   name: string;
   username: string;
   password?: string;
   roleLabel: string;
+  specialty?: string;
+  mppsCode?: string;
+  permissions?: UserPermissionsMap;
   active: boolean;
 }
 
@@ -66,6 +79,9 @@ export interface SaasClientAccount {
   userLimit: number;
   users: RegisteredClientUser[];
   logoUrl?: string;
+  specialty?: string;
+  mppsCode?: string;
+  address?: string;
   notes?: string;
 }
 
