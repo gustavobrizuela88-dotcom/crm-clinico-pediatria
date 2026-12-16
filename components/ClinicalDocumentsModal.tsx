@@ -253,15 +253,51 @@ function buildClinicalDocumentHtml(params: {
       background: #ffffff;
     }
     .sheet {
-      border: 1px solid #cbd5e1;
+      position: relative;
+      border: 1px solid #d6d3d1;
       border-radius: 10px;
-      padding: ${isHalf ? "12px" : "16px"};
+      padding: ${isHalf ? "12px 14px" : "16px 18px"};
+      overflow: hidden;
+      background-color: #fafaf9;
+      background-image:
+        radial-gradient(circle at top right, rgba(217, 119, 6, 0.06), transparent 48%),
+        radial-gradient(circle at bottom left, rgba(15, 118, 110, 0.05), transparent 52%);
+    }
+    .watermark-layer {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.08;
+      padding-top: 36px;
+    }
+    .watermark-img {
+      width: ${isHalf ? "205px" : "285px"};
+      height: ${isHalf ? "205px" : "285px"};
+      object-fit: contain;
+      filter: grayscale(35%) contrast(105%);
+    }
+    .watermark-fallback {
+      font-family: Georgia, "Times New Roman", serif;
+      font-style: italic;
+      font-weight: 700;
+      font-size: ${isHalf ? "72px" : "96px"};
+      color: #b45309;
+      user-select: none;
+    }
+    .sheet-content {
+      position: relative;
+      z-index: 1;
     }
     .header {
-      background: linear-gradient(135deg, #0f172a 0%, #0369a1 100%);
-      color: #ffffff;
+      background: linear-gradient(135deg, #1c1917 0%, #292524 62%, #0f766e 100%);
+      color: #fafaf9;
       padding: ${isHalf ? "10px 12px" : "14px 16px"};
       border-radius: 8px;
+      border-bottom: 3px solid #d97706;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -274,221 +310,277 @@ function buildClinicalDocumentHtml(params: {
       min-width: 0;
     }
     .header-logo {
-      width: ${isHalf ? "46px" : "60px"};
-      height: ${isHalf ? "46px" : "60px"};
+      width: ${isHalf ? "48px" : "62px"};
+      height: ${isHalf ? "48px" : "62px"};
       border-radius: 8px;
       background: #ffffff;
+      border: 1.5px solid #f59e0b;
       object-fit: contain;
       padding: 4px;
       flex-shrink: 0;
     }
     .header-logo-placeholder {
-      width: ${isHalf ? "46px" : "60px"};
-      height: ${isHalf ? "46px" : "60px"};
+      width: ${isHalf ? "48px" : "62px"};
+      height: ${isHalf ? "48px" : "62px"};
       border-radius: 8px;
-      background: rgba(255,255,255,0.14);
-      border: 1px solid rgba(255,255,255,0.25);
+      background: rgba(250, 250, 249, 0.12);
+      border: 1.5px solid #f59e0b;
       display: flex;
       align-items: center;
       justify-content: center;
       font-weight: 700;
       font-size: 11px;
-      color: #e0f2fe;
+      color: #fde68a;
       flex-shrink: 0;
+    }
+    .header-doctor {
+      margin: 2px 0 0;
+      font-size: ${isHalf ? "11.5px" : "13px"};
+      font-weight: 700;
+      color: #fde68a;
     }
     .header h1 {
       margin: 0;
       font-size: ${isHalf ? "14px" : "17px"};
-      font-weight: 700;
+      font-weight: 800;
+      letter-spacing: 0.01em;
+      color: #ffffff;
     }
     .header p {
       margin: 2px 0 0;
       font-size: ${isHalf ? "10px" : "11px"};
-      color: #e0f2fe;
+      color: #e7e5e4;
     }
     .header-right {
       text-align: right;
       font-size: ${isHalf ? "10px" : "11px"};
-      color: #f8fafc;
+      color: #fafaf9;
+      background: rgba(12, 10, 9, 0.28);
+      border: 1px solid rgba(250, 250, 249, 0.16);
+      border-radius: 6px;
+      padding: 6px 9px;
       white-space: nowrap;
     }
     .doc-banner {
-      margin: 12px 0 10px;
-      padding: 6px 10px;
-      background: #f0f9ff;
-      border-left: 4px solid #0284c7;
+      margin: 10px 0 8px;
+      padding: 6px 11px;
+      background: #f5f5f4;
+      border: 1px solid #d6d3d1;
+      border-left: 4px solid #b45309;
+      border-radius: 0 7px 7px 0;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-weight: 700;
-      font-size: ${isHalf ? "12px" : "14px"};
-      color: #0c4a6e;
+      font-weight: 800;
+      font-size: ${isHalf ? "11.5px" : "13px"};
+      color: #1c1917;
       text-transform: uppercase;
+      letter-spacing: 0.02em;
+    }
+    .doc-code-badge {
+      font-family: "Courier New", Courier, monospace;
+      font-size: ${isHalf ? "10px" : "11px"};
+      font-weight: 700;
+      color: #0f766e;
+      background: #f0fdfa;
+      border: 1px solid #99f6e4;
+      border-radius: 5px;
+      padding: 1px 7px;
     }
     .patient-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 6px 12px;
-      background: #f8fafc;
-      border: 1px solid #cbd5e1;
+      gap: 5px 12px;
+      background: #ffffff;
+      border: 1px solid #d6d3d1;
       border-radius: 8px;
-      padding: 10px 12px;
-      margin-bottom: 8px;
+      padding: 8px 12px;
+      margin-bottom: 7px;
       font-size: ${isHalf ? "10.5px" : "11.5px"};
+      color: #1c1917;
     }
     .patient-grid .full-row {
       grid-column: 1 / -1;
+      border-top: 1px dashed #e7e5e4;
+      padding-top: 5px;
+      margin-top: 1px;
     }
     .allergy-box {
-      background: #fef2f2;
-      border: 1px solid #fca5a5;
-      color: #991b1b;
+      background: #fff1f2;
+      border: 1px solid #fda4af;
+      border-left: 4px solid #be123c;
+      color: #881337;
       font-weight: 700;
       border-radius: 7px;
-      padding: 6px 10px;
-      margin-bottom: 10px;
+      padding: 5px 10px;
+      margin-bottom: 9px;
       font-size: ${isHalf ? "10.5px" : "11.5px"};
     }
     .prescription-box {
-      min-height: ${isHalf ? "165px" : "250px"};
-      border: 1px solid #cbd5e1;
+      min-height: ${isHalf ? "175px" : "265px"};
+      border: 1px solid #d6d3d1;
       border-radius: 8px;
-      padding: 12px;
+      padding: 12px 14px;
       margin-bottom: 10px;
-      background: #ffffff;
+      background: rgba(255, 255, 255, 0.9);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
     }
     .rp-mark {
       font-family: Georgia, "Times New Roman", serif;
       font-style: italic;
       font-weight: 700;
-      font-size: 16px;
-      color: #0369a1;
-      margin-bottom: 6px;
+      font-size: 20px;
+      color: #b45309;
+      margin-bottom: 8px;
+      line-height: 1.1;
     }
     .prescription-body {
       white-space: pre-line;
       font-size: ${isHalf ? "11px" : "12.5px"};
-      color: #0f172a;
+      color: #1c1917;
+      background-image: repeating-linear-gradient(
+        to bottom,
+        transparent 0px,
+        transparent 21px,
+        rgba(120, 113, 108, 0.22) 22px
+      );
+      line-height: 22px;
+      min-height: ${isHalf ? "132px" : "210px"};
     }
     .next-visit {
-      background: #f8fafc;
-      border: 1px dashed #94a3b8;
+      background: #f0fdfa;
+      border: 1px dashed #0f766e;
       border-radius: 7px;
-      padding: 7px 10px;
-      margin-bottom: 18px;
+      padding: 6px 10px;
+      margin-bottom: 16px;
       font-size: ${isHalf ? "10.5px" : "11.5px"};
+      color: #134e4a;
     }
     .footer {
-      border-top: 1px solid #cbd5e1;
-      padding-top: 12px;
+      border-top: 1.5px solid #d6d3d1;
+      padding-top: 10px;
       display: flex;
       justify-content: space-between;
       align-items: flex-end;
       gap: 16px;
       font-size: 10.5px;
-      color: #334155;
+      color: #44403c;
     }
     .sign-box {
-      width: 210px;
-      border-top: 1px solid #0f172a;
+      width: 220px;
+      border-top: 1.5px solid #1c1917;
       text-align: center;
       padding-top: 4px;
-      color: #0f172a;
+      color: #1c1917;
       font-weight: 700;
     }
     .sign-sub {
       font-weight: 400;
       font-size: 9.5px;
-      color: #475569;
+      color: #57534e;
     }
     .bottom-note {
       margin-top: 10px;
       text-align: center;
       font-size: 9.5px;
-      color: #64748b;
+      color: #78716c;
     }
   </style>
 </head>
 <body>
   <div class="sheet">
-    <div class="header">
-      <div class="header-left">
-        ${
-          logoSrc
-            ? `<img src="${escapeHtmlSafe(logoSrc)}" alt="${escapeHtmlSafe(
-                clinicHeader.clinicName
-              )}" class="header-logo" />`
-            : `<div class="header-logo-placeholder">LOGO</div>`
-        }
-        <div>
-          <h1>${escapeHtmlSafe(clinicHeader.clinicName)}</h1>
-          <p>${escapeHtmlSafe(clinicHeader.specialty)} · ${escapeHtmlSafe(
-            clinicHeader.mpps
-          )}</p>
-          <p>${escapeHtmlSafe(clinicHeader.addressPhone)}</p>
+    <div class="watermark-layer" aria-hidden="true">
+      ${
+        logoSrc
+          ? `<img src="${escapeHtmlSafe(logoSrc)}" alt="" class="watermark-img" />`
+          : `<div class="watermark-fallback">Rp.</div>`
+      }
+    </div>
+    <div class="sheet-content">
+      <div class="header">
+        <div class="header-left">
+          ${
+            logoSrc
+              ? `<img src="${escapeHtmlSafe(logoSrc)}" alt="${escapeHtmlSafe(
+                  clinicHeader.clinicName
+                )}" class="header-logo" />`
+              : `<div class="header-logo-placeholder">LOGO</div>`
+          }
+          <div>
+            <h1>${escapeHtmlSafe(clinicHeader.clinicName)}</h1>
+            <div class="header-doctor">${escapeHtmlSafe(
+              doctorName || "Médico Tratante"
+            )}</div>
+            <p>${escapeHtmlSafe(clinicHeader.specialty)} · ${escapeHtmlSafe(
+              clinicHeader.mpps
+            )}</p>
+            <p>${escapeHtmlSafe(clinicHeader.addressPhone)}</p>
+          </div>
+        </div>
+        <div class="header-right">
+          <div><strong>Fecha:</strong> ${escapeHtmlSafe(dateStr)}</div>
+          <div><strong>Código:</strong> ${escapeHtmlSafe(code)}</div>
         </div>
       </div>
-      <div class="header-right">
-        <div><strong>Fecha:</strong> ${escapeHtmlSafe(dateStr)}</div>
-        <div><strong>Código:</strong> ${escapeHtmlSafe(code)}</div>
+
+      <div class="doc-banner">
+        <span>${escapeHtmlSafe(title)}</span>
+        <span class="doc-code-badge">${escapeHtmlSafe(cie10Code || code)}</span>
       </div>
-    </div>
 
-    <div class="doc-banner">
-      <span>${escapeHtmlSafe(title)}</span>
-      <span>${escapeHtmlSafe(cie10Code || "")}</span>
-    </div>
-
-    <div class="patient-grid">
-      <div><strong>Paciente:</strong> ${escapeHtmlSafe(patientName || "—")}</div>
-      <div><strong>Edad:</strong> ${escapeHtmlSafe(patientAge || "—")}</div>
-      <div><strong>Representante:</strong> ${escapeHtmlSafe(
-        representative || "—"
-      )}</div>
-      <div><strong>Peso / Talla:</strong> ${escapeHtmlSafe(
-        weightKg ? `${weightKg} kg` : "—"
-      )} · ${escapeHtmlSafe(heightCm ? `${heightCm} cm` : "—")}</div>
-      <div class="full-row"><strong>Diagnóstico:</strong> ${escapeHtmlSafe(
-        cie10Code ? `${cie10Code} — ${diagnosisDetail}` : diagnosisDetail || "—"
-      )}</div>
-    </div>
-
-    <div class="allergy-box">
-      ALERGÍAS: ${escapeHtmlSafe(
-        (allergiesText || "No refiere alergias").toUpperCase()
-      )}
-    </div>
-
-    <div class="prescription-box">
-      ${isRecipe ? `<div class="rp-mark">Rp.</div>` : ""}
-      <div class="prescription-body">${escapeHtmlSafe(
-        contentText || "Sin indicaciones registradas."
-      )}</div>
-    </div>
-
-    <div class="next-visit">
-      <strong>Próxima consulta / Control:</strong> ${escapeHtmlSafe(
-        nextAppointment || "Según evolución clínica o control pediátrico."
-      )}
-    </div>
-
-    <div class="footer">
-      <div>
-        <div><strong>Emitido por:</strong> ${escapeHtmlSafe(
-          doctorName || "Médico Tratante"
+      <div class="patient-grid">
+        <div><strong>Paciente:</strong> ${escapeHtmlSafe(patientName || "—")}</div>
+        <div><strong>Edad:</strong> ${escapeHtmlSafe(patientAge || "—")}</div>
+        <div><strong>Representante:</strong> ${escapeHtmlSafe(
+          representative || "—"
         )}</div>
-        <div><strong>Registro:</strong> ${escapeHtmlSafe(clinicHeader.mpps)}</div>
+        <div><strong>Peso / Talla:</strong> ${escapeHtmlSafe(
+          weightKg ? `${weightKg} kg` : "—"
+        )} · ${escapeHtmlSafe(heightCm ? `${heightCm} cm` : "—")}</div>
+        <div class="full-row"><strong>Diagnóstico:</strong> ${escapeHtmlSafe(
+          cie10Code ? `${cie10Code} — ${diagnosisDetail}` : diagnosisDetail || "—"
+        )}</div>
       </div>
-      <div class="sign-box">
-        ${escapeHtmlSafe(doctorName || "Médico Tratante")}<br/>
-        <span class="sign-sub">Firma y Sello del Médico</span>
-      </div>
-    </div>
 
-    <div class="bottom-note">
-      Documento clínico emitido electrónicamente · ${escapeHtmlSafe(
-        clinicHeader.clinicName
-      )} · ${escapeHtmlSafe(clinicHeader.addressPhone)}
+      <div class="allergy-box">
+        ALERGÍAS: ${escapeHtmlSafe(
+          (allergiesText || "No refiere alergias").toUpperCase()
+        )}
+      </div>
+
+      <div class="prescription-box">
+        ${isRecipe ? `<div class="rp-mark">Rp.</div>` : ""}
+        <div class="prescription-body">${escapeHtmlSafe(
+          contentText || "Sin indicaciones registradas."
+        )}</div>
+      </div>
+
+      <div class="next-visit">
+        <strong>Próxima Cita / Control:</strong> ${escapeHtmlSafe(
+          nextAppointment || "____ / ____ / ________"
+        )}
+      </div>
+
+      <div class="footer">
+        <div>
+          <div><strong>Emitido por:</strong> ${escapeHtmlSafe(
+            doctorName || "Médico Tratante"
+          )}</div>
+          <div><strong>Registro:</strong> ${escapeHtmlSafe(clinicHeader.mpps)}</div>
+        </div>
+        <div class="sign-box">
+          ${escapeHtmlSafe(doctorName || "Médico Tratante")}<br/>
+          <span class="sign-sub">${escapeHtmlSafe(
+            clinicHeader.specialty || "Firma y Sello del Médico"
+          )}</span>
+        </div>
+      </div>
+
+      <div class="bottom-note">
+        Documento clínico emitido electrónicamente · ${escapeHtmlSafe(
+          clinicHeader.clinicName
+        )} · ${escapeHtmlSafe(clinicHeader.addressPhone)}
+      </div>
     </div>
   </div>
   <script>
@@ -829,7 +921,6 @@ export function ClinicalDocumentsModal({
 }: ClinicalDocumentsModalProps) {
   const effectiveHeader = useMemo(
     () => resolvePersistedClinicHeader(clinicHeader),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [clinicHeader, open]
   );
 
