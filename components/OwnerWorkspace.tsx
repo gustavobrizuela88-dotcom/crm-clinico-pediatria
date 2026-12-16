@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   ALL_CLINICAL_TABS,
   badgeStyle,
@@ -19,6 +19,8 @@ import {
 import { ViewModeToggle } from "./KanbanBoard";
 
 const CLIENT_CRM_URL = "https://crm-clinico-pediatria-iota.vercel.app/";
+const STORAGE_CLIENTS_KEY = "crm_saas_owner_clients_v1";
+const STORAGE_CLIENT_PASSWORDS_KEY = "crm_saas_client_passwords_v1";
 
 export type SpecialPermissionKey =
   | "canCreateUsers"
@@ -81,8 +83,15 @@ const PERMISSION_LABELS: { key: SpecialPermissionKey; label: string }[] = [
   { key: "canViewFinancials", label: "Ver caja/finanzas" },
 ];
 
+export type EnrichedClientAccount = SaasClientAccount & {
+  address?: string;
+  clinicAddress?: string;
+  logoUrl?: string;
+};
+
 type ClientUserRecord = SaasClientAccount["users"][number] & {
   clinicAddress?: string;
+  logoUrl?: string;
   permissions?: SpecialPermissionsConfig;
 };
 
@@ -151,6 +160,18 @@ function getNormalizedPermissions(
   };
 }
 
+function getClientAddress(c: SaasClientAccount | null | undefined): string {
+  if (!c) return "";
+  const ext = c as EnrichedClientAccount;
+  return String(ext.clinicAddress || ext.address || "").trim();
+}
+
+function getClientLogo(c: SaasClientAccount | null | undefined): string {
+  if (!c) return "";
+  const ext = c as EnrichedClientAccount;
+  return String(ext.logoUrl || "").trim();
+}
+
 export function OwnerWorkspace({
   ownerMenu,
   setOwnerMenu,
@@ -176,17 +197,89 @@ export function OwnerWorkspace({
   const [clientViewMode, setClientViewMode] = useState<ViewMode>("table");
   const [cashViewMode, setCashViewMode] = useState<ViewMode>("table");
   const [clientSearch, setClientSearch] = useState("");
-  const [confirmDeleteClientId, setConfirmDeleteClientId] = useState<string | null>(
-    null
-  );
+  const [confirmDeleteClientId, setConfirmDeleteClientId] = useState<
+    string | null
+  >(null);
   const [confirmDeleteMovId, setConfirmDeleteMovId] = useState<string | null>(
     null
   );
 
-  // Client Form State (incluye dirección de la clínica)
+  // Persistencia local de logos, direcciones y claves de clientes para que no se pierdan al cambiar de vista
+  const [persistedOverrides, setPersistedOverrides] = useState<
+    Record<string, { clinicAddress?: string; logoUrl?: string; password?: string }>
+  >({});
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_CLIENTS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          setPersistedOverrides(parsed);
+        }
+      }
+    } catch {
+      // Ignora errores de storage
+    }
+  }, []);
+
+  const saveOverrideToStorage = (
+    clientId: string,
+    patch: { clinicAddress?: string; logoUrl?: string; password?: string }
+  ) => {
+    setPersistedOverrides((prev) => {
+      const next = {
+        ...prev,
+        [clientId]: {
+          ...(prev[clientId] || {}),
+          ...patch,
+        },
+      };
+      try {
+        window.localStorage.setItem(STORAGE_CLIENTS_KEY, JSON.stringify(next));
+      } catch {
+        // Ignora errores de cuota
+      }
+      return next;
+    });
+  };
+
+  const enrichedClients: EnrichedClientAccount[] = useMemo(() => {
+    return clients.map((c) => {
+      const ov = persistedOverrides[c.id] || {};
+      const addr =
+        ov.clinicAddress ||
+        getClientAddress(c) ||
+        "";
+      const logo = ov.logoUrl || getClientLogo(c) || "";
+      const pass = ov.password || c.accessPassword || "";
+      return {
+        ...c,
+        address: addr,
+        clinicAddress: addr,
+        logoUrl: logo,
+        accessPassword: pass,
+        users: (c.users || []).map((u) => {
+          const rec = u as ClientUserRecord;
+          return {
+            ...rec,
+            clinicAddress: addr || rec.clinicAddress || "",
+            logoUrl: logo || rec.logoUrl || "",
+            permissions: getNormalizedPermissions(
+              rec.roleLabel,
+              rec.permissions
+            ),
+          };
+        }),
+      };
+    });
+  }, [clients, persistedOverrides]);
+
+  // Client Form State (incluye dirección de la clínica y subida de logo)
   const [editingClientId, setEditingClientId] = useState<string | null>(null);
   const [clientName, setClientName] = useState("");
   const [clinicAddress, setClinicAddress] = useState("");
+  const [logoUrl, setLogoUrl] = useState("");
   const [ownerName, setOwnerName] = useState("");
   const [email, setEmail] = useState("");
   const [accessPassword, setAccessPassword] = useState("Crm2026*");
@@ -229,6 +322,12 @@ export function OwnerWorkspace({
   const [passwordTargetUserId, setPasswordTargetUserId] = useState("");
   const [nextPasswordValue, setNextPasswordValue] = useState("");
 
+  // Cambio rápido de clave del cliente seleccionado (para que el cliente o el propietario la actualicen)
+  const [clientSelfCodeInput, setClientSelfCodeInput] = useState("");
+  const [clientNewPasswordInput, setClientNewPasswordInput] = useState("");
+  const [clientConfirmPasswordInput, setClientConfirmPasswordInput] =
+    useState("");
+
   // Owner Cashflow Form State
   const [cashFilter, setCashFilter] = useState<
     "Todos" | "Entrada" | "Salida" | "Pendiente"
@@ -251,10 +350,10 @@ export function OwnerWorkspace({
     date: new Date().toLocaleDateString("es-VE"),
     type: "Entrada",
     category: INCOME_CATEGORIES[0],
-    counterparty: clients[0]?.clientName || "",
-    clientId: clients[0]?.id || "",
+    counterparty: enrichedClients[0]?.clientName || "",
+    clientId: enrichedClients[0]?.id || "",
     concept: "Mensualidad SaaS",
-    amountUsd: String(clients[0]?.monthlyPriceUsd || 45),
+    amountUsd: String(enrichedClients[0]?.monthlyPriceUsd || 45),
     method: "Pago Móvil",
     reference: "",
     status: "Recibido",
@@ -265,8 +364,11 @@ export function OwnerWorkspace({
   const [bcvInput, setBcvInput] = useState(String(bcvRate));
 
   const selectedClient = useMemo(
-    () => clients.find((c) => c.id === selectedClientId) || clients[0] || null,
-    [clients, selectedClientId]
+    () =>
+      enrichedClients.find((c) => c.id === selectedClientId) ||
+      enrichedClients[0] ||
+      null,
+    [enrichedClients, selectedClientId]
   );
 
   const inputBaseClass = `w-full rounded-lg border px-3 py-2 text-xs outline-none transition ${
@@ -278,12 +380,15 @@ export function OwnerWorkspace({
   }`;
 
   const metrics = useMemo(() => {
-    const activeClients = clients.filter((c) => c.status === "Activo");
-    const pendingClients = clients.filter((c) => c.status !== "Activo");
-    const totalMrr = clients
+    const activeClients = enrichedClients.filter((c) => c.status === "Activo");
+    const pendingClients = enrichedClients.filter((c) => c.status !== "Activo");
+    const totalMrr = enrichedClients
       .filter((c) => c.status !== "Suspendido")
       .reduce((sum, c) => sum + c.monthlyPriceUsd, 0);
-    const totalUsers = clients.reduce((sum, c) => sum + c.users.length, 0);
+    const totalUsers = enrichedClients.reduce(
+      (sum, c) => sum + c.users.length,
+      0
+    );
 
     const totalEntradasRecibidas = cashMovements
       .filter((m) => m.type === "Entrada" && m.status !== "Pendiente")
@@ -336,13 +441,13 @@ export function OwnerWorkspace({
         (a, b) => b[1] - a[1]
       ),
     };
-  }, [clients, cashMovements]);
+  }, [enrichedClients, cashMovements]);
 
   const filteredClients = useMemo(() => {
     const q = clientSearch.trim().toLowerCase();
-    if (!q) return clients;
-    return clients.filter((c) => {
-      const addr = String((c as SaasClientAccount & { address?: string }).address || "");
+    if (!q) return enrichedClients;
+    return enrichedClients.filter((c) => {
+      const addr = getClientAddress(c);
       return (
         c.clientName.toLowerCase().includes(q) ||
         addr.toLowerCase().includes(q) ||
@@ -352,7 +457,7 @@ export function OwnerWorkspace({
         c.planName.toLowerCase().includes(q)
       );
     });
-  }, [clients, clientSearch]);
+  }, [enrichedClients, clientSearch]);
 
   const filteredMovements = useMemo(() => {
     return cashMovements.filter((m) => {
@@ -375,10 +480,56 @@ export function OwnerWorkspace({
     });
   }, [cashMovements, cashFilter, cashSearch]);
 
+  const handleLogoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setLogoUrl(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const triggerEnterClientModule = (acc: EnrichedClientAccount) => {
+    const finalAddr = getClientAddress(acc);
+    const finalLogo = getClientLogo(acc);
+    saveOverrideToStorage(acc.id, {
+      clinicAddress: finalAddr,
+      logoUrl: finalLogo,
+      password: acc.accessPassword || "",
+    });
+    try {
+      window.localStorage.setItem(
+        "crm_active_client_session",
+        JSON.stringify({
+          id: acc.id,
+          clientName: acc.clientName,
+          clinicAddress: finalAddr,
+          logoUrl: finalLogo,
+          moduleId: acc.moduleId,
+          planName: acc.planName,
+          spreadsheetId: acc.spreadsheetId,
+        })
+      );
+    } catch {
+      // Ignora errores de storage
+    }
+    onSelectClient(acc.id);
+    onEnterClientCrm({
+      ...acc,
+      address: finalAddr,
+      clinicAddress: finalAddr,
+      logoUrl: finalLogo,
+    } as SaasClientAccount);
+  };
+
   const resetClientForm = () => {
     setEditingClientId(null);
     setClientName("");
     setClinicAddress("");
+    setLogoUrl("");
     setOwnerName("");
     setEmail("");
     setAccessPassword("Crm2026*");
@@ -390,15 +541,14 @@ export function OwnerWorkspace({
     setClientNotes("");
   };
 
-  const openEditClient = (acc: SaasClientAccount) => {
+  const openEditClient = (acc: EnrichedClientAccount) => {
     const matchedMod =
       modules.find((m) => m.id === acc.moduleId || m.name === acc.planName) ||
       modules[0];
     setEditingClientId(acc.id);
     setClientName(acc.clientName);
-    setClinicAddress(
-      String((acc as SaasClientAccount & { address?: string }).address || "")
-    );
+    setClinicAddress(getClientAddress(acc));
+    setLogoUrl(getClientLogo(acc));
     setOwnerName(acc.ownerName);
     setEmail(acc.email);
     setAccessPassword(acc.accessPassword || "");
@@ -420,17 +570,18 @@ export function OwnerWorkspace({
       modules.find((m) => m.id === selectedFormModuleId) || modules[0];
     const cleanLimit = Math.max(1, Math.min(20, Number(userLimit) || 3));
     const existing = editingClientId
-      ? clients.find((c) => c.id === editingClientId)
+      ? enrichedClients.find((c) => c.id === editingClientId)
       : null;
 
     const nextId =
       editingClientId ||
-      `CLI-${String(clients.length + 1).padStart(3, "0")}`;
+      `CLI-${String(enrichedClients.length + 1).padStart(3, "0")}`;
 
     const finalEmail = email.trim() || "acceso@clinica.com";
     const finalPassword =
       accessPassword.trim() || existing?.accessPassword || "Crm2026*";
     const finalAddress = clinicAddress.trim();
+    const finalLogo = logoUrl.trim() || getClientLogo(existing) || "";
 
     const defaultAdminUser: ClientUserRecord = {
       id: `USR-${Date.now()}`,
@@ -444,6 +595,7 @@ export function OwnerWorkspace({
       roleLabel: "Administrador Clínica",
       active: true,
       clinicAddress: finalAddress,
+      logoUrl: finalLogo,
       permissions: getNormalizedPermissions("Administrador Clínica"),
     };
 
@@ -456,14 +608,17 @@ export function OwnerWorkspace({
       return {
         ...rec,
         clinicAddress: finalAddress || rec.clinicAddress || "",
+        logoUrl: finalLogo || rec.logoUrl || "",
         permissions: getNormalizedPermissions(rec.roleLabel, rec.permissions),
       };
     });
 
-    const account: SaasClientAccount & { address?: string } = {
+    const account: EnrichedClientAccount = {
       id: nextId,
       clientName: clientName.trim(),
       address: finalAddress,
+      clinicAddress: finalAddress,
+      logoUrl: finalLogo,
       ownerName: ownerName.trim() || "Titular de cuenta",
       email: finalEmail,
       accessPassword: finalPassword,
@@ -479,6 +634,12 @@ export function OwnerWorkspace({
       notes: clientNotes.trim(),
     };
 
+    saveOverrideToStorage(nextId, {
+      clinicAddress: finalAddress,
+      logoUrl: finalLogo,
+      password: finalPassword,
+    });
+
     setIsSavingClient(true);
     try {
       const res = await fetch("/api/owner/clients", {
@@ -489,6 +650,7 @@ export function OwnerWorkspace({
           nombreClinica: account.clientName,
           direccionClinica: finalAddress,
           address: finalAddress,
+          logoUrl: finalLogo,
           emailAcceso: account.email,
           claveAcceso: account.accessPassword,
           spreadsheetId: account.spreadsheetId,
@@ -507,18 +669,22 @@ export function OwnerWorkspace({
       resetClientForm();
       if (res.ok) {
         setActionFeedback(
-          `Acceso guardado (${data?.client?.idCliente || account.id}). Link: ${CLIENT_CRM_URL} | Correo: ${finalEmail} | Clave: ${finalPassword}`
+          `Acceso guardado (${
+            data?.client?.idCliente || account.id
+          }). Link: ${CLIENT_CRM_URL} | Correo: ${finalEmail} | Clave: ${finalPassword}`
         );
       } else {
         setActionFeedback(
-          `Cliente guardado en panel, pero aviso de Sheets: ${data?.error || "revisa la conexión con /api/owner/clients"}`
+          `Cliente guardado en panel (logo y dirección persistidos). Aviso Sheets: ${
+            data?.error || "revisa la conexión con /api/owner/clients"
+          }`
         );
       }
     } catch {
       onSaveClient(account, !editingClientId);
       resetClientForm();
       setActionFeedback(
-        `Cliente guardado en panel. Link: ${CLIENT_CRM_URL} | Correo: ${finalEmail} | Clave: ${finalPassword}`
+        `Cliente guardado en panel (logo y dirección persistidos). Link: ${CLIENT_CRM_URL} | Correo: ${finalEmail} | Clave: ${finalPassword}`
       );
     } finally {
       setIsSavingClient(false);
@@ -551,7 +717,7 @@ export function OwnerWorkspace({
       ...prev,
       includedTabs: prev.includedTabs.includes(tab)
         ? prev.includedTabs.filter((t) => t !== tab)
-        : [...prev.includedTabs, tab],
+        : [...prev, tab],
     }));
   };
 
@@ -588,9 +754,8 @@ export function OwnerWorkspace({
     }
     if (!newUserName.trim() || !newUsername.trim()) return;
 
-    const cleanAddress = String(
-      (selectedClient as SaasClientAccount & { address?: string }).address || ""
-    );
+    const cleanAddress = getClientAddress(selectedClient);
+    const cleanLogo = getClientLogo(selectedClient);
 
     const newUser: ClientUserRecord = {
       id: `USR-${Date.now().toString().slice(-5)}`,
@@ -600,13 +765,11 @@ export function OwnerWorkspace({
       roleLabel: newUserRole,
       active: true,
       clinicAddress: cleanAddress,
+      logoUrl: cleanLogo,
       permissions: { ...newUserPermissions },
     };
 
-    onUpdateClientUsers(selectedClient.id, [
-      ...selectedClient.users,
-      newUser,
-    ]);
+    onUpdateClientUsers(selectedClient.id, [...selectedClient.users, newUser]);
     setPasswordTargetUserId(newUser.id);
     setNewUserName("");
     setNewUsername("");
@@ -650,6 +813,9 @@ export function OwnerWorkspace({
     }
 
     if (passwordTargetUserId === "__CLIENT_MASTER__") {
+      saveOverrideToStorage(selectedClient.id, {
+        password: nextPasswordValue.trim(),
+      });
       onUpdateClientUsers(
         selectedClient.id,
         selectedClient.users,
@@ -674,6 +840,51 @@ export function OwnerWorkspace({
     );
   };
 
+  const handleClientSelfPasswordChange = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedClient) return;
+
+    const cleanNewPass = clientNewPasswordInput.trim();
+    const cleanConfirmPass = clientConfirmPasswordInput.trim();
+
+    if (cleanNewPass.length < 4) {
+      setActionFeedback("La nueva clave debe tener al menos 4 caracteres.");
+      return;
+    }
+    if (cleanNewPass !== cleanConfirmPass) {
+      setActionFeedback("La confirmación de clave no coincide.");
+      return;
+    }
+
+    const codeFilter = clientSelfCodeInput.trim().toLowerCase();
+    const matchingUsers = selectedClient.users.filter((u) => {
+      if (!codeFilter) return true;
+      return (
+        u.username.toLowerCase().includes(codeFilter) ||
+        u.id.toLowerCase().includes(codeFilter) ||
+        selectedClient.id.toLowerCase().includes(codeFilter)
+      );
+    });
+
+    const updatedUsers =
+      matchingUsers.length > 0
+        ? selectedClient.users.map((u) =>
+            matchingUsers.some((m) => m.id === u.id)
+              ? { ...u, password: cleanNewPass }
+              : u
+          )
+        : selectedClient.users;
+
+    saveOverrideToStorage(selectedClient.id, { password: cleanNewPass });
+    onUpdateClientUsers(selectedClient.id, updatedUsers, cleanNewPass);
+    setClientSelfCodeInput("");
+    setClientNewPasswordInput("");
+    setClientConfirmPasswordInput("");
+    setActionFeedback(
+      `Clave cambiada exitosamente para ${selectedClient.clientName}.`
+    );
+  };
+
   const handleToggleUserActive = (userId: string) => {
     if (!selectedClient) return;
     const updatedUsers = selectedClient.users.map((u) =>
@@ -689,7 +900,7 @@ export function OwnerWorkspace({
     setActionFeedback("Usuario eliminado de la cuenta cliente.");
   };
 
-  const openRegisterClientPayment = (acc: SaasClientAccount) => {
+  const openRegisterClientPayment = (acc: EnrichedClientAccount) => {
     setEditingMovId(null);
     setMovForm({
       date: new Date().toLocaleDateString("es-VE"),
@@ -730,8 +941,8 @@ export function OwnerWorkspace({
       date: new Date().toLocaleDateString("es-VE"),
       type: "Entrada",
       category: INCOME_CATEGORIES[0],
-      counterparty: clients[0]?.clientName || "",
-      clientId: clients[0]?.id || "",
+      counterparty: enrichedClients[0]?.clientName || "",
+      clientId: enrichedClients[0]?.id || "",
       concept: "",
       amountUsd: "45",
       method: "Pago Móvil",
@@ -1060,7 +1271,7 @@ export function OwnerWorkspace({
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-bold">
-                Acceso Directo a CRMs de Clientes ({clients.length})
+                Acceso Directo a CRMs de Clientes ({enrichedClients.length})
               </h2>
               <button
                 type="button"
@@ -1082,26 +1293,39 @@ export function OwnerWorkspace({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {clients.map((acc) => {
-                    const addr = String(
-                      (acc as SaasClientAccount & { address?: string })
-                        .address || ""
-                    );
+                  {enrichedClients.map((acc) => {
+                    const addr = getClientAddress(acc);
+                    const logo = getClientLogo(acc);
                     return (
                       <tr
                         key={acc.id}
                         className="hover:bg-sky-50/40 transition-colors"
                       >
                         <td className="py-3 px-3.5">
-                          <div className="font-bold">{acc.clientName}</div>
-                          <div className={`text-[11px] ${theme.textMuted}`}>
-                            {acc.id} · {acc.ownerName} · {acc.email}
-                          </div>
-                          {addr && (
-                            <div className={`text-[11px] ${theme.textMuted}`}>
-                              Dir.: {addr}
+                          <div className="flex items-center gap-2.5">
+                            {logo ? (
+                              <img
+                                src={logo}
+                                alt={acc.clientName}
+                                className="h-9 w-9 rounded-lg object-contain border border-slate-200 bg-white p-0.5 shrink-0"
+                              />
+                            ) : (
+                              <div className="h-9 w-9 rounded-lg border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center text-[10px] font-bold text-slate-400 shrink-0">
+                                LOGO
+                              </div>
+                            )}
+                            <div>
+                              <div className="font-bold">{acc.clientName}</div>
+                              <div className={`text-[11px] ${theme.textMuted}`}>
+                                {acc.id} · {acc.ownerName} · {acc.email}
+                              </div>
+                              {addr && (
+                                <div className={`text-[11px] ${theme.textMuted}`}>
+                                  Dir.: {addr}
+                                </div>
+                              )}
                             </div>
-                          )}
+                          </div>
                         </td>
                         <td className="py-3 px-3.5">{acc.planName}</td>
                         <td className="py-3 px-3.5 font-bold">
@@ -1120,11 +1344,11 @@ export function OwnerWorkspace({
                           <div className="inline-flex items-center gap-1.5">
                             <button
                               type="button"
-                              onClick={() => onEnterClientCrm(acc)}
+                              onClick={() => triggerEnterClientModule(acc)}
                               style={{ backgroundColor: theme.accentHex }}
                               className="rounded-lg px-2.5 py-1 text-[11px] font-bold text-white hover:opacity-95"
                             >
-                              Entrar al CRM
+                              Entrar al módulo del cliente
                             </button>
                             <button
                               type="button"
@@ -1181,7 +1405,7 @@ export function OwnerWorkspace({
               )}
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <div>
                 <label className="block text-[11px] font-semibold mb-1">
                   Nombre de Clínica / Doctor
@@ -1195,9 +1419,10 @@ export function OwnerWorkspace({
                   required
                 />
               </div>
+
               <div>
                 <label className="block text-[11px] font-semibold mb-1">
-                  Dirección de la Clínica
+                  Dirección del Cliente / Consultorio
                 </label>
                 <input
                   type="text"
@@ -1208,6 +1433,46 @@ export function OwnerWorkspace({
                   required
                 />
               </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold mb-1">
+                  Logo del Cliente / Clínica (Portada CRM y Récipe PDF)
+                </label>
+                <div className="flex items-center gap-2.5">
+                  {logoUrl ? (
+                    <img
+                      src={logoUrl}
+                      alt="Vista previa logo"
+                      className="h-10 w-10 rounded-lg object-contain border border-slate-300 bg-white p-0.5 shrink-0"
+                    />
+                  ) : (
+                    <div className="h-10 w-10 rounded-lg border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center text-[10px] font-semibold text-slate-400 shrink-0">
+                      Sin logo
+                    </div>
+                  )}
+                  <label className="cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shrink-0">
+                    Subir Logo
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleLogoFileChange}
+                      className="hidden"
+                    />
+                  </label>
+                  {logoUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setLogoUrl("")}
+                      className="text-[11px] font-semibold text-rose-600 hover:underline"
+                    >
+                      Quitar
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <div>
                 <label className="block text-[11px] font-semibold mb-1">
                   Responsable / Titular
@@ -1222,24 +1487,27 @@ export function OwnerWorkspace({
               </div>
               <div>
                 <label className="block text-[11px] font-semibold mb-1">
-                  Correo y Clave de Acceso
+                  Correo de Contacto
                 </label>
-                <div className="grid grid-cols-2 gap-1.5">
-                  <input
-                    type="email"
-                    placeholder="admin@clinica.com"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className={inputBaseClass}
-                  />
-                  <input
-                    type="text"
-                    placeholder="Clave del cliente"
-                    value={accessPassword}
-                    onChange={(e) => setAccessPassword(e.target.value)}
-                    className={inputBaseClass}
-                  />
-                </div>
+                <input
+                  type="email"
+                  placeholder="admin@clinica.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className={inputBaseClass}
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold mb-1">
+                  Clave de Acceso del Cliente
+                </label>
+                <input
+                  type="text"
+                  placeholder="Clave del cliente"
+                  value={accessPassword}
+                  onChange={(e) => setAccessPassword(e.target.value)}
+                  className={inputBaseClass}
+                />
               </div>
             </div>
 
@@ -1346,7 +1614,7 @@ export function OwnerWorkspace({
                     ? "Guardando..."
                     : editingClientId
                     ? "Guardar Cambios"
-                    : "Crear Cliente SaaS"}
+                    : "Crear Cuenta Cliente"}
                 </button>
               </div>
             </div>
@@ -1358,7 +1626,7 @@ export function OwnerWorkspace({
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-sm font-bold">
-                Clientes Registrados ({filteredClients.length})
+                Directorio de Clientes SaaS ({filteredClients.length})
               </h2>
               <div className="flex flex-wrap items-center gap-2">
                 <ViewModeToggle
@@ -1391,29 +1659,42 @@ export function OwnerWorkspace({
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {filteredClients.map((acc) => {
-                      const addr = String(
-                        (acc as SaasClientAccount & { address?: string })
-                          .address || ""
-                      );
+                      const addr = getClientAddress(acc);
+                      const logo = getClientLogo(acc);
                       return (
                         <tr
                           key={acc.id}
                           className="hover:bg-sky-50/40 transition-colors"
                         >
                           <td className="py-3.5 px-3.5">
-                            <div className="text-[11px] font-bold text-sky-700">
-                              {acc.id}
-                            </div>
-                            <div className="font-bold text-sm">
-                              {acc.clientName}
-                            </div>
-                            {addr && (
-                              <div className={`text-[11px] ${theme.textMuted}`}>
-                                {addr}
+                            <div className="flex items-start gap-2.5">
+                              {logo ? (
+                                <img
+                                  src={logo}
+                                  alt={acc.clientName}
+                                  className="h-10 w-10 rounded-lg object-contain border border-slate-200 bg-white p-0.5 shrink-0 mt-0.5"
+                                />
+                              ) : (
+                                <div className="h-10 w-10 rounded-lg border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center text-[10px] font-bold text-slate-400 shrink-0 mt-0.5">
+                                  LOGO
+                                </div>
+                              )}
+                              <div>
+                                <div className="text-[11px] font-bold text-sky-700">
+                                  {acc.id}
+                                </div>
+                                <div className="font-bold text-sm">
+                                  {acc.clientName}
+                                </div>
+                                {addr && (
+                                  <div className={`text-[11px] ${theme.textMuted}`}>
+                                    {addr}
+                                  </div>
+                                )}
+                                <div className={`text-[10px] ${theme.textMuted}`}>
+                                  Sheet: {acc.spreadsheetId.slice(0, 14)}...
+                                </div>
                               </div>
-                            )}
-                            <div className={`text-[10px] ${theme.textMuted}`}>
-                              Sheet: {acc.spreadsheetId.slice(0, 14)}...
                             </div>
                           </td>
                           <td className="py-3.5 px-3.5">
@@ -1450,11 +1731,11 @@ export function OwnerWorkspace({
                             <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
                               <button
                                 type="button"
-                                onClick={() => onEnterClientCrm(acc)}
+                                onClick={() => triggerEnterClientModule(acc)}
                                 style={{ backgroundColor: theme.accentHex }}
                                 className="rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-white hover:opacity-95"
                               >
-                                Entrar al CRM
+                                Entrar al módulo del cliente
                               </button>
                               <button
                                 type="button"
@@ -1464,7 +1745,7 @@ export function OwnerWorkspace({
                                 }}
                                 className="rounded-lg bg-sky-50 border border-sky-200 px-2.5 py-1.5 text-[11px] font-bold text-sky-700 hover:bg-sky-100"
                               >
-                                Usuarios / Claves
+                                Módulos y Usuarios
                               </button>
                               <button
                                 type="button"
@@ -1552,13 +1833,8 @@ export function OwnerWorkspace({
                           }
                         >
                           {laneClients.map((acc) => {
-                            const addr = String(
-                              (
-                                acc as SaasClientAccount & {
-                                  address?: string;
-                                }
-                              ).address || ""
-                            );
+                            const addr = getClientAddress(acc);
+                            const logo = getClientLogo(acc);
                             return (
                               <div
                                 key={acc.id}
@@ -1566,13 +1842,22 @@ export function OwnerWorkspace({
                                 className={`rounded-xl border ${theme.borderClass} p-3.5 shadow-sm space-y-2 text-xs`}
                               >
                                 <div className="flex justify-between gap-2">
-                                  <div>
-                                    <span className="text-[10px] font-bold text-sky-600">
-                                      {acc.id}
-                                    </span>
-                                    <h4 className="font-bold text-sm">
-                                      {acc.clientName}
-                                    </h4>
+                                  <div className="flex items-center gap-2">
+                                    {logo && (
+                                      <img
+                                        src={logo}
+                                        alt={acc.clientName}
+                                        className="h-8 w-8 rounded object-contain border border-slate-200 bg-white p-0.5"
+                                      />
+                                    )}
+                                    <div>
+                                      <span className="text-[10px] font-bold text-sky-600">
+                                        {acc.id}
+                                      </span>
+                                      <h4 className="font-bold text-sm">
+                                        {acc.clientName}
+                                      </h4>
+                                    </div>
                                   </div>
                                   <span className="font-extrabold text-emerald-600">
                                     ${acc.monthlyPriceUsd}/m
@@ -1593,11 +1878,11 @@ export function OwnerWorkspace({
                                 <div className="flex flex-wrap gap-1.5 pt-2 border-t border-slate-200/70">
                                   <button
                                     type="button"
-                                    onClick={() => onEnterClientCrm(acc)}
+                                    onClick={() => triggerEnterClientModule(acc)}
                                     style={{ backgroundColor: theme.accentHex }}
                                     className="rounded-lg px-2.5 py-1 text-[11px] font-bold text-white"
                                   >
-                                    Entrar al CRM
+                                    Entrar al módulo del cliente
                                   </button>
                                   <button
                                     type="button"
@@ -1854,32 +2139,44 @@ export function OwnerWorkspace({
               className={`border ${theme.borderClass} rounded-2xl p-5 shadow-sm space-y-4`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-base font-bold">
-                    Usuarios, Permisos Especiales y Claves de:{" "}
-                    {selectedClient.clientName}
-                  </h2>
-                  <p className={`text-xs ${theme.textMuted}`}>
-                    Plan: {selectedClient.planName} (${selectedClient.monthlyPriceUsd}
-                    /mes) · Usuarios: {selectedClient.users.length} de{" "}
-                    {selectedClient.userLimit}
-                  </p>
+                <div className="flex items-center gap-3">
+                  {getClientLogo(selectedClient) && (
+                    <img
+                      src={getClientLogo(selectedClient)}
+                      alt={selectedClient.clientName}
+                      className="h-11 w-11 rounded-lg object-contain border border-slate-200 bg-white p-0.5"
+                    />
+                  )}
+                  <div>
+                    <h2 className="text-base font-bold">
+                      Usuarios, Permisos Especiales y Claves de:{" "}
+                      {selectedClient.clientName}
+                    </h2>
+                    <p className={`text-xs ${theme.textMuted}`}>
+                      Plan: {selectedClient.planName} ($
+                      {selectedClient.monthlyPriceUsd}/mes) · Usuarios:{" "}
+                      {selectedClient.users.length} de {selectedClient.userLimit}
+                      {getClientAddress(selectedClient)
+                        ? ` · Dir.: ${getClientAddress(selectedClient)}`
+                        : ""}
+                    </p>
+                  </div>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => onEnterClientCrm(selectedClient)}
+                    onClick={() => triggerEnterClientModule(selectedClient)}
                     style={{ backgroundColor: theme.accentHex }}
                     className="rounded-xl px-3 py-2 text-xs font-bold text-white"
                   >
-                    Entrar al CRM Cliente
+                    Entrar al módulo del cliente
                   </button>
                   <select
                     value={selectedClient.id}
                     onChange={(e) => onSelectClient(e.target.value)}
                     className={`${inputBaseClass} sm:w-64`}
                   >
-                    {clients.map((c) => (
+                    {enrichedClients.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.clientName} ({c.users.length} usuarios)
                       </option>
@@ -2016,7 +2313,7 @@ export function OwnerWorkspace({
 
                 <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 space-y-1.5">
                   <span className="block text-[11px] font-bold text-slate-700">
-                    Permisos Especiales del Nuevo Usuario (misma estructura para cliente y propietario):
+                    Permisos Especiales del Nuevo Usuario:
                   </span>
                   <div className="flex flex-wrap gap-2">
                     {PERMISSION_LABELS.map((p) => {
@@ -2074,6 +2371,50 @@ export function OwnerWorkspace({
                 >
                   Actualizar Clave
                 </button>
+              </form>
+
+              {/* Cambio de clave para que el cliente actualice su clave usando su código o usuario */}
+              <form
+                onSubmit={handleClientSelfPasswordChange}
+                className="rounded-xl border border-sky-200 bg-sky-50/50 p-3.5 space-y-2"
+              >
+                <p className="text-xs font-bold text-slate-900">
+                  Cambiar Clave del Cliente (por código o usuario)
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                  <input
+                    type="text"
+                    placeholder={`Código o usuario (ej. ${selectedClient.id})`}
+                    value={clientSelfCodeInput}
+                    onChange={(e) => setClientSelfCodeInput(e.target.value)}
+                    className={inputBaseClass}
+                  />
+                  <input
+                    type="password"
+                    placeholder="Nueva clave"
+                    value={clientNewPasswordInput}
+                    onChange={(e) => setClientNewPasswordInput(e.target.value)}
+                    className={inputBaseClass}
+                    required
+                  />
+                  <input
+                    type="password"
+                    placeholder="Confirmar nueva clave"
+                    value={clientConfirmPasswordInput}
+                    onChange={(e) =>
+                      setClientConfirmPasswordInput(e.target.value)
+                    }
+                    className={inputBaseClass}
+                    required
+                  />
+                  <button
+                    type="submit"
+                    style={{ backgroundColor: theme.accentHex }}
+                    className="rounded-xl px-4 py-2 text-xs font-bold text-white"
+                  >
+                    Cambiar Clave
+                  </button>
+                </div>
               </form>
             </section>
           )}
@@ -2214,7 +2555,9 @@ export function OwnerWorkspace({
                   <select
                     value={movForm.clientId}
                     onChange={(e) => {
-                      const c = clients.find((x) => x.id === e.target.value);
+                      const c = enrichedClients.find(
+                        (x) => x.id === e.target.value
+                      );
                       setMovForm((p) => ({
                         ...p,
                         clientId: e.target.value,
@@ -2227,7 +2570,7 @@ export function OwnerWorkspace({
                     className={inputBaseClass}
                   >
                     <option value="">-- Otro / Manual --</option>
-                    {clients.map((c) => (
+                    {enrichedClients.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.clientName} (${c.monthlyPriceUsd})
                       </option>
