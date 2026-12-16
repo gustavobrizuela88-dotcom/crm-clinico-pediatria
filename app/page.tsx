@@ -2882,18 +2882,29 @@ function ClinicalDocumentsModal({
   <meta charset="utf-8" />
   <title>${escapeHtml(docType)} - ${escapeHtml(docCode)}</title>
   <style>
+  <style>
     @page { size: ${pageCssSize}; margin: 12mm; }
-    body {
-      font-family: Arial, Helvetica, sans-serif;
+    html, body {
+      background: #f0f7ff;
       color: #0f172a;
       margin: 0;
       padding: 0;
+      font-family: Arial, Helvetica, sans-serif;
       font-size: ${isHalf ? "11px" : "13px"};
       line-height: 1.5;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .sheet-bg {
+      background: linear-gradient(180deg, #eff6ff 0%, #f8fafc 45%, #f0f9ff 100%);
+      min-height: 100%;
+      padding: ${isHalf ? "10px" : "14px"};
+      border-radius: 10px;
     }
     .header {
-      background: #0f172a;
-      color: #ffffff;
+      background: linear-gradient(135deg, #e0f2fe 0%, #f0f9ff 100%);
+      color: #0c4a6e;
+      border: 1px solid #bae6fd;
       padding: ${isHalf ? "12px 14px" : "16px 18px"};
       border-radius: 8px;
       display: flex;
@@ -2905,6 +2916,7 @@ function ClinicalDocumentsModal({
       height: ${isHalf ? "44px" : "56px"};
       object-fit: contain;
       background: #ffffff;
+      border: 1px solid #cbd5e1;
       border-radius: 8px;
       padding: 4px;
       flex-shrink: 0;
@@ -2913,19 +2925,20 @@ function ClinicalDocumentsModal({
       flex: 1;
       min-width: 0;
     }
-    .header h1 { margin: 0; font-size: ${isHalf ? "15px" : "18px"}; }
+    .header h1 { margin: 0; font-size: ${isHalf ? "15px" : "18px"}; color: #0f172a; }
     .header p { margin: 3px 0 0; font-size: ${
       isHalf ? "10px" : "11px"
-    }; color: #cbd5e1; }
+    }; color: #334155; }
     .doc-title {
       margin: 14px 0 8px;
       font-size: ${isHalf ? "14px" : "16px"};
       font-weight: bold;
+      color: #0369a1;
       border-bottom: 2px solid #0284c7;
       padding-bottom: 4px;
     }
     .patient-box {
-      background: #f8fafc;
+      background: #ffffff;
       border: 1px solid #cbd5e1;
       border-radius: 8px;
       padding: 10px 12px;
@@ -2941,20 +2954,25 @@ function ClinicalDocumentsModal({
       margin-bottom: 14px;
     }
     .content-box {
+      background: #ffffff;
       min-height: ${isHalf ? "180px" : "280px"};
       white-space: pre-line;
-      border: 1px solid #e2e8f0;
+      border: 1px solid #cbd5e1;
       border-radius: 8px;
       padding: 12px;
     }
     .footer {
-      margin-top: 28px;
+      margin-top: 24px;
       border-top: 1px solid #94a3b8;
       padding-top: 10px;
       display: flex;
       justify-content: space-between;
       align-items: flex-end;
       font-size: 11px;
+      background: rgba(255, 255, 255, 0.7);
+      border-radius: 6px;
+      padding-left: 8px;
+      padding-right: 8px;
     }
     .sign {
       width: 220px;
@@ -2966,6 +2984,7 @@ function ClinicalDocumentsModal({
   </style>
 </head>
 <body>
+  <div class="sheet-bg">
   <div class="header">
     ${
       clinicHeader.logoUrl
@@ -3030,6 +3049,7 @@ function ClinicalDocumentsModal({
     </div>
   </div>
 
+  </div>
   <script>
     window.onload = function () {
       window.print();
