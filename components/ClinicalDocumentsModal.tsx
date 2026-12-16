@@ -18,6 +18,7 @@ export interface PatientSummaryOption {
   representative: string;
   allergies: string;
   weightKg?: string;
+  heightCm?: string;
 }
 
 export interface ConsultationOption {
@@ -43,6 +44,8 @@ export interface SavedClinicalDocument {
   diagnosisText: string;
   allergies: string;
   weightKg: string;
+  heightCm?: string;
+  nextAppointment?: string;
   contentText: string;
   createdAt: string;
   pdfUrl?: string;
@@ -64,6 +67,16 @@ export interface FarmaciaOrdenItem {
   diagnosisText?: string;
   allergies?: string;
   weightKg?: string;
+  heightCm?: string;
+  nextAppointment?: string;
+}
+
+export interface ClinicHeaderConfig {
+  clinicName: string;
+  specialty: string;
+  mpps: string;
+  addressPhone: string;
+  logoUrl?: string;
 }
 
 export interface FarmaciaOrdenesSectionProps {
@@ -73,13 +86,7 @@ export interface FarmaciaOrdenesSectionProps {
   onDeleteItem?: (id: string) => Promise<void> | void;
   onOpenConsultation?: (consultationId: string, patientId?: string) => void;
   onViewPdf?: (item: FarmaciaOrdenItem) => void;
-  clinicHeader?: {
-    clinicName: string;
-    specialty: string;
-    mpps: string;
-    addressPhone: string;
-    logoUrl?: string;
-  };
+  clinicHeader?: ClinicHeaderConfig;
 }
 
 function escapeHtmlSafe(value: string): string {
@@ -90,9 +97,313 @@ function escapeHtmlSafe(value: string): string {
     .replace(/"/g, "&quot;");
 }
 
+function buildClinicalDocumentHtml(params: {
+  title: string;
+  code: string;
+  dateStr: string;
+  isHalf: boolean;
+  clinicHeader: ClinicHeaderConfig;
+  patientName: string;
+  patientAge: string;
+  representative: string;
+  weightKg: string;
+  heightCm: string;
+  cie10Code: string;
+  diagnosisDetail: string;
+  allergiesText: string;
+  contentText: string;
+  nextAppointment: string;
+  doctorName: string;
+}): string {
+  const {
+    title,
+    code,
+    dateStr,
+    isHalf,
+    clinicHeader,
+    patientName,
+    patientAge,
+    representative,
+    weightKg,
+    heightCm,
+    cie10Code,
+    diagnosisDetail,
+    allergiesText,
+    contentText,
+    nextAppointment,
+    doctorName,
+  } = params;
+
+  const pageCssSize = isHalf ? "5.5in 8.5in" : "letter";
+  const isRecipe = title.toLowerCase().includes("récipe");
+  const logoSrc = String(clinicHeader?.logoUrl || "").trim();
+
+  return `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtmlSafe(title)} - ${escapeHtmlSafe(code)}</title>
+  <style>
+    @page { size: ${pageCssSize}; margin: 10mm 12mm; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Segoe UI", Arial, Helvetica, sans-serif;
+      color: #0f172a;
+      margin: 0;
+      padding: 0;
+      font-size: ${isHalf ? "11px" : "12.5px"};
+      line-height: 1.45;
+      background: #ffffff;
+    }
+    .sheet {
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: ${isHalf ? "12px" : "16px"};
+    }
+    .header {
+      background: linear-gradient(135deg, #0f172a 0%, #0369a1 100%);
+      color: #ffffff;
+      padding: ${isHalf ? "10px 12px" : "14px 16px"};
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .header-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+    .header-logo {
+      width: ${isHalf ? "42px" : "56px"};
+      height: ${isHalf ? "42px" : "56px"};
+      border-radius: 8px;
+      background: #ffffff;
+      object-fit: contain;
+      padding: 4px;
+      flex-shrink: 0;
+    }
+    .header-logo-placeholder {
+      width: ${isHalf ? "42px" : "56px"};
+      height: ${isHalf ? "42px" : "56px"};
+      border-radius: 8px;
+      background: rgba(255,255,255,0.14);
+      border: 1px solid rgba(255,255,255,0.25);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 11px;
+      color: #e0f2fe;
+      flex-shrink: 0;
+    }
+    .header h1 {
+      margin: 0;
+      font-size: ${isHalf ? "14px" : "17px"};
+      font-weight: 700;
+    }
+    .header p {
+      margin: 2px 0 0;
+      font-size: ${isHalf ? "10px" : "11px"};
+      color: #e0f2fe;
+    }
+    .header-right {
+      text-align: right;
+      font-size: ${isHalf ? "10px" : "11px"};
+      color: #f8fafc;
+      white-space: nowrap;
+    }
+    .doc-banner {
+      margin: 12px 0 10px;
+      padding: 6px 10px;
+      background: #f0f9ff;
+      border-left: 4px solid #0284c7;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 700;
+      font-size: ${isHalf ? "12px" : "14px"};
+      color: #0c4a6e;
+      text-transform: uppercase;
+    }
+    .patient-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px 12px;
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+      font-size: ${isHalf ? "10.5px" : "11.5px"};
+    }
+    .patient-grid .full-row {
+      grid-column: 1 / -1;
+    }
+    .allergy-box {
+      background: #fef2f2;
+      border: 1px solid #fca5a5;
+      color: #991b1b;
+      font-weight: 700;
+      border-radius: 7px;
+      padding: 6px 10px;
+      margin-bottom: 10px;
+      font-size: ${isHalf ? "10.5px" : "11.5px"};
+    }
+    .prescription-box {
+      min-height: ${isHalf ? "165px" : "250px"};
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 10px;
+      background: #ffffff;
+    }
+    .rp-mark {
+      font-family: Georgia, "Times New Roman", serif;
+      font-style: italic;
+      font-weight: 700;
+      font-size: 16px;
+      color: #0369a1;
+      margin-bottom: 6px;
+    }
+    .prescription-body {
+      white-space: pre-line;
+      font-size: ${isHalf ? "11px" : "12.5px"};
+      color: #0f172a;
+    }
+    .next-visit {
+      background: #f8fafc;
+      border: 1px dashed #94a3b8;
+      border-radius: 7px;
+      padding: 7px 10px;
+      margin-bottom: 18px;
+      font-size: ${isHalf ? "10.5px" : "11.5px"};
+    }
+    .footer {
+      border-top: 1px solid #cbd5e1;
+      padding-top: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+      font-size: 10.5px;
+      color: #334155;
+    }
+    .sign-box {
+      width: 210px;
+      border-top: 1px solid #0f172a;
+      text-align: center;
+      padding-top: 4px;
+      color: #0f172a;
+      font-weight: 700;
+    }
+    .sign-sub {
+      font-weight: 400;
+      font-size: 9.5px;
+      color: #475569;
+    }
+    .bottom-note {
+      margin-top: 10px;
+      text-align: center;
+      font-size: 9.5px;
+      color: #64748b;
+    }
+  </style>
+</head>
+<body>
+  <div class="sheet">
+    <div class="header">
+      <div class="header-left">
+        ${
+          logoSrc
+            ? `<img src="${escapeHtmlSafe(logoSrc)}" alt="${escapeHtmlSafe(
+                clinicHeader.clinicName
+              )}" class="header-logo" />`
+            : `<div class="header-logo-placeholder">LOGO</div>`
+        }
+        <div>
+          <h1>${escapeHtmlSafe(clinicHeader.clinicName)}</h1>
+          <p>${escapeHtmlSafe(clinicHeader.specialty)} · ${escapeHtmlSafe(
+            clinicHeader.mpps
+          )}</p>
+          <p>${escapeHtmlSafe(clinicHeader.addressPhone)}</p>
+        </div>
+      </div>
+      <div class="header-right">
+        <div><strong>Fecha:</strong> ${escapeHtmlSafe(dateStr)}</div>
+        <div><strong>Código:</strong> ${escapeHtmlSafe(code)}</div>
+      </div>
+    </div>
+
+    <div class="doc-banner">
+      <span>${escapeHtmlSafe(title)}</span>
+      <span>${escapeHtmlSafe(cie10Code || "")}</span>
+    </div>
+
+    <div class="patient-grid">
+      <div><strong>Paciente:</strong> ${escapeHtmlSafe(patientName || "—")}</div>
+      <div><strong>Edad:</strong> ${escapeHtmlSafe(patientAge || "—")}</div>
+      <div><strong>Representante:</strong> ${escapeHtmlSafe(
+        representative || "—"
+      )}</div>
+      <div><strong>Peso / Talla:</strong> ${escapeHtmlSafe(
+        weightKg ? `${weightKg} kg` : "—"
+      )} · ${escapeHtmlSafe(heightCm ? `${heightCm} cm` : "—")}</div>
+      <div class="full-row"><strong>Diagnóstico:</strong> ${escapeHtmlSafe(
+        cie10Code ? `${cie10Code} — ${diagnosisDetail}` : diagnosisDetail || "—"
+      )}</div>
+    </div>
+
+    <div class="allergy-box">
+      ALERGÍAS: ${escapeHtmlSafe(
+        (allergiesText || "No refiere alergias").toUpperCase()
+      )}
+    </div>
+
+    <div class="prescription-box">
+      ${isRecipe ? `<div class="rp-mark">Rp.</div>` : ""}
+      <div class="prescription-body">${escapeHtmlSafe(
+        contentText || "Sin indicaciones registradas."
+      )}</div>
+    </div>
+
+    <div class="next-visit">
+      <strong>Próxima consulta / Control:</strong> ${escapeHtmlSafe(
+        nextAppointment || "Según evolución clínica o control pediátrico."
+      )}
+    </div>
+
+    <div class="footer">
+      <div>
+        <div><strong>Emitido por:</strong> ${escapeHtmlSafe(
+          doctorName || "Médico Tratante"
+        )}</div>
+        <div><strong>Registro:</strong> ${escapeHtmlSafe(clinicHeader.mpps)}</div>
+      </div>
+      <div class="sign-box">
+        ${escapeHtmlSafe(doctorName || "Médico Tratante")}<br/>
+        <span class="sign-sub">Firma y Sello del Médico</span>
+      </div>
+    </div>
+
+    <div class="bottom-note">
+      Documento clínico emitido electrónicamente · ${escapeHtmlSafe(
+        clinicHeader.clinicName
+      )} · ${escapeHtmlSafe(clinicHeader.addressPhone)}
+    </div>
+  </div>
+  <script>
+    window.onload = function () { window.print(); };
+  </script>
+</body>
+</html>`;
+}
+
 function openOrderPdfWindow(
   item: FarmaciaOrdenItem,
-  clinicHeader = {
+  clinicHeader: ClinicHeaderConfig = {
     clinicName: "Clínica Pediátrica San José",
     specialty: "Pediatría Médica y Puericultura",
     mpps: "MPPS: 98.412 · CM: 14.205",
@@ -107,44 +418,26 @@ function openOrderPdfWindow(
   const printWin = window.open("", "_blank", "width=850,height=950");
   if (!printWin) return;
 
-  const docTitle = item.docType || "Orden / Récipe Médico";
-  const html = `<!DOCTYPE html>
-<html lang="es">
-<head>
-  <meta charset="utf-8" />
-  <title>${escapeHtmlSafe(docTitle)} - ${escapeHtmlSafe(item.id)}</title>
-  <style>
-    @page { size: letter; margin: 12mm; }
-    body { font-family: Arial, Helvetica, sans-serif; color: #0f172a; margin: 0; padding: 0; font-size: 13px; line-height: 1.5; }
-    .header { background: #0f172a; color: #ffffff; padding: 16px 18px; border-radius: 8px; }
-    .header h1 { margin: 0; font-size: 18px; }
-    .header p { margin: 3px 0 0; font-size: 11px; color: #cbd5e1; }
-    .doc-title { margin: 14px 0 8px; font-size: 16px; font-weight: bold; text-transform: uppercase; border-bottom: 2px solid #0284c7; padding-bottom: 4px; }
-    .meta-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; font-size: 12px; }
-    .content-box { min-height: 240px; white-space: pre-line; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; }
-    .footer { margin-top: 24px; border-top: 1px solid #94a3b8; padding-top: 10px; display: flex; justify-content: space-between; font-size: 11px; }
-  </style>
-</head>
-<body>
-  <div class="header">
-    <h1>${escapeHtmlSafe(clinicHeader.clinicName)}</h1>
-    <p>${escapeHtmlSafe(clinicHeader.specialty)} · ${escapeHtmlSafe(clinicHeader.mpps)}</p>
-    <p>${escapeHtmlSafe(clinicHeader.addressPhone)}</p>
-  </div>
-  <div class="doc-title">${escapeHtmlSafe(docTitle)}</div>
-  <div class="meta-box">
-    <div><strong>Paciente:</strong> ${escapeHtmlSafe(item.patientName || "—")} &nbsp;|&nbsp; <strong>Consulta:</strong> ${escapeHtmlSafe(item.consultationLabel || item.consultationId || "—")}</div>
-    <div><strong>Orden / Código:</strong> ${escapeHtmlSafe(item.id)} ${item.cie10Code ? `&nbsp;|&nbsp; <strong>CIE-10:</strong> ${escapeHtmlSafe(item.cie10Code)}` : ""}</div>
-    ${item.allergies ? `<div><strong>Alergias:</strong> ${escapeHtmlSafe(item.allergies)}</div>` : ""}
-  </div>
-  <div class="content-box"><strong>${escapeHtmlSafe(item.indicacionResumen)}</strong>\n\n${escapeHtmlSafe(item.posologiaIndicaciones)}</div>
-  <div class="footer">
-    <div><strong>Médico:</strong> ${escapeHtmlSafe(item.doctorName || "Médico Tratante")}</div>
-    <div><strong>Fecha:</strong> ${escapeHtmlSafe(item.createdAt || new Date().toLocaleDateString("es-VE"))}</div>
-  </div>
-  <script>window.onload = function () { window.print(); };</script>
-</body>
-</html>`;
+  const docTitle = item.docType || "Récipe Médico";
+  const html = buildClinicalDocumentHtml({
+    title: docTitle,
+    code: item.id,
+    dateStr: item.createdAt || new Date().toLocaleDateString("es-VE"),
+    isHalf: false,
+    clinicHeader,
+    patientName: item.patientName || "—",
+    patientAge: "—",
+    representative: "—",
+    weightKg: item.weightKg || "",
+    heightCm: item.heightCm || "",
+    cie10Code: item.cie10Code || "",
+    diagnosisDetail: item.diagnosisText || item.indicacionResumen || "",
+    allergiesText: item.allergies || "No refiere alergias",
+    contentText: item.posologiaIndicaciones || "",
+    nextAppointment:
+      item.nextAppointment || "Según evolución clínica o control pediátrico.",
+    doctorName: item.doctorName || "Médico Tratante",
+  });
 
   printWin.document.open();
   printWin.document.write(html);
@@ -402,10 +695,6 @@ function formatClinicalSentence(raw: string): string {
     .join(" ");
 }
 
-function escapeHtml(value: string): string {
-  return escapeHtmlSafe(value);
-}
-
 export interface ClinicalDocumentsModalProps {
   open: boolean;
   onClose: () => void;
@@ -413,13 +702,7 @@ export interface ClinicalDocumentsModalProps {
   consultations: ConsultationOption[];
   doctors: string[];
   defaultDoctor?: string;
-  clinicHeader?: {
-    clinicName: string;
-    specialty: string;
-    mpps: string;
-    addressPhone: string;
-    logoUrl?: string;
-  };
+  clinicHeader?: ClinicHeaderConfig;
   existingDocuments?: SavedClinicalDocument[];
   onSaveDocument?: (doc: SavedClinicalDocument) => Promise<void> | void;
   onGenerateOrder?: (order: FarmaciaOrdenItem) => Promise<void> | void;
@@ -458,6 +741,10 @@ export function ClinicalDocumentsModal({
     "Rinofaringitis aguda (resfriado común)"
   );
   const [weightKg, setWeightKg] = useState<string>("12");
+  const [heightCm, setHeightCm] = useState<string>("85");
+  const [nextAppointment, setNextAppointment] = useState<string>(
+    "Control en 7 días o antes si presenta signos de alarma."
+  );
   const [allergiesText, setAllergiesText] = useState<string>(
     "No refiere alergias medicamentosas conocidas"
   );
@@ -501,6 +788,7 @@ export function ClinicalDocumentsModal({
     if (firstPatient) {
       setSelectedPatientId(firstPatient.id);
       if (firstPatient.weightKg) setWeightKg(firstPatient.weightKg);
+      if (firstPatient.heightCm) setHeightCm(firstPatient.heightCm);
       if (firstPatient.allergies) setAllergiesText(firstPatient.allergies);
     } else {
       setSelectedPatientId("");
@@ -553,6 +841,9 @@ export function ClinicalDocumentsModal({
     if (currentPatient.weightKg && currentPatient.weightKg.trim()) {
       setWeightKg(currentPatient.weightKg.trim());
     }
+    if (currentPatient.heightCm && currentPatient.heightCm.trim()) {
+      setHeightCm(currentPatient.heightCm.trim());
+    }
   }, [currentPatient]);
 
   useEffect(() => {
@@ -560,6 +851,9 @@ export function ClinicalDocumentsModal({
     if (currentConsultation.cie10) setCie10Code(currentConsultation.cie10);
     if (currentConsultation.diagnosis) {
       setDiagnosisDetail(currentConsultation.diagnosis);
+    }
+    if (currentConsultation.nextControl) {
+      setNextAppointment(currentConsultation.nextControl);
     }
     if (
       currentConsultation.patientId &&
@@ -585,6 +879,8 @@ export function ClinicalDocumentsModal({
     if (existing.diagnosisText) setDiagnosisDetail(existing.diagnosisText);
     if (existing.allergies) setAllergiesText(existing.allergies);
     if (existing.weightKg) setWeightKg(existing.weightKg);
+    if (existing.heightCm) setHeightCm(existing.heightCm);
+    if (existing.nextAppointment) setNextAppointment(existing.nextAppointment);
 
     if (existing.docType === "Récipe Médico") {
       setPrescriptionItems(
@@ -735,6 +1031,8 @@ export function ClinicalDocumentsModal({
       diagnosisText: formatClinicalSentence(diagnosisDetail),
       allergies: formatClinicalSentence(allergiesText),
       weightKg: String(weightKg || ""),
+      heightCm: String(heightCm || ""),
+      nextAppointment: formatClinicalSentence(nextAppointment),
       contentText: composedContentText,
       createdAt: new Date().toLocaleString("es-VE"),
     };
@@ -769,6 +1067,8 @@ export function ClinicalDocumentsModal({
       diagnosisText: payload.diagnosisText,
       allergies: payload.allergies,
       weightKg: payload.weightKg,
+      heightCm: payload.heightCm,
+      nextAppointment: payload.nextAppointment,
     };
 
     try {
@@ -821,162 +1121,29 @@ export function ClinicalDocumentsModal({
     }
 
     const isHalf = pdfPageFormat === "half";
-    const pageCssSize = isHalf ? "5.5in 8.5in" : "letter";
     const patientDisplayName =
       currentPatient?.name ||
       currentConsultation?.patientName ||
       "Paciente en consulta";
 
-    const html = `<!DOCTYPE html>
-<html lang="es">
-<head>
-  <meta charset="utf-8" />
-  <title>${escapeHtml(docType)} - ${escapeHtml(docCode)}</title>
-  <style>
-    @page { size: ${pageCssSize}; margin: 12mm; }
-    body {
-      font-family: Arial, Helvetica, sans-serif;
-      color: #0f172a;
-      margin: 0;
-      padding: 0;
-      font-size: ${isHalf ? "11px" : "13px"};
-      line-height: 1.5;
-    }
-    .header {
-      background: #0f172a;
-      color: #ffffff;
-      padding: ${isHalf ? "12px 14px" : "16px 18px"};
-      border-radius: 8px;
-      display: flex;
-      align-items: center;
-      gap: 14px;
-    }
-    .header-logo {
-      width: ${isHalf ? "44px" : "56px"};
-      height: ${isHalf ? "44px" : "56px"};
-      border-radius: 8px;
-      background: #ffffff;
-      object-fit: contain;
-      padding: 4px;
-      flex-shrink: 0;
-    }
-    .header-info {
-      min-width: 0;
-      flex: 1;
-    }
-    .header h1 { margin: 0; font-size: ${isHalf ? "15px" : "18px"}; }
-    .header p { margin: 3px 0 0; font-size: ${isHalf ? "10px" : "11px"}; color: #cbd5e1; }
-    .doc-title {
-      margin: 14px 0 8px;
-      font-size: ${isHalf ? "14px" : "16px"};
-      font-weight: bold;
-      text-transform: uppercase;
-      border-bottom: 2px solid #0284c7;
-      padding-bottom: 4px;
-    }
-    .patient-box {
-      background: #f8fafc;
-      border: 1px solid #cbd5e1;
-      border-radius: 8px;
-      padding: 10px 12px;
-      margin-bottom: 10px;
-    }
-    .allergy-box {
-      background: #fef2f2;
-      border: 1px solid #fca5a5;
-      color: #991b1b;
-      font-weight: bold;
-      border-radius: 8px;
-      padding: 8px 12px;
-      margin-bottom: 14px;
-    }
-    .content-box {
-      min-height: ${isHalf ? "180px" : "300px"};
-      white-space: pre-line;
-      border: 1px solid #e2e8f0;
-      border-radius: 8px;
-      padding: 12px;
-    }
-    .footer {
-      margin-top: 28px;
-      border-top: 1px solid #94a3b8;
-      padding-top: 10px;
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-end;
-      font-size: 11px;
-    }
-    .sign {
-      width: 210px;
-      border-top: 1px solid #0f172a;
-      text-align: center;
-      padding-top: 4px;
-      font-weight: bold;
-    }
-  </style>
-</head>
-<body>
-  <div class="header">
-    ${
-      String(clinicHeader?.logoUrl || "").trim()
-        ? `<img src="${escapeHtml(String(clinicHeader?.logoUrl || "").trim())}" alt="${escapeHtml(
-            clinicHeader.clinicName
-          )}" class="header-logo" />`
-        : ""
-    }
-    <div class="header-info">
-      <h1>${escapeHtml(clinicHeader.clinicName)}</h1>
-      <p>${escapeHtml(clinicHeader.specialty)} · ${escapeHtml(
-        clinicHeader.mpps
-      )}</p>
-      <p>${escapeHtml(clinicHeader.addressPhone)}</p>
-    </div>
-  </div>
-
-  <div class="doc-title">${escapeHtml(docType)}</div>
-
-  <div class="patient-box">
-    <div><strong>Paciente:</strong> ${escapeHtml(
-      patientDisplayName
-    )} &nbsp;|&nbsp; <strong>Edad:</strong> ${escapeHtml(
-      currentPatient?.age || "—"
-    )} &nbsp;|&nbsp; <strong>Peso:</strong> ${escapeHtml(weightKg || "—")} kg</div>
-    <div><strong>Representante:</strong> ${escapeHtml(
-      currentPatient?.representative || "—"
-    )}</div>
-    <div><strong>Diagnóstico CIE-10:</strong> ${escapeHtml(
-      cie10Code
-    )} — ${escapeHtml(formatClinicalSentence(diagnosisDetail))}</div>
-  </div>
-
-  <div class="allergy-box">
-    ALERGÍAS: ${escapeHtml(formatClinicalSentence(allergiesText).toUpperCase())}
-  </div>
-
-  <div class="content-box">${escapeHtml(
-    composedContentText || "Sin indicaciones registradas."
-  )}</div>
-
-  <div class="footer">
-    <div>
-      <div><strong>Código:</strong> ${escapeHtml(docCode)}</div>
-      <div><strong>Fecha:</strong> ${escapeHtml(
-        new Date().toLocaleDateString("es-VE")
-      )}</div>
-    </div>
-    <div class="sign">
-      ${escapeHtml(doctorName || "Médico Tratante")}<br/>
-      <span style="font-weight:normal;font-size:10px;">Firma y Sello del Médico</span>
-    </div>
-  </div>
-
-  <script>
-    window.onload = function () {
-      window.print();
-    };
-  </script>
-</body>
-</html>`;
+    const html = buildClinicalDocumentHtml({
+      title: docType,
+      code: docCode,
+      dateStr: new Date().toLocaleDateString("es-VE"),
+      isHalf,
+      clinicHeader,
+      patientName: patientDisplayName,
+      patientAge: currentPatient?.age || "—",
+      representative: currentPatient?.representative || "—",
+      weightKg: String(weightKg || ""),
+      heightCm: String(heightCm || ""),
+      cie10Code,
+      diagnosisDetail: formatClinicalSentence(diagnosisDetail),
+      allergiesText: formatClinicalSentence(allergiesText),
+      contentText: composedContentText || "Sin indicaciones registradas.",
+      nextAppointment: formatClinicalSentence(nextAppointment),
+      doctorName: doctorName || "Médico Tratante",
+    });
 
     printWin.document.open();
     printWin.document.write(html);
@@ -1149,6 +1316,46 @@ export function ClinicalDocumentsModal({
               </div>
             </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs pt-1">
+              <div>
+                <label className="text-slate-600 font-semibold block mb-1">
+                  Peso (kg)
+                </label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0.5"
+                  value={weightKg}
+                  onChange={(e) => setWeightKg(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                />
+              </div>
+              <div>
+                <label className="text-slate-600 font-semibold block mb-1">
+                  Talla (cm)
+                </label>
+                <input
+                  type="text"
+                  value={heightCm}
+                  onChange={(e) => setHeightCm(e.target.value)}
+                  placeholder="Ej. 85"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                />
+              </div>
+              <div>
+                <label className="text-slate-600 font-semibold block mb-1">
+                  Próxima Consulta
+                </label>
+                <input
+                  type="text"
+                  value={nextAppointment}
+                  onChange={(e) => setNextAppointment(e.target.value)}
+                  placeholder="Ej. Control en 7 días"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                />
+              </div>
+            </div>
+
             <div className="rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-2 text-rose-900 font-bold">
                 <span>⚠️ ALERTA DE ALERGIAS:</span>
@@ -1202,7 +1409,7 @@ export function ClinicalDocumentsModal({
           {docType === "Récipe Médico" && (
             <div className="rounded-xl border border-sky-200 bg-sky-50/50 p-4 space-y-3 text-xs">
               <h3 className="text-sm font-bold text-slate-900">
-                Calculadora Pediátrica (mg/kg) y Prescripción
+                Calculadora Pediátrica (mg/kg) y Prescripción (Rp.)
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
@@ -1443,6 +1650,10 @@ export function ClinicalDocumentsModal({
             </div>
             <p className="whitespace-pre-line text-slate-700 leading-relaxed pt-1">
               {composedContentText}
+            </p>
+            <p className="text-[11px] text-slate-500 pt-1">
+              Peso: {weightKg || "—"} kg · Talla: {heightCm || "—"} cm ·
+              Próxima consulta: {nextAppointment || "—"}
             </p>
           </div>
 
