@@ -8,6 +8,8 @@ import {
   UsuarioRegistro,
 } from "../lib/crmSaaSData";
 
+const STORAGE_SAAS_KEY = "crm_saas_propietario_persist_v1";
+
 export type UserPermissionKey =
   | "canCreateUsers"
   | "canChangePassword"
@@ -26,6 +28,7 @@ type ExtendedCliente = ClienteRegistro & {
 
 type ExtendedUsuario = UsuarioRegistro & {
   direccionClinica?: string;
+  logoUrl?: string;
   permisos?: UserPermissionsMap;
   creadoPor?: "propietario" | "cliente";
 };
@@ -127,9 +130,10 @@ export default function GestionSaaSPropietario() {
   const [aviso, setAviso] = useState("");
   const [cargando, setCargando] = useState(false);
 
-  // Alta de cliente (incluye dirección de la clínica) + usuario y clave inicial
+  // Alta de cliente (incluye dirección de la clínica + logo) + usuario y clave inicial
   const [nombreClinica, setNombreClinica] = useState("");
   const [direccionClinica, setDireccionClinica] = useState("");
+  const [logoUrl, setLogoUrl] = useState("");
   const [responsable, setResponsable] = useState("");
   const [correo, setCorreo] = useState("");
   const [moduloCodigo, setModuloCodigo] = useState<ModuloCodigo>("MOD-2");
@@ -155,6 +159,7 @@ export default function GestionSaaSPropietario() {
   );
 
   // Cambio de clave dentro de la sesión del cliente
+  const [codigoClienteCambio, setCodigoClienteCambio] = useState("");
   const [claveActualCambio, setClaveActualCambio] = useState("");
   const [nuevaClaveCambio, setNuevaClaveCambio] = useState("");
   const [confirmarClaveCambio, setConfirmarClaveCambio] = useState("");
@@ -170,25 +175,121 @@ export default function GestionSaaSPropietario() {
     cliente: ExtendedCliente | null;
   } | null>(null);
 
+  function guardarSnapshotLocal(
+    nextClientes: ExtendedCliente[],
+    nextUsuarios: ExtendedUsuario[]
+  ) {
+    try {
+      window.localStorage.setItem(
+        STORAGE_SAAS_KEY,
+        JSON.stringify({ clientes: nextClientes, usuarios: nextUsuarios })
+      );
+    } catch {
+      // Ignora errores de storage
+    }
+  }
+
+  function leerSnapshotLocal(): {
+    clientes: ExtendedCliente[];
+    usuarios: ExtendedUsuario[];
+  } | null {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_SAAS_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.clientes)) {
+        return {
+          clientes: parsed.clientes,
+          usuarios: Array.isArray(parsed.usuarios) ? parsed.usuarios : [],
+        };
+      }
+    } catch {
+      // Ignora errores de lectura
+    }
+    return null;
+  }
+
   async function cargarDatos() {
     setCargando(true);
+    const localSnap = leerSnapshotLocal();
+    if (localSnap && localSnap.clientes.length > 0) {
+      setClientes(localSnap.clientes);
+      setUsuarios(localSnap.usuarios);
+      if (!clienteDestinoId) {
+        setClienteDestinoId(localSnap.clientes[0].id);
+      }
+    }
+
     try {
       const res = await fetch("/api/saas-crm");
       const data = await res.json();
       if (data.ok) {
-        const loadedClients: ExtendedCliente[] = data.clientes || [];
-        const loadedUsers: ExtendedUsuario[] = (data.usuarios || []).map(
-          (u: ExtendedUsuario) => ({
+        const apiClients: ExtendedCliente[] = data.clientes || [];
+        const apiUsers: ExtendedUsuario[] = data.usuarios || [];
+
+        const mergedClients = apiClients.map((c) => {
+          const localMatch = localSnap?.clientes.find((lc) => lc.id === c.id);
+          return {
+            ...c,
+            direccionClinica:
+              c.direccionClinica ||
+              c.direccion ||
+              localMatch?.direccionClinica ||
+              localMatch?.direccion ||
+              "",
+            logoUrl: c.logoUrl || localMatch?.logoUrl || "",
+          };
+        });
+
+        // Incluye clientes creados localmente si el backend aún no los devolvió
+        if (localSnap?.clientes) {
+          for (const lc of localSnap.clientes) {
+            if (!mergedClients.some((mc) => mc.id === lc.id)) {
+              mergedClients.push(lc);
+            }
+          }
+        }
+
+        const mergedUsers: ExtendedUsuario[] = apiUsers.map((u) => {
+          const localUser = localSnap?.usuarios.find(
+            (lu) => lu.id === u.id || lu.usuario === u.usuario
+          );
+          const cliMatch = mergedClients.find((c) => c.id === u.clienteId);
+          return {
             ...u,
+            clave: localUser?.clave || u.clave,
+            direccionClinica:
+              u.direccionClinica ||
+              cliMatch?.direccionClinica ||
+              localUser?.direccionClinica ||
+              "",
+            logoUrl:
+              u.logoUrl || cliMatch?.logoUrl || localUser?.logoUrl || "",
             permisos:
-              u.permisos || getDefaultPermissionsByRole(u.rol || "Médico"),
-            creadoPor: u.creadoPor || "propietario",
-          })
-        );
-        setClientes(loadedClients);
-        setUsuarios(loadedUsers);
-        if (!clienteDestinoId && loadedClients.length > 0) {
-          setClienteDestinoId(loadedClients[0].id);
+              u.permisos ||
+              localUser?.permisos ||
+              getDefaultPermissionsByRole(u.rol || "Médico"),
+            creadoPor: u.creadoPor || localUser?.creadoPor || "propietario",
+          };
+        });
+
+        if (localSnap?.usuarios) {
+          for (const lu of localSnap.usuarios) {
+            if (
+              !mergedUsers.some(
+                (mu) => mu.id === lu.id || mu.usuario === lu.usuario
+              )
+            ) {
+              mergedUsers.push(lu);
+            }
+          }
+        }
+
+        setClientes(mergedClients);
+        setUsuarios(mergedUsers);
+        guardarSnapshotLocal(mergedClients, mergedUsers);
+        if (!clienteDestinoId && mergedClients.length > 0) {
+          setClienteDestinoId(mergedClients[0].id);
         }
       }
     } finally {
@@ -197,20 +298,72 @@ export default function GestionSaaSPropietario() {
   }
 
   useEffect(() => {
-    cargarDatos();
+    void cargarDatos();
   }, []);
+
+  function handleLogoUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setLogoUrl(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function entrarAlModuloDeCliente(
+    cli: ExtendedCliente,
+    usuarioEspecifico?: ExtendedUsuario
+  ) {
+    const usrsCliente = usuarios.filter((u) => u.clienteId === cli.id);
+    const chosenUser: ExtendedUsuario = usuarioEspecifico ||
+      usrsCliente[0] || {
+        id: `USR-${cli.id}`,
+        clienteId: cli.id,
+        nombre: cli.responsable || cli.nombreClinica,
+        usuario: cli.correo || cli.id.toLowerCase(),
+        clave: "",
+        rol: "Administrador Clínica",
+        estado: "Activo",
+        direccionClinica: cli.direccionClinica || cli.direccion || "",
+        logoUrl: cli.logoUrl || "",
+        permisos: getDefaultPermissionsByRole("Administrador Clínica"),
+      };
+
+    setSesionActiva({
+      usuario: {
+        ...chosenUser,
+        direccionClinica:
+          chosenUser.direccionClinica ||
+          cli.direccionClinica ||
+          cli.direccion ||
+          "",
+        logoUrl: chosenUser.logoUrl || cli.logoUrl || "",
+      },
+      cliente: cli,
+    });
+    setCodigoClienteCambio(cli.id);
+    setMensajeCambioClave("");
+    setVista("crm_cliente");
+  }
 
   async function handleRegistrarCliente(e: React.FormEvent) {
     e.preventDefault();
     setAviso("");
+    const cleanAddr = direccionClinica.trim();
+    const cleanLogo = logoUrl.trim();
+
     const res = await fetch("/api/saas-crm", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         accion: "crear_cliente",
         nombreClinica,
-        direccionClinica,
-        direccion: direccionClinica,
+        direccionClinica: cleanAddr,
+        direccion: cleanAddr,
+        logoUrl: cleanLogo,
         responsable,
         correo,
         moduloCodigo,
@@ -235,8 +388,9 @@ export default function GestionSaaSPropietario() {
         c.id === data.cliente?.id
           ? {
               ...c,
-              direccionClinica: direccionClinica.trim(),
-              direccion: direccionClinica.trim(),
+              direccionClinica: cleanAddr,
+              direccion: cleanAddr,
+              logoUrl: cleanLogo || c.logoUrl || "",
             }
           : c
     );
@@ -245,8 +399,12 @@ export default function GestionSaaSPropietario() {
         ...u,
         direccionClinica:
           u.clienteId === data.cliente?.id
-            ? direccionClinica.trim()
-            : u.direccionClinica,
+            ? cleanAddr
+            : u.direccionClinica || "",
+        logoUrl:
+          u.clienteId === data.cliente?.id
+            ? cleanLogo || u.logoUrl || ""
+            : u.logoUrl || "",
         permisos:
           u.permisos || getDefaultPermissionsByRole(u.rol || "Médico"),
         creadoPor: u.creadoPor || "propietario",
@@ -255,14 +413,16 @@ export default function GestionSaaSPropietario() {
 
     setClientes(updatedClients);
     setUsuarios(updatedUsers);
+    guardarSnapshotLocal(updatedClients, updatedUsers);
     setNombreClinica("");
     setDireccionClinica("");
+    setLogoUrl("");
     setResponsable("");
     setCorreo("");
     setUsuarioInicial("");
     setClaveInicial("");
     setAviso(
-      "Cliente con dirección, usuario y clave guardados correctamente."
+      "Cliente con logo persistente, dirección, usuario y clave guardados correctamente."
     );
   }
 
@@ -271,6 +431,7 @@ export default function GestionSaaSPropietario() {
     setAviso("");
     const cliObj = clientes.find((c) => c.id === clienteDestinoId);
     const addr = cliObj?.direccionClinica || cliObj?.direccion || "";
+    const logo = cliObj?.logoUrl || "";
 
     const res = await fetch("/api/saas-crm", {
       method: "POST",
@@ -284,6 +445,7 @@ export default function GestionSaaSPropietario() {
         rol: nuevoRolUsr,
         estado: "Activo",
         direccionClinica: addr,
+        logoUrl: logo,
         permisos: permisosNuevoUsr,
         creadoPor: "propietario",
       }),
@@ -301,18 +463,43 @@ export default function GestionSaaSPropietario() {
           ? {
               ...u,
               direccionClinica: addr,
+              logoUrl: logo,
               permisos: { ...permisosNuevoUsr },
               creadoPor: "propietario",
             }
           : {
               ...u,
+              direccionClinica:
+                u.direccionClinica ||
+                clientes.find((c) => c.id === u.clienteId)?.direccionClinica ||
+                "",
+              logoUrl:
+                u.logoUrl ||
+                clientes.find((c) => c.id === u.clienteId)?.logoUrl ||
+                "",
               permisos:
                 u.permisos || getDefaultPermissionsByRole(u.rol || "Médico"),
             }
     );
 
-    setClientes(data.clientes || []);
+    const nextClients: ExtendedCliente[] = (data.clientes || []).map(
+      (c: ExtendedCliente) => {
+        const prevCli = clientes.find((pc) => pc.id === c.id);
+        return {
+          ...c,
+          direccionClinica:
+            c.direccionClinica ||
+            c.direccion ||
+            prevCli?.direccionClinica ||
+            "",
+          logoUrl: c.logoUrl || prevCli?.logoUrl || "",
+        };
+      }
+    );
+
+    setClientes(nextClients);
     setUsuarios(nextUsers);
+    guardarSnapshotLocal(nextClients, nextUsers);
     setClavesVisibles((prev) => ({
       ...prev,
       [cleanLogin]: true,
@@ -334,11 +521,11 @@ export default function GestionSaaSPropietario() {
       [permKey]: !currentPerms[permKey],
     };
 
-    setUsuarios((prev) =>
-      prev.map((u) =>
-        u.id === usuarioTarget.id ? { ...u, permisos: nextPerms } : u
-      )
+    const nextUsers = usuarios.map((u) =>
+      u.id === usuarioTarget.id ? { ...u, permisos: nextPerms } : u
     );
+    setUsuarios(nextUsers);
+    guardarSnapshotLocal(clientes, nextUsers);
 
     await fetch("/api/saas-crm", {
       method: "POST",
@@ -367,8 +554,11 @@ export default function GestionSaaSPropietario() {
     });
     const data = await res.json();
     if (data.ok) {
-      setClientes(data.clientes || []);
-      setUsuarios(data.usuarios || []);
+      const nextCli = data.clientes || [];
+      const nextUsr = data.usuarios || [];
+      setClientes(nextCli);
+      setUsuarios(nextUsr);
+      guardarSnapshotLocal(nextCli, nextUsr);
       setAviso(`Cliente ${clienteId} y sus usuarios eliminados.`);
     }
   }
@@ -376,6 +566,13 @@ export default function GestionSaaSPropietario() {
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
     setErrorLogin("");
+
+    const localMatchUser = usuarios.find(
+      (u) =>
+        u.usuario.toLowerCase() === loginUser.trim().toLowerCase() &&
+        u.clave === loginPass
+    );
+
     const res = await fetch("/api/saas-crm", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -387,21 +584,40 @@ export default function GestionSaaSPropietario() {
     });
     const data = await res.json();
     if (!res.ok || !data.ok) {
+      if (localMatchUser) {
+        const localCli =
+          clientes.find((c) => c.id === localMatchUser.clienteId) || null;
+        setSesionActiva({ usuario: localMatchUser, cliente: localCli });
+        setCodigoClienteCambio(localCli?.id || localMatchUser.clienteId || "");
+        setVista("crm_cliente");
+        return;
+      }
       setErrorLogin(
         data.error || "Usuario no encontrado. Verifica tus credenciales."
       );
       return;
     }
 
+    const cliFromState =
+      clientes.find((c) => c.id === data.cliente?.id) || data.cliente || null;
+
     const foundUsr: ExtendedUsuario = {
       ...data.usuario,
+      clave: localMatchUser?.clave || data.usuario?.clave || loginPass,
+      direccionClinica:
+        data.usuario?.direccionClinica ||
+        cliFromState?.direccionClinica ||
+        cliFromState?.direccion ||
+        "",
+      logoUrl: data.usuario?.logoUrl || cliFromState?.logoUrl || "",
       permisos:
         data.usuario?.permisos ||
+        localMatchUser?.permisos ||
         getDefaultPermissionsByRole(data.usuario?.rol || "Médico"),
     };
-    const foundCli: ExtendedCliente | null = data.cliente || null;
 
-    setSesionActiva({ usuario: foundUsr, cliente: foundCli });
+    setSesionActiva({ usuario: foundUsr, cliente: cliFromState });
+    setCodigoClienteCambio(cliFromState?.id || foundUsr.clienteId || "");
     setClaveActualCambio("");
     setNuevaClaveCambio("");
     setConfirmarClaveCambio("");
@@ -446,6 +662,7 @@ export default function GestionSaaSPropietario() {
         body: JSON.stringify({
           accion: "guardar_usuario",
           clienteId: updatedUser.clienteId,
+          codigoCliente: codigoClienteCambio.trim() || updatedUser.clienteId,
           nombre: updatedUser.nombre,
           usuario: updatedUser.usuario,
           clave: updatedUser.clave,
@@ -458,16 +675,20 @@ export default function GestionSaaSPropietario() {
       // Actualiza estado local incluso si el backend responde distinto
     }
 
-    setUsuarios((prev) =>
-      prev.map((u) => (u.id === updatedUser.id ? updatedUser : u))
+    const nextUsers = usuarios.map((u) =>
+      u.id === updatedUser.id ? updatedUser : u
     );
+    setUsuarios(nextUsers);
+    guardarSnapshotLocal(clientes, nextUsers);
     setSesionActiva((prev) =>
       prev ? { ...prev, usuario: updatedUser } : prev
     );
     setClaveActualCambio("");
     setNuevaClaveCambio("");
     setConfirmarClaveCambio("");
-    setMensajeCambioClave("Clave actualizada correctamente para tu cuenta.");
+    setMensajeCambioClave(
+      "Clave actualizada correctamente y guardada en tu sesión."
+    );
   }
 
   // VISTA 3: CRM ABIERTO CON EL MÓDULO CONTRATADO POR EL CLIENTE
@@ -475,11 +696,17 @@ export default function GestionSaaSPropietario() {
     const modCode: ModuloCodigo =
       sesionActiva.cliente?.moduloCodigo || "MOD-2";
     const mod = MODULOS_SAAS[modCode];
+    const clinicName =
+      sesionActiva.cliente?.nombreClinica ||
+      sesionActiva.usuario.nombre ||
+      "CLÍNICA ACTIVA";
     const clinicAddr =
       sesionActiva.cliente?.direccionClinica ||
       sesionActiva.cliente?.direccion ||
       sesionActiva.usuario.direccionClinica ||
       "Dirección de la clínica no registrada";
+    const activeLogo =
+      sesionActiva.cliente?.logoUrl || sesionActiva.usuario.logoUrl || "";
     const perms =
       sesionActiva.usuario.permisos ||
       getDefaultPermissionsByRole(sesionActiva.usuario.rol);
@@ -487,20 +714,32 @@ export default function GestionSaaSPropietario() {
     return (
       <div className="mx-auto max-w-5xl space-y-5 p-6">
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-900 p-5 text-white">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-sky-300">
-              {sesionActiva.cliente?.nombreClinica || "CLÍNICA ACTIVA"} ·{" "}
-              {mod.codigo}
-            </p>
-            <h1 className="text-xl font-bold">{mod.nombre}</h1>
-            <p className="text-xs text-slate-300">
-              Dirección: <strong>{clinicAddr}</strong>
-            </p>
-            <p className="text-xs text-slate-300 mt-0.5">
-              Sesión iniciada como:{" "}
-              <strong>{sesionActiva.usuario.nombre}</strong> (
-              {sesionActiva.usuario.usuario}) · Rol: {sesionActiva.usuario.rol}
-            </p>
+          <div className="flex items-center gap-3.5">
+            {activeLogo ? (
+              <img
+                src={activeLogo}
+                alt={clinicName}
+                className="h-14 w-14 rounded-xl object-contain border border-white/25 bg-white p-1 shrink-0"
+              />
+            ) : (
+              <div className="h-14 w-14 rounded-xl border border-white/20 bg-white/10 flex items-center justify-center text-xs font-bold text-sky-200 shrink-0">
+                LOGO
+              </div>
+            )}
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-sky-300">
+                {clinicName} · {mod.codigo}
+              </p>
+              <h1 className="text-xl font-bold">{mod.nombre}</h1>
+              <p className="text-xs text-slate-200">
+                Dirección: <strong>{clinicAddr}</strong>
+              </p>
+              <p className="text-xs text-slate-300 mt-0.5">
+                Sesión iniciada como:{" "}
+                <strong>{sesionActiva.usuario.nombre}</strong> (
+                {sesionActiva.usuario.usuario}) · Rol: {sesionActiva.usuario.rol}
+              </p>
+            </div>
           </div>
           <button
             type="button"
@@ -559,12 +798,19 @@ export default function GestionSaaSPropietario() {
             className="rounded-xl border border-slate-200 bg-white p-4 space-y-3"
           >
             <h3 className="text-sm font-bold text-slate-900">
-              Cambiar Clave de Acceso del Usuario
+              Cambiar Clave del Cliente / Usuario
             </h3>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+              <input
+                type="text"
+                placeholder="Código de cliente"
+                value={codigoClienteCambio}
+                onChange={(e) => setCodigoClienteCambio(e.target.value)}
+                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
               <input
                 type="password"
-                placeholder="Clave actual (opcional)"
+                placeholder="Clave actual"
                 value={claveActualCambio}
                 onChange={(e) => setClaveActualCambio(e.target.value)}
                 className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
@@ -593,7 +839,7 @@ export default function GestionSaaSPropietario() {
                 </p>
               ) : (
                 <span className="text-xs text-slate-500">
-                  El cambio se aplica de inmediato a tu usuario.
+                  Actualiza tu clave de acceso para reemplazar la clave inicial.
                 </span>
               )}
               <button
@@ -688,7 +934,7 @@ export default function GestionSaaSPropietario() {
     );
   }
 
-  // VISTA 1: PANEL PROPIETARIO SAAS (CLIENTES, DIRECCIÓN, USUARIOS, PERMISOS Y CLAVES)
+  // VISTA 1: PANEL PROPIETARIO SAAS (CLIENTES, LOGO, DIRECCIÓN, USUARIOS, PERMISOS Y CLAVES)
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-5 text-slate-800">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-5 py-4">
@@ -711,23 +957,23 @@ export default function GestionSaaSPropietario() {
         </div>
       </div>
 
-      {/* Registrar Nuevo Cliente SaaS + Dirección + Usuario y Clave Inicial */}
+      {/* Registrar Nuevo Cliente SaaS + Logo + Dirección + Usuario y Clave Inicial */}
       <form
         onSubmit={handleRegistrarCliente}
         className="space-y-4 rounded-xl border border-slate-200 bg-white p-5"
       >
         <h2 className="text-sm font-bold text-slate-900">
-          Registrar Nuevo Cliente SaaS (con Dirección, Usuario y Clave de Acceso)
+          Registrar Cliente SaaS
         </h2>
 
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-700">
               Nombre del Cliente / Clínica
             </label>
             <input
               type="text"
-              placeholder="Ej. Clínica Pediátrica San José"
+              placeholder="Ej. Clínica Infantil El Viñedo"
               value={nombreClinica}
               onChange={(e) => setNombreClinica(e.target.value)}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
@@ -737,11 +983,11 @@ export default function GestionSaaSPropietario() {
 
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-700">
-              Dirección de la Clínica
+              Dirección del Cliente / Consultorio
             </label>
             <input
               type="text"
-              placeholder="Ej. Av. Bolívar Norte, Edif. Médico..."
+              placeholder="Ej. Urb. El Viñedo, Calle Principal..."
               value={direccionClinica}
               onChange={(e) => setDireccionClinica(e.target.value)}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
@@ -751,11 +997,41 @@ export default function GestionSaaSPropietario() {
 
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-700">
+              Logo del Cliente / Clínica
+            </label>
+            <div className="flex items-center gap-2.5">
+              {logoUrl ? (
+                <img
+                  src={logoUrl}
+                  alt="Logo cliente"
+                  className="h-10 w-10 rounded-lg border border-slate-300 object-contain bg-white p-0.5 shrink-0"
+                />
+              ) : (
+                <div className="flex h-10 w-14 items-center justify-center rounded-lg border border-dashed border-slate-300 text-[11px] font-medium text-slate-400 shrink-0">
+                  Sin logo
+                </div>
+              )}
+              <label className="cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                Subir Logo
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleLogoUpload}
+                  className="hidden"
+                />
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">
               Responsable / Titular
             </label>
             <input
               type="text"
-              placeholder="Ej. Dra. Valentina Rojas"
+              placeholder="Ej. Dra. Ana López"
               value={responsable}
               onChange={(e) => setResponsable(e.target.value)}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
@@ -765,16 +1041,52 @@ export default function GestionSaaSPropietario() {
 
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-700">
-              Correo Electrónico
+              Correo de Contacto
             </label>
             <input
               type="email"
-              placeholder="admin@clinica.com"
+              placeholder="contacto@clinica.com"
               value={correo}
               onChange={(e) => setCorreo(e.target.value)}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               required
             />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">
+              Usuario Inicial de Acceso
+            </label>
+            <input
+              type="text"
+              placeholder="Ej. clinica.vinedo"
+              value={usuarioInicial}
+              onChange={(e) => setUsuarioInicial(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              required
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">
+              Clave Inicial
+            </label>
+            <div className="relative flex items-center">
+              <input
+                type={verClaveInicial ? "text" : "password"}
+                placeholder="Clave de acceso"
+                value={claveInicial}
+                onChange={(e) => setClaveInicial(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 py-2 pl-3 pr-10 text-sm"
+                required
+              />
+              <div className="absolute right-1.5">
+                <OjoBoton
+                  visible={verClaveInicial}
+                  onToggle={() => setVerClaveInicial((v) => !v)}
+                />
+              </div>
+            </div>
           </div>
         </div>
 
@@ -797,14 +1109,14 @@ export default function GestionSaaSPropietario() {
                 Módulo Pediátrico Integral ($45/mes)
               </option>
               <option value="MOD-3">
-                Módulo Multi-Consultorio Pro ($75/mes)
+                Módulo Multi-Consultorio Pro ($75/mes · máx. 5 usuarios)
               </option>
             </select>
           </div>
 
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-700">
-              Estado de Cuenta
+              Estado
             </label>
             <select
               value={estadoCuenta}
@@ -820,7 +1132,7 @@ export default function GestionSaaSPropietario() {
 
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-700">
-              Próximo Vencimiento
+              Vencimiento
             </label>
             <input
               type="text"
@@ -832,7 +1144,7 @@ export default function GestionSaaSPropietario() {
 
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-700">
-              Límite de Usuarios (1-5)
+              Límite Usuar.
             </label>
             <input
               type="number"
@@ -845,66 +1157,27 @@ export default function GestionSaaSPropietario() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 border-t border-slate-100 pt-3 md:grid-cols-3">
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-700">
-              Usuario Administrador Inicial
-            </label>
-            <input
-              type="text"
-              placeholder="Ej. vrojas.admin"
-              value={usuarioInicial}
-              onChange={(e) => setUsuarioInicial(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              required
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-700">
-              Clave Inicial (con ojo)
-            </label>
-            <div className="relative flex items-center">
-              <input
-                type={verClaveInicial ? "text" : "password"}
-                placeholder="Clave de acceso"
-                value={claveInicial}
-                onChange={(e) => setClaveInicial(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 py-2 pl-3 pr-10 text-sm"
-                required
-              />
-              <div className="absolute right-1.5">
-                <OjoBoton
-                  visible={verClaveInicial}
-                  onToggle={() => setVerClaveInicial((v) => !v)}
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-end justify-end">
-            <button
-              type="submit"
-              className="w-full rounded-lg bg-sky-600 px-5 py-2 text-sm font-semibold text-white hover:bg-sky-700 md:w-auto"
-            >
-              Guardar Cliente
-            </button>
-          </div>
+        <div className="flex justify-end pt-1">
+          <button
+            type="submit"
+            className="w-full rounded-lg bg-sky-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-sky-700"
+          >
+            Crear Cuenta Cliente
+          </button>
         </div>
       </form>
 
-      {/* Clientes Registrados */}
+      {/* Directorio de Clientes SaaS */}
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white p-5">
         <h2 className="mb-3 text-sm font-bold text-slate-900">
-          Clientes Registrados ({clientes.length}){" "}
+          Directorio de Clientes SaaS ({clientes.length}){" "}
           {cargando ? "· Cargando..." : ""}
         </h2>
         <table className="w-full text-left text-sm">
           <thead className="border-b bg-slate-50 text-xs uppercase text-slate-500">
             <tr>
-              <th className="px-3 py-2">Cliente y Dirección</th>
-              <th className="px-3 py-2">Titular y Contacto</th>
-              <th className="px-3 py-2">Módulo y Mensualidad</th>
+              <th className="px-3 py-2">Cliente</th>
+              <th className="px-3 py-2">Módulo</th>
               <th className="px-3 py-2">Usuarios</th>
               <th className="px-3 py-2">Estado</th>
               <th className="px-3 py-2 text-right">Acciones</th>
@@ -918,35 +1191,40 @@ export default function GestionSaaSPropietario() {
               return (
                 <tr key={c.id}>
                   <td className="px-3 py-3">
-                    <div className="text-xs font-bold text-sky-600">{c.id}</div>
-                    <div className="font-bold text-slate-900">
-                      {c.nombreClinica}
+                    <div className="flex items-center gap-3">
+                      {c.logoUrl ? (
+                        <img
+                          src={c.logoUrl}
+                          alt={c.nombreClinica}
+                          className="h-10 w-10 rounded-lg border border-slate-200 object-contain bg-white p-0.5 shrink-0"
+                        />
+                      ) : (
+                        <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-dashed border-slate-300 text-[10px] font-semibold text-slate-400 shrink-0">
+                          LOGO
+                        </div>
+                      )}
+                      <div>
+                        <div className="font-bold text-slate-900">
+                          {c.nombreClinica}
+                        </div>
+                        <div className="text-xs text-slate-500">
+                          {c.responsable} · vence {c.proximoVencimiento}
+                        </div>
+                        {addr && (
+                          <div className="text-xs text-slate-500">{addr}</div>
+                        )}
+                      </div>
                     </div>
-                    {addr && (
-                      <div className="text-xs text-slate-500">{addr}</div>
-                    )}
-                  </td>
-                  <td className="px-3 py-3">
-                    <div className="font-medium text-slate-800">
-                      {c.responsable}
-                    </div>
-                    <div className="text-xs text-slate-500">{c.correo}</div>
                   </td>
                   <td className="px-3 py-3">
                     <div className="font-semibold text-slate-900">
                       {mod.nombre}
                     </div>
-                    <div className="text-xs text-slate-500">
-                      {mod.precio} · Vence {c.proximoVencimiento}
-                    </div>
+                    <div className="text-xs text-slate-500">{mod.precio}</div>
                   </td>
                   <td className="px-3 py-3">
                     <div className="font-bold text-slate-800">
                       {usrsCliente.length} / {c.limiteUsuarios}
-                    </div>
-                    <div className="text-xs text-slate-500">
-                      {usrsCliente.map((u) => u.usuario).join(", ") ||
-                        "Sin usuarios"}
                     </div>
                   </td>
                   <td className="px-3 py-3">
@@ -955,21 +1233,22 @@ export default function GestionSaaSPropietario() {
                     </span>
                   </td>
                   <td className="px-3 py-3 text-right">
-                    <div className="inline-flex items-center gap-1.5">
+                    <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => entrarAlModuloDeCliente(c)}
+                        className="rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-700"
+                      >
+                        Entrar al módulo del cliente
+                      </button>
                       <button
                         type="button"
                         onClick={() => {
-                          const firstUsr = usrsCliente[0];
-                          if (firstUsr) {
-                            setSesionActiva({ usuario: firstUsr, cliente: c });
-                            setVista("crm_cliente");
-                          } else {
-                            setClienteDestinoId(c.id);
-                          }
+                          setClienteDestinoId(c.id);
                         }}
-                        className="rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-700"
+                        className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-700 hover:bg-sky-100"
                       >
-                        Entrar al CRM
+                        Módulos y Usuarios
                       </button>
                       <button
                         type="button"
@@ -1071,8 +1350,7 @@ export default function GestionSaaSPropietario() {
 
           <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-1.5">
             <span className="block text-xs font-semibold text-slate-700">
-              Permisos Especiales (estructura unificada para usuarios creados por
-              propietario o cliente):
+              Permisos Especiales:
             </span>
             <div className="flex flex-wrap gap-2">
               {PERMISSION_ITEMS.map((item) => {
@@ -1175,17 +1453,28 @@ export default function GestionSaaSPropietario() {
                       </div>
                     </td>
                     <td className="px-3 py-2 text-right">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setLoginUser(u.usuario);
-                          setLoginPass(u.clave);
-                          setVista("login");
-                        }}
-                        className="rounded-lg border border-slate-300 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                      >
-                        Entrar con este usuario
-                      </button>
+                      <div className="inline-flex items-center gap-1.5">
+                        {cli && (
+                          <button
+                            type="button"
+                            onClick={() => entrarAlModuloDeCliente(cli, u)}
+                            className="rounded-lg bg-sky-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-sky-700"
+                          >
+                            Entrar al módulo
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLoginUser(u.usuario);
+                            setLoginPass(u.clave);
+                            setVista("login");
+                          }}
+                          className="rounded-lg border border-slate-300 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                        >
+                          Login
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );
