@@ -20,13 +20,19 @@ export type UserPermissionKey =
 
 export type UserPermissionsMap = Record<UserPermissionKey, boolean>;
 
-type ExtendedCliente = ClienteRegistro & {
+export type EstadoCuentaCliente = "Activo" | "Por vencer";
+
+export type ExtendedCliente = Omit<
+  ClienteRegistro,
+  "estado" | "direccionClinica" | "logoUrl"
+> & {
+  estado: EstadoCuentaCliente;
   direccion?: string;
-  direccionClinica?: string;
-  logoUrl?: string;
+  direccionClinica: string;
+  logoUrl: string;
 };
 
-type ExtendedUsuario = UsuarioRegistro & {
+export type ExtendedUsuario = UsuarioRegistro & {
   direccionClinica?: string;
   logoUrl?: string;
   permisos?: UserPermissionsMap;
@@ -72,6 +78,58 @@ function getDefaultPermissionsByRole(
     canIssueRecipesAndDocs: false,
     canManagePharmacyOrders: true,
     canViewFinancials: false,
+  };
+}
+
+function normalizeEstadoCuenta(estado: unknown): EstadoCuentaCliente {
+  return estado === "Por vencer" ? "Por vencer" : "Activo";
+}
+
+function normalizeModuloCodigo(codigo: unknown): ModuloCodigo {
+  if (codigo === "MOD-1" || codigo === "MOD-2" || codigo === "MOD-3") {
+    return codigo;
+  }
+  return "MOD-2";
+}
+
+function normalizeExtendedCliente(
+  raw: Partial<ExtendedCliente> & { id?: string; nombreClinica?: string },
+  fallback?: Partial<ExtendedCliente>
+): ExtendedCliente {
+  const cleanAddress = String(
+    raw.direccionClinica ??
+      raw.direccion ??
+      fallback?.direccionClinica ??
+      fallback?.direccion ??
+      ""
+  ).trim();
+
+  const cleanLogo = String(raw.logoUrl ?? fallback?.logoUrl ?? "").trim();
+  const resolvedId = String(raw.id ?? fallback?.id ?? `CLI-${Date.now()}`);
+  const resolvedName = String(
+    raw.nombreClinica ?? fallback?.nombreClinica ?? "Clínica sin nombre"
+  );
+
+  return {
+    ...(fallback as ClienteRegistro),
+    ...(raw as ClienteRegistro),
+    id: resolvedId,
+    nombreClinica: resolvedName,
+    responsable: String(raw.responsable ?? fallback?.responsable ?? ""),
+    correo: String(raw.correo ?? fallback?.correo ?? ""),
+    moduloCodigo: normalizeModuloCodigo(
+      raw.moduloCodigo ?? fallback?.moduloCodigo
+    ),
+    estado: normalizeEstadoCuenta(raw.estado ?? fallback?.estado),
+    proximoVencimiento: String(
+      raw.proximoVencimiento ?? fallback?.proximoVencimiento ?? "15/01/2027"
+    ),
+    limiteUsuarios: Number(
+      raw.limiteUsuarios ?? fallback?.limiteUsuarios ?? 3
+    ),
+    direccion: cleanAddress,
+    direccionClinica: cleanAddress,
+    logoUrl: cleanLogo,
   };
 }
 
@@ -137,9 +195,8 @@ export default function GestionSaaSPropietario() {
   const [responsable, setResponsable] = useState("");
   const [correo, setCorreo] = useState("");
   const [moduloCodigo, setModuloCodigo] = useState<ModuloCodigo>("MOD-2");
-  const [estadoCuenta, setEstadoCuenta] = useState<"Activo" | "Por vencer">(
-    "Activo"
-  );
+  const [estadoCuenta, setEstadoCuenta] =
+    useState<EstadoCuentaCliente>("Activo");
   const [proximoVencimiento, setProximoVencimiento] = useState("15/01/2027");
   const [limiteUsuarios, setLimiteUsuarios] = useState(3);
   const [usuarioInicial, setUsuarioInicial] = useState("");
@@ -180,9 +237,12 @@ export default function GestionSaaSPropietario() {
     nextUsuarios: ExtendedUsuario[]
   ) {
     try {
+      const normalizedClients = nextClientes.map((c) =>
+        normalizeExtendedCliente(c)
+      );
       window.localStorage.setItem(
         STORAGE_SAAS_KEY,
-        JSON.stringify({ clientes: nextClientes, usuarios: nextUsuarios })
+        JSON.stringify({ clientes: normalizedClients, usuarios: nextUsuarios })
       );
     } catch {
       // Ignora errores de storage
@@ -199,7 +259,9 @@ export default function GestionSaaSPropietario() {
       const parsed = JSON.parse(raw);
       if (parsed && Array.isArray(parsed.clientes)) {
         return {
-          clientes: parsed.clientes,
+          clientes: parsed.clientes.map((c: Partial<ExtendedCliente>) =>
+            normalizeExtendedCliente(c)
+          ),
           usuarios: Array.isArray(parsed.usuarios) ? parsed.usuarios : [],
         };
       }
@@ -224,28 +286,23 @@ export default function GestionSaaSPropietario() {
       const res = await fetch("/api/saas-crm");
       const data = await res.json();
       if (data.ok) {
-        const apiClients: ExtendedCliente[] = data.clientes || [];
-        const apiUsers: ExtendedUsuario[] = data.usuarios || [];
+        const apiClients: ExtendedCliente[] = Array.isArray(data.clientes)
+          ? data.clientes
+          : [];
+        const apiUsers: ExtendedUsuario[] = Array.isArray(data.usuarios)
+          ? data.usuarios
+          : [];
 
-        const mergedClients = apiClients.map((c) => {
+        const mergedClients: ExtendedCliente[] = apiClients.map((c) => {
           const localMatch = localSnap?.clientes.find((lc) => lc.id === c.id);
-          return {
-            ...c,
-            direccionClinica:
-              c.direccionClinica ||
-              c.direccion ||
-              localMatch?.direccionClinica ||
-              localMatch?.direccion ||
-              "",
-            logoUrl: c.logoUrl || localMatch?.logoUrl || "",
-          };
+          return normalizeExtendedCliente(c, localMatch);
         });
 
         // Incluye clientes creados localmente si el backend aún no los devolvió
         if (localSnap?.clientes) {
           for (const lc of localSnap.clientes) {
             if (!mergedClients.some((mc) => mc.id === lc.id)) {
-              mergedClients.push(lc);
+              mergedClients.push(normalizeExtendedCliente(lc));
             }
           }
         }
@@ -317,18 +374,19 @@ export default function GestionSaaSPropietario() {
     cli: ExtendedCliente,
     usuarioEspecifico?: ExtendedUsuario
   ) {
-    const usrsCliente = usuarios.filter((u) => u.clienteId === cli.id);
+    const normalizedCli = normalizeExtendedCliente(cli);
+    const usrsCliente = usuarios.filter((u) => u.clienteId === normalizedCli.id);
     const chosenUser: ExtendedUsuario = usuarioEspecifico ||
       usrsCliente[0] || {
-        id: `USR-${cli.id}`,
-        clienteId: cli.id,
-        nombre: cli.responsable || cli.nombreClinica,
-        usuario: cli.correo || cli.id.toLowerCase(),
+        id: `USR-${normalizedCli.id}`,
+        clienteId: normalizedCli.id,
+        nombre: normalizedCli.responsable || normalizedCli.nombreClinica,
+        usuario: normalizedCli.correo || normalizedCli.id.toLowerCase(),
         clave: "",
         rol: "Administrador Clínica",
         estado: "Activo",
-        direccionClinica: cli.direccionClinica || cli.direccion || "",
-        logoUrl: cli.logoUrl || "",
+        direccionClinica: normalizedCli.direccionClinica,
+        logoUrl: normalizedCli.logoUrl,
         permisos: getDefaultPermissionsByRole("Administrador Clínica"),
       };
 
@@ -336,15 +394,12 @@ export default function GestionSaaSPropietario() {
       usuario: {
         ...chosenUser,
         direccionClinica:
-          chosenUser.direccionClinica ||
-          cli.direccionClinica ||
-          cli.direccion ||
-          "",
-        logoUrl: chosenUser.logoUrl || cli.logoUrl || "",
+          chosenUser.direccionClinica || normalizedCli.direccionClinica,
+        logoUrl: chosenUser.logoUrl || normalizedCli.logoUrl,
       },
-      cliente: cli,
+      cliente: normalizedCli,
     });
-    setCodigoClienteCambio(cli.id);
+    setCodigoClienteCambio(normalizedCli.id);
     setMensajeCambioClave("");
     setVista("crm_cliente");
   }
@@ -383,33 +438,46 @@ export default function GestionSaaSPropietario() {
       return;
     }
 
-    const updatedClients: ExtendedCliente[] = (data.clientes || []).map(
-      (c: ExtendedCliente) =>
-        c.id === data.cliente?.id
-          ? {
-              ...c,
-              direccionClinica: cleanAddr,
-              direccion: cleanAddr,
-              logoUrl: cleanLogo || c.logoUrl || "",
-            }
-          : c
-    );
-    const updatedUsers: ExtendedUsuario[] = (data.usuarios || []).map(
-      (u: ExtendedUsuario) => ({
+    const rawClients: ExtendedCliente[] = Array.isArray(data.clientes)
+      ? data.clientes
+      : [];
+    const updatedClients: ExtendedCliente[] = rawClients.map((c) => {
+      const prevCli = clientes.find((pc) => pc.id === c.id);
+      const isNewOrTarget =
+        c.id === data.cliente?.id ||
+        c.nombreClinica.trim().toLowerCase() ===
+          nombreClinica.trim().toLowerCase();
+
+      return normalizeExtendedCliente(c, {
+        ...prevCli,
+        direccionClinica: isNewOrTarget
+          ? cleanAddr
+          : prevCli?.direccionClinica || "",
+        logoUrl: isNewOrTarget
+          ? cleanLogo || prevCli?.logoUrl || ""
+          : prevCli?.logoUrl || "",
+      });
+    });
+
+    const rawUsers: ExtendedUsuario[] = Array.isArray(data.usuarios)
+      ? data.usuarios
+      : [];
+    const updatedUsers: ExtendedUsuario[] = rawUsers.map((u) => {
+      const cliMatch = updatedClients.find((c) => c.id === u.clienteId);
+      const isTargetUser = u.clienteId === data.cliente?.id;
+      return {
         ...u,
-        direccionClinica:
-          u.clienteId === data.cliente?.id
-            ? cleanAddr
-            : u.direccionClinica || "",
-        logoUrl:
-          u.clienteId === data.cliente?.id
-            ? cleanLogo || u.logoUrl || ""
-            : u.logoUrl || "",
+        direccionClinica: isTargetUser
+          ? cleanAddr
+          : u.direccionClinica || cliMatch?.direccionClinica || "",
+        logoUrl: isTargetUser
+          ? cleanLogo || u.logoUrl || cliMatch?.logoUrl || ""
+          : u.logoUrl || cliMatch?.logoUrl || "",
         permisos:
           u.permisos || getDefaultPermissionsByRole(u.rol || "Médico"),
         creadoPor: u.creadoPor || "propietario",
-      })
-    );
+      };
+    });
 
     setClientes(updatedClients);
     setUsuarios(updatedUsers);
@@ -457,45 +525,37 @@ export default function GestionSaaSPropietario() {
     }
 
     const cleanLogin = nuevoLoginUsr.trim().toLowerCase().replace(/^@+/, "");
-    const nextUsers: ExtendedUsuario[] = (data.usuarios || []).map(
-      (u: ExtendedUsuario) =>
-        u.usuario === cleanLogin
-          ? {
-              ...u,
-              direccionClinica: addr,
-              logoUrl: logo,
-              permisos: { ...permisosNuevoUsr },
-              creadoPor: "propietario",
-            }
-          : {
-              ...u,
-              direccionClinica:
-                u.direccionClinica ||
-                clientes.find((c) => c.id === u.clienteId)?.direccionClinica ||
-                "",
-              logoUrl:
-                u.logoUrl ||
-                clientes.find((c) => c.id === u.clienteId)?.logoUrl ||
-                "",
-              permisos:
-                u.permisos || getDefaultPermissionsByRole(u.rol || "Médico"),
-            }
-    );
+    const rawClients: ExtendedCliente[] = Array.isArray(data.clientes)
+      ? data.clientes
+      : clientes;
+    const nextClients: ExtendedCliente[] = rawClients.map((c) => {
+      const prevCli = clientes.find((pc) => pc.id === c.id);
+      return normalizeExtendedCliente(c, prevCli);
+    });
 
-    const nextClients: ExtendedCliente[] = (data.clientes || []).map(
-      (c: ExtendedCliente) => {
-        const prevCli = clientes.find((pc) => pc.id === c.id);
+    const rawUsers: ExtendedUsuario[] = Array.isArray(data.usuarios)
+      ? data.usuarios
+      : [];
+    const nextUsers: ExtendedUsuario[] = rawUsers.map((u) => {
+      const cliMatch = nextClients.find((c) => c.id === u.clienteId);
+      if (u.usuario === cleanLogin) {
         return {
-          ...c,
-          direccionClinica:
-            c.direccionClinica ||
-            c.direccion ||
-            prevCli?.direccionClinica ||
-            "",
-          logoUrl: c.logoUrl || prevCli?.logoUrl || "",
+          ...u,
+          direccionClinica: addr,
+          logoUrl: logo,
+          permisos: { ...permisosNuevoUsr },
+          creadoPor: "propietario",
         };
       }
-    );
+      return {
+        ...u,
+        direccionClinica:
+          u.direccionClinica || cliMatch?.direccionClinica || "",
+        logoUrl: u.logoUrl || cliMatch?.logoUrl || "",
+        permisos:
+          u.permisos || getDefaultPermissionsByRole(u.rol || "Médico"),
+      };
+    });
 
     setClientes(nextClients);
     setUsuarios(nextUsers);
@@ -554,8 +614,14 @@ export default function GestionSaaSPropietario() {
     });
     const data = await res.json();
     if (data.ok) {
-      const nextCli = data.clientes || [];
-      const nextUsr = data.usuarios || [];
+      const nextCli: ExtendedCliente[] = Array.isArray(data.clientes)
+        ? data.clientes.map((c: Partial<ExtendedCliente>) =>
+            normalizeExtendedCliente(c)
+          )
+        : [];
+      const nextUsr: ExtendedUsuario[] = Array.isArray(data.usuarios)
+        ? data.usuarios
+        : [];
       setClientes(nextCli);
       setUsuarios(nextUsr);
       guardarSnapshotLocal(nextCli, nextUsr);
@@ -587,7 +653,10 @@ export default function GestionSaaSPropietario() {
       if (localMatchUser) {
         const localCli =
           clientes.find((c) => c.id === localMatchUser.clienteId) || null;
-        setSesionActiva({ usuario: localMatchUser, cliente: localCli });
+        setSesionActiva({
+          usuario: localMatchUser,
+          cliente: localCli ? normalizeExtendedCliente(localCli) : null,
+        });
         setCodigoClienteCambio(localCli?.id || localMatchUser.clienteId || "");
         setVista("crm_cliente");
         return;
@@ -600,24 +669,24 @@ export default function GestionSaaSPropietario() {
 
     const cliFromState =
       clientes.find((c) => c.id === data.cliente?.id) || data.cliente || null;
+    const normalizedCli = cliFromState
+      ? normalizeExtendedCliente(cliFromState)
+      : null;
 
     const foundUsr: ExtendedUsuario = {
       ...data.usuario,
       clave: localMatchUser?.clave || data.usuario?.clave || loginPass,
       direccionClinica:
-        data.usuario?.direccionClinica ||
-        cliFromState?.direccionClinica ||
-        cliFromState?.direccion ||
-        "",
-      logoUrl: data.usuario?.logoUrl || cliFromState?.logoUrl || "",
+        data.usuario?.direccionClinica || normalizedCli?.direccionClinica || "",
+      logoUrl: data.usuario?.logoUrl || normalizedCli?.logoUrl || "",
       permisos:
         data.usuario?.permisos ||
         localMatchUser?.permisos ||
         getDefaultPermissionsByRole(data.usuario?.rol || "Médico"),
     };
 
-    setSesionActiva({ usuario: foundUsr, cliente: cliFromState });
-    setCodigoClienteCambio(cliFromState?.id || foundUsr.clienteId || "");
+    setSesionActiva({ usuario: foundUsr, cliente: normalizedCli });
+    setCodigoClienteCambio(normalizedCli?.id || foundUsr.clienteId || "");
     setClaveActualCambio("");
     setNuevaClaveCambio("");
     setConfirmarClaveCambio("");
@@ -693,8 +762,9 @@ export default function GestionSaaSPropietario() {
 
   // VISTA 3: CRM ABIERTO CON EL MÓDULO CONTRATADO POR EL CLIENTE
   if (vista === "crm_cliente" && sesionActiva) {
-    const modCode: ModuloCodigo =
-      sesionActiva.cliente?.moduloCodigo || "MOD-2";
+    const modCode: ModuloCodigo = normalizeModuloCodigo(
+      sesionActiva.cliente?.moduloCodigo
+    );
     const mod = MODULOS_SAAS[modCode];
     const clinicName =
       sesionActiva.cliente?.nombreClinica ||
@@ -719,10 +789,10 @@ export default function GestionSaaSPropietario() {
               <img
                 src={activeLogo}
                 alt={clinicName}
-                className="h-14 w-14 rounded-xl object-contain border border-white/25 bg-white p-1 shrink-0"
+                className="h-14 w-14 rounded-xl border border-white/25 bg-white p-1 object-contain shrink-0"
               />
             ) : (
-              <div className="h-14 w-14 rounded-xl border border-white/20 bg-white/10 flex items-center justify-center text-xs font-bold text-sky-200 shrink-0">
+              <div className="flex h-14 w-14 items-center justify-center rounded-xl border border-white/20 bg-white/10 text-xs font-bold text-sky-200 shrink-0">
                 LOGO
               </div>
             )}
@@ -734,7 +804,7 @@ export default function GestionSaaSPropietario() {
               <p className="text-xs text-slate-200">
                 Dirección: <strong>{clinicAddr}</strong>
               </p>
-              <p className="text-xs text-slate-300 mt-0.5">
+              <p className="mt-0.5 text-xs text-slate-300">
                 Sesión iniciada como:{" "}
                 <strong>{sesionActiva.usuario.nombre}</strong> (
                 {sesionActiva.usuario.usuario}) · Rol: {sesionActiva.usuario.rol}
@@ -753,7 +823,7 @@ export default function GestionSaaSPropietario() {
           </button>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+        <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
           <div>
             <h2 className="mb-3 text-sm font-bold text-slate-900">
               Módulos y herramientas habilitados para este cliente ({mod.precio})
@@ -770,7 +840,7 @@ export default function GestionSaaSPropietario() {
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2">
+          <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-4">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
               Permisos Especiales Activos de tu Usuario
             </h3>
@@ -795,7 +865,7 @@ export default function GestionSaaSPropietario() {
 
           <form
             onSubmit={handleCambiarClaveSesion}
-            className="rounded-xl border border-slate-200 bg-white p-4 space-y-3"
+            className="space-y-3 rounded-xl border border-slate-200 bg-white p-4"
           >
             <h3 className="text-sm font-bold text-slate-900">
               Cambiar Clave del Cliente / Usuario
@@ -1004,7 +1074,7 @@ export default function GestionSaaSPropietario() {
                 <img
                   src={logoUrl}
                   alt="Logo cliente"
-                  className="h-10 w-10 rounded-lg border border-slate-300 object-contain bg-white p-0.5 shrink-0"
+                  className="h-10 w-10 rounded-lg border border-slate-300 bg-white p-0.5 object-contain shrink-0"
                 />
               ) : (
                 <div className="flex h-10 w-14 items-center justify-center rounded-lg border border-dashed border-slate-300 text-[11px] font-medium text-slate-400 shrink-0">
@@ -1098,7 +1168,7 @@ export default function GestionSaaSPropietario() {
             <select
               value={moduloCodigo}
               onChange={(e) => {
-                const cod = e.target.value as ModuloCodigo;
+                const cod = normalizeModuloCodigo(e.target.value);
                 setModuloCodigo(cod);
                 setLimiteUsuarios(MODULOS_SAAS[cod].limiteDefault);
               }}
@@ -1121,7 +1191,7 @@ export default function GestionSaaSPropietario() {
             <select
               value={estadoCuenta}
               onChange={(e) =>
-                setEstadoCuenta(e.target.value as "Activo" | "Por vencer")
+                setEstadoCuenta(normalizeEstadoCuenta(e.target.value))
               }
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             >
@@ -1185,7 +1255,7 @@ export default function GestionSaaSPropietario() {
           </thead>
           <tbody className="divide-y divide-slate-100">
             {clientes.map((c) => {
-              const mod = MODULOS_SAAS[c.moduloCodigo];
+              const mod = MODULOS_SAAS[normalizeModuloCodigo(c.moduloCodigo)];
               const usrsCliente = usuarios.filter((u) => u.clienteId === c.id);
               const addr = c.direccionClinica || c.direccion || "";
               return (
@@ -1196,7 +1266,7 @@ export default function GestionSaaSPropietario() {
                         <img
                           src={c.logoUrl}
                           alt={c.nombreClinica}
-                          className="h-10 w-10 rounded-lg border border-slate-200 object-contain bg-white p-0.5 shrink-0"
+                          className="h-10 w-10 rounded-lg border border-slate-200 bg-white p-0.5 object-contain shrink-0"
                         />
                       ) : (
                         <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-dashed border-slate-300 text-[10px] font-semibold text-slate-400 shrink-0">
@@ -1348,7 +1418,7 @@ export default function GestionSaaSPropietario() {
             </button>
           </div>
 
-          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-1.5">
+          <div className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 p-3">
             <span className="block text-xs font-semibold text-slate-700">
               Permisos Especiales:
             </span>
@@ -1358,7 +1428,7 @@ export default function GestionSaaSPropietario() {
                 return (
                   <label
                     key={item.key}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 cursor-pointer"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700"
                   >
                     <input
                       type="checkbox"
@@ -1395,7 +1465,7 @@ export default function GestionSaaSPropietario() {
               {usuarios.map((u) => {
                 const cli = clientes.find((c) => c.id === u.clienteId);
                 const mod = cli
-                  ? MODULOS_SAAS[cli.moduloCodigo]
+                  ? MODULOS_SAAS[normalizeModuloCodigo(cli.moduloCodigo)]
                   : MODULOS_SAAS["MOD-2"];
                 const visible = Boolean(clavesVisibles[u.usuario]);
                 const perms =
@@ -1403,9 +1473,7 @@ export default function GestionSaaSPropietario() {
                 return (
                   <tr key={u.id}>
                     <td className="px-3 py-2 font-medium">
-                      {cli
-                        ? `${cli.id} · ${cli.nombreClinica}`
-                        : u.clienteId}
+                      {cli ? `${cli.id} · ${cli.nombreClinica}` : u.clienteId}
                     </td>
                     <td className="px-3 py-2 text-xs font-semibold text-sky-700">
                       {mod.nombre}
@@ -1427,7 +1495,7 @@ export default function GestionSaaSPropietario() {
                       </div>
                     </td>
                     <td className="px-3 py-2">
-                      <div className="text-xs font-semibold text-slate-800 mb-1">
+                      <div className="mb-1 text-xs font-semibold text-slate-800">
                         {u.rol}
                       </div>
                       <div className="flex flex-wrap gap-1">
