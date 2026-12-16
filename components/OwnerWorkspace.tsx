@@ -139,18 +139,22 @@ const INCOME_CATEGORIES = [
   "Otro Ingreso",
 ];
 
+const SAFE_ALL_TABS: string[] = Array.isArray(ALL_CLINICAL_TABS)
+  ? [...ALL_CLINICAL_TABS]
+  : [];
+
 function normalizeTabsList(tabs: unknown): string[] {
   if (Array.isArray(tabs)) {
     return tabs.filter((item): item is string => typeof item === "string");
   }
-  return [...ALL_CLINICAL_TABS];
+  return [...SAFE_ALL_TABS];
 }
 
 function normalizeModuleSpec(
   raw: unknown,
   fallbackIndex = 0
 ): SaasModuleSpec {
-  const obj =
+  const obj: Record<string, unknown> =
     raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   const id =
     typeof obj.id === "string" && obj.id.trim()
@@ -171,7 +175,7 @@ function normalizeModuleSpec(
   const summary = typeof obj.summary === "string" ? obj.summary : "";
   const dataAndPermissions =
     typeof obj.dataAndPermissions === "string" ? obj.dataAndPermissions : "";
-  const includedTabs = normalizeTabsList(obj.includedTabs);
+  const includedTabs: string[] = normalizeTabsList(obj.includedTabs);
   const active = typeof obj.active === "boolean" ? obj.active : true;
 
   return {
@@ -356,7 +360,7 @@ export function OwnerWorkspace({
         maxUsers: 3,
         summary: "",
         dataAndPermissions: "",
-        includedTabs: ALL_CLINICAL_TABS,
+        includedTabs: SAFE_ALL_TABS,
         active: true,
       },
       0
@@ -767,19 +771,20 @@ export function OwnerWorkspace({
       maxUsers: 4,
       summary: "",
       dataAndPermissions: "",
-      includedTabs: [...ALL_CLINICAL_TABS],
+      includedTabs: [...SAFE_ALL_TABS],
       active: true,
     });
   };
 
   const handleToggleModuleTab = (tab: string) => {
     setModForm((prev) => {
-      const current = normalizeTabsList(prev.includedTabs);
+      const current: string[] = normalizeTabsList(prev.includedTabs);
+      const nextTabs: string[] = current.includes(tab)
+        ? current.filter((t) => t !== tab)
+        : [...current, tab];
       return {
         ...prev,
-        includedTabs: current.includes(tab)
-          ? current.filter((t) => t !== tab)
-          : [...current, tab],
+        includedTabs: nextTabs,
       };
     });
   };
@@ -1051,7 +1056,7 @@ export function OwnerWorkspace({
     metrics.totalMrr
   );
 
-  const activeModuleTabs = normalizeTabsList(modForm.includedTabs);
+  const activeModuleTabs: string[] = normalizeTabsList(modForm.includedTabs);
 
   return (
     <div className="space-y-5">
@@ -2171,7 +2176,7 @@ export function OwnerWorkspace({
                   Pestañas y Funciones Habilitadas en este Módulo
                 </label>
                 <div className="flex flex-wrap gap-2">
-                  {ALL_CLINICAL_TABS.map((tab) => {
+                  {SAFE_ALL_TABS.map((tab) => {
                     const checked = activeModuleTabs.includes(tab);
                     return (
                       <label
