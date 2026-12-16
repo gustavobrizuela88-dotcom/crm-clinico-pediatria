@@ -379,6 +379,7 @@ export function OwnerWorkspace({
       getNormalizedPermissions("Médico")
     );
   const [passwordTargetUserId, setPasswordTargetUserId] = useState("");
+  const [inspectedUserId, setInspectedUserId] = useState<string | null>(null);
   const [nextPasswordValue, setNextPasswordValue] = useState("");
 
   const [clientSelfCodeInput, setClientSelfCodeInput] = useState("");
@@ -2284,12 +2285,22 @@ export function OwnerWorkspace({
                         rec.roleLabel,
                         rec.permissions
                       );
+                      const activeCount = PERMISSION_LABELS.filter((p) => Boolean(perms[p.key])).length;
                       return (
-                        <tr key={u.id} className="hover:bg-slate-50/70">
-                          <td className="py-2.5 px-3.5 font-bold">{u.name}</td>
+                        <tr
+                          key={u.id}
+                          onClick={() => setInspectedUserId(u.id)}
+                          className="hover:bg-sky-50/50 cursor-pointer transition"
+                        >
+                          <td className="py-2.5 px-3.5 font-bold">
+                            <div>{u.name}</div>
+                            <div className="text-[10px] font-normal text-sky-700">
+                              Clic para ver permisos ({activeCount}/{PERMISSION_LABELS.length})
+                            </div>
+                          </td>
                           <td className="py-2.5 px-3.5">@{u.username}</td>
                           <td className="py-2.5 px-3.5">{u.roleLabel}</td>
-                          <td className="py-2.5 px-3.5">
+                          <td className="py-2.5 px-3.5" onClick={(e) => e.stopPropagation()}>
                             <div className="flex flex-wrap gap-1.5">
                               {PERMISSION_LABELS.map((p) => {
                                 const enabled = Boolean(perms[p.key]);
@@ -2316,7 +2327,7 @@ export function OwnerWorkspace({
                               })}
                             </div>
                           </td>
-                          <td className="py-2.5 px-3.5">
+                          <td className="py-2.5 px-3.5" onClick={(e) => e.stopPropagation()}>
                             <button
                               type="button"
                               onClick={() => handleToggleUserActive(u.id)}
@@ -2329,7 +2340,14 @@ export function OwnerWorkspace({
                               {u.active ? "Activo" : "Suspendido"}
                             </button>
                           </td>
-                          <td className="py-2.5 px-3.5 text-right">
+                          <td className="py-2.5 px-3.5 text-right space-x-1.5 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                            <button
+                              type="button"
+                              onClick={() => setInspectedUserId(u.id)}
+                              className="rounded-lg bg-sky-50 border border-sky-200 px-2.5 py-1 text-[11px] font-semibold text-sky-700 hover:bg-sky-100"
+                            >
+                              Ver permisos
+                            </button>
                             <button
                               type="button"
                               onClick={() => handleDeleteUser(u.id)}
@@ -3056,6 +3074,68 @@ export function OwnerWorkspace({
           </section>
         </div>
       )}
-    </div>
+    
+      {inspectedUserId && (() => {
+        const targetUsr = selectedClient?.users.find((item) => item.id === inspectedUserId) as ClientUserRecord | undefined;
+        if (!targetUsr || !selectedClient) return null;
+        const usrPerms = getNormalizedPermissions(targetUsr.roleLabel, targetUsr.permissions);
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+            onClick={() => setInspectedUserId(null)}
+          >
+            <div
+              className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-5 shadow-xl space-y-4 text-slate-800"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-sky-600">
+                    Detalle y Permisos de Usuario · {selectedClient.clientName}
+                  </p>
+                  <h3 className="text-base font-bold text-slate-900">{targetUsr.name}</h3>
+                  <p className="text-xs text-slate-500">
+                    Usuario: <span className="font-mono">@{targetUsr.username}</span> · Rol: <strong>{targetUsr.roleLabel}</strong>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setInspectedUserId(null)}
+                  className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                >
+                  Cerrar
+                </button>
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-xs font-bold text-slate-700">
+                  Permisos del usuario (haz clic para activar o desactivar):
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {PERMISSION_LABELS.map((perm) => {
+                    const active = Boolean(usrPerms[perm.key]);
+                    return (
+                      <button
+                        key={perm.key}
+                        type="button"
+                        onClick={() => handleToggleExistingUserPermission(targetUsr.id, perm.key)}
+                        className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                          active
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                            : "border-slate-200 bg-slate-50 text-slate-500"
+                        }`}
+                      >
+                        <span>{perm.label}</span>
+                        <span>{active ? "✓ Permitido" : "✕ Denegado"}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+</div>
   );
 }
