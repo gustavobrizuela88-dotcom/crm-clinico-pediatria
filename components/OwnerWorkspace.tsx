@@ -20,6 +20,72 @@ import { ViewModeToggle } from "./KanbanBoard";
 
 const CLIENT_CRM_URL = "https://crm-clinico-pediatria-iota.vercel.app/";
 
+export type SpecialPermissionKey =
+  | "canCreateUsers"
+  | "canChangePassword"
+  | "canEditClinicalRecords"
+  | "canIssueRecipesAndDocs"
+  | "canManagePharmacyOrders"
+  | "canViewFinancials";
+
+export interface SpecialPermissionsConfig {
+  canCreateUsers: boolean;
+  canChangePassword: boolean;
+  canEditClinicalRecords: boolean;
+  canIssueRecipesAndDocs: boolean;
+  canManagePharmacyOrders: boolean;
+  canViewFinancials: boolean;
+}
+
+const DEFAULT_PERMISSIONS_BY_ROLE: Record<string, SpecialPermissionsConfig> = {
+  "Administrador Clínica": {
+    canCreateUsers: true,
+    canChangePassword: true,
+    canEditClinicalRecords: true,
+    canIssueRecipesAndDocs: true,
+    canManagePharmacyOrders: true,
+    canViewFinancials: true,
+  },
+  Médico: {
+    canCreateUsers: false,
+    canChangePassword: true,
+    canEditClinicalRecords: true,
+    canIssueRecipesAndDocs: true,
+    canManagePharmacyOrders: true,
+    canViewFinancials: false,
+  },
+  Enfermería: {
+    canCreateUsers: false,
+    canChangePassword: true,
+    canEditClinicalRecords: true,
+    canIssueRecipesAndDocs: false,
+    canManagePharmacyOrders: false,
+    canViewFinancials: false,
+  },
+  Recepción: {
+    canCreateUsers: false,
+    canChangePassword: true,
+    canEditClinicalRecords: false,
+    canIssueRecipesAndDocs: false,
+    canManagePharmacyOrders: true,
+    canViewFinancials: false,
+  },
+};
+
+const PERMISSION_LABELS: { key: SpecialPermissionKey; label: string }[] = [
+  { key: "canCreateUsers", label: "Crear/gestionar usuarios" },
+  { key: "canChangePassword", label: "Cambiar clave" },
+  { key: "canEditClinicalRecords", label: "Editar historias/consultas" },
+  { key: "canIssueRecipesAndDocs", label: "Emitir récipes/documentos" },
+  { key: "canManagePharmacyOrders", label: "Gestionar farmacia/órdenes" },
+  { key: "canViewFinancials", label: "Ver caja/finanzas" },
+];
+
+type ClientUserRecord = SaasClientAccount["users"][number] & {
+  clinicAddress?: string;
+  permissions?: SpecialPermissionsConfig;
+};
+
 interface OwnerWorkspaceProps {
   ownerMenu: OwnerMenuKey;
   setOwnerMenu: (menu: OwnerMenuKey) => void;
@@ -65,6 +131,26 @@ const INCOME_CATEGORIES = [
   "Otro Ingreso",
 ];
 
+function getNormalizedPermissions(
+  roleLabel: string,
+  existing?: Partial<SpecialPermissionsConfig>
+): SpecialPermissionsConfig {
+  const base =
+    DEFAULT_PERMISSIONS_BY_ROLE[roleLabel] ||
+    DEFAULT_PERMISSIONS_BY_ROLE["Médico"];
+  return {
+    canCreateUsers: existing?.canCreateUsers ?? base.canCreateUsers,
+    canChangePassword: existing?.canChangePassword ?? base.canChangePassword,
+    canEditClinicalRecords:
+      existing?.canEditClinicalRecords ?? base.canEditClinicalRecords,
+    canIssueRecipesAndDocs:
+      existing?.canIssueRecipesAndDocs ?? base.canIssueRecipesAndDocs,
+    canManagePharmacyOrders:
+      existing?.canManagePharmacyOrders ?? base.canManagePharmacyOrders,
+    canViewFinancials: existing?.canViewFinancials ?? base.canViewFinancials,
+  };
+}
+
 export function OwnerWorkspace({
   ownerMenu,
   setOwnerMenu,
@@ -97,12 +183,13 @@ export function OwnerWorkspace({
     null
   );
 
-  // Client Form State
+  // Client Form State (incluye dirección de la clínica)
   const [editingClientId, setEditingClientId] = useState<string | null>(null);
   const [clientName, setClientName] = useState("");
+  const [clinicAddress, setClinicAddress] = useState("");
   const [ownerName, setOwnerName] = useState("");
   const [email, setEmail] = useState("");
-  const [accessPassword, setAccessPassword] = useState("");
+  const [accessPassword, setAccessPassword] = useState("Crm2026*");
   const [clientSheetId, setClientSheetId] = useState(DEFAULT_SPREADSHEET_ID);
   const [selectedFormModuleId, setSelectedFormModuleId] = useState(
     modules[0]?.id || "MOD-2"
@@ -131,10 +218,14 @@ export function OwnerWorkspace({
   }));
   const [isCreatingModule, setIsCreatingModule] = useState(false);
 
-  // Client Users & Passwords
+  // Client Users, Special Permissions & Passwords (estructura unificada)
   const [newUserName, setNewUserName] = useState("");
   const [newUsername, setNewUsername] = useState("");
   const [newUserRole, setNewUserRole] = useState("Médico");
+  const [newUserPermissions, setNewUserPermissions] =
+    useState<SpecialPermissionsConfig>(() =>
+      getNormalizedPermissions("Médico")
+    );
   const [passwordTargetUserId, setPasswordTargetUserId] = useState("");
   const [nextPasswordValue, setNextPasswordValue] = useState("");
 
@@ -186,7 +277,6 @@ export function OwnerWorkspace({
       : "bg-slate-50/90 text-slate-900 placeholder-slate-400 focus:bg-white focus:border-sky-500"
   }`;
 
-  // Financial & SaaS KPIs
   const metrics = useMemo(() => {
     const activeClients = clients.filter((c) => c.status === "Activo");
     const pendingClients = clients.filter((c) => c.status !== "Activo");
@@ -251,14 +341,17 @@ export function OwnerWorkspace({
   const filteredClients = useMemo(() => {
     const q = clientSearch.trim().toLowerCase();
     if (!q) return clients;
-    return clients.filter(
-      (c) =>
+    return clients.filter((c) => {
+      const addr = String((c as SaasClientAccount & { address?: string }).address || "");
+      return (
         c.clientName.toLowerCase().includes(q) ||
+        addr.toLowerCase().includes(q) ||
         c.ownerName.toLowerCase().includes(q) ||
         c.email.toLowerCase().includes(q) ||
         c.id.toLowerCase().includes(q) ||
         c.planName.toLowerCase().includes(q)
-    );
+      );
+    });
   }, [clients, clientSearch]);
 
   const filteredMovements = useMemo(() => {
@@ -282,10 +375,10 @@ export function OwnerWorkspace({
     });
   }, [cashMovements, cashFilter, cashSearch]);
 
-  // Client CRUD Handlers
   const resetClientForm = () => {
     setEditingClientId(null);
     setClientName("");
+    setClinicAddress("");
     setOwnerName("");
     setEmail("");
     setAccessPassword("Crm2026*");
@@ -299,12 +392,13 @@ export function OwnerWorkspace({
 
   const openEditClient = (acc: SaasClientAccount) => {
     const matchedMod =
-      modules.find(
-        (m) => m.id === acc.moduleId || m.name === acc.planName
-      ) ||
+      modules.find((m) => m.id === acc.moduleId || m.name === acc.planName) ||
       modules[0];
     setEditingClientId(acc.id);
     setClientName(acc.clientName);
+    setClinicAddress(
+      String((acc as SaasClientAccount & { address?: string }).address || "")
+    );
     setOwnerName(acc.ownerName);
     setEmail(acc.email);
     setAccessPassword(acc.accessPassword || "");
@@ -336,10 +430,40 @@ export function OwnerWorkspace({
     const finalEmail = email.trim() || "acceso@clinica.com";
     const finalPassword =
       accessPassword.trim() || existing?.accessPassword || "Crm2026*";
+    const finalAddress = clinicAddress.trim();
 
-    const account: SaasClientAccount = {
+    const defaultAdminUser: ClientUserRecord = {
+      id: `USR-${Date.now()}`,
+      name: ownerName.trim() || clientName.trim(),
+      username: `${clientName
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, "")
+        .slice(0, 10)}.admin`,
+      password: finalPassword,
+      roleLabel: "Administrador Clínica",
+      active: true,
+      clinicAddress: finalAddress,
+      permissions: getNormalizedPermissions("Administrador Clínica"),
+    };
+
+    const normalizedUsers: ClientUserRecord[] = (
+      existing?.users && existing.users.length > 0
+        ? existing.users
+        : [defaultAdminUser]
+    ).map((u) => {
+      const rec = u as ClientUserRecord;
+      return {
+        ...rec,
+        clinicAddress: finalAddress || rec.clinicAddress || "",
+        permissions: getNormalizedPermissions(rec.roleLabel, rec.permissions),
+      };
+    });
+
+    const account: SaasClientAccount & { address?: string } = {
       id: nextId,
       clientName: clientName.trim(),
+      address: finalAddress,
       ownerName: ownerName.trim() || "Titular de cuenta",
       email: finalEmail,
       accessPassword: finalPassword,
@@ -351,20 +475,7 @@ export function OwnerWorkspace({
       dueDate: dueDate.trim() || "15/01/2027",
       moduleIds: existing?.moduleIds || [modSpec?.id || "MOD-2"],
       userLimit: cleanLimit,
-      users: existing?.users || [
-        {
-          id: `USR-${Date.now()}`,
-          name: ownerName.trim() || clientName.trim(),
-          username: `${clientName
-            .trim()
-            .toLowerCase()
-            .replace(/[^a-z0-9]/g, "")
-            .slice(0, 10)}.admin`,
-          password: finalPassword,
-          roleLabel: "Administrador Clínica",
-          active: true,
-        },
-      ],
+      users: normalizedUsers,
       notes: clientNotes.trim(),
     };
 
@@ -376,6 +487,8 @@ export function OwnerWorkspace({
         body: JSON.stringify({
           idCliente: account.id,
           nombreClinica: account.clientName,
+          direccionClinica: finalAddress,
+          address: finalAddress,
           emailAcceso: account.email,
           claveAcceso: account.accessPassword,
           spreadsheetId: account.spreadsheetId,
@@ -385,6 +498,7 @@ export function OwnerWorkspace({
           estado: account.status,
           fechaVencimiento: account.dueDate,
           permisoCrearUsuarios: "Sí",
+          usuarios: account.users,
           notas: account.notes,
         }),
       });
@@ -411,7 +525,6 @@ export function OwnerWorkspace({
     }
   };
 
-  // Module Editor Handlers
   const selectModuleToEdit = (mod: SaasModuleSpec) => {
     setIsCreatingModule(false);
     setEditingModuleId(mod.id);
@@ -457,7 +570,13 @@ export function OwnerWorkspace({
     setEditingModuleId(cleanMod.id);
   };
 
-  // Client Users Handlers
+  const handleToggleNewUserPermission = (permKey: SpecialPermissionKey) => {
+    setNewUserPermissions((prev) => ({
+      ...prev,
+      [permKey]: !prev[permKey],
+    }));
+  };
+
   const handleCreateUserForClient = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedClient) return;
@@ -469,21 +588,56 @@ export function OwnerWorkspace({
     }
     if (!newUserName.trim() || !newUsername.trim()) return;
 
-    const newUser = {
+    const cleanAddress = String(
+      (selectedClient as SaasClientAccount & { address?: string }).address || ""
+    );
+
+    const newUser: ClientUserRecord = {
       id: `USR-${Date.now().toString().slice(-5)}`,
       name: newUserName.trim(),
       username: newUsername.trim().toLowerCase(),
       password: nextPasswordValue.trim() || "Crm2026*",
       roleLabel: newUserRole,
       active: true,
+      clinicAddress: cleanAddress,
+      permissions: { ...newUserPermissions },
     };
 
-    onUpdateClientUsers(selectedClient.id, [...selectedClient.users, newUser]);
+    onUpdateClientUsers(selectedClient.id, [
+      ...selectedClient.users,
+      newUser,
+    ]);
     setPasswordTargetUserId(newUser.id);
     setNewUserName("");
     setNewUsername("");
     setActionFeedback(
-      `Usuario "${newUser.username}" creado en ${selectedClient.clientName}.`
+      `Usuario "${newUser.username}" creado en ${selectedClient.clientName} con permisos especiales configurados.`
+    );
+  };
+
+  const handleToggleExistingUserPermission = (
+    userId: string,
+    permKey: SpecialPermissionKey
+  ) => {
+    if (!selectedClient) return;
+    const updatedUsers = selectedClient.users.map((u) => {
+      if (u.id !== userId) return u;
+      const rec = u as ClientUserRecord;
+      const currentPerms = getNormalizedPermissions(
+        rec.roleLabel,
+        rec.permissions
+      );
+      return {
+        ...rec,
+        permissions: {
+          ...currentPerms,
+          [permKey]: !currentPerms[permKey],
+        },
+      };
+    });
+    onUpdateClientUsers(selectedClient.id, updatedUsers);
+    setActionFeedback(
+      `Permisos especiales actualizados para el usuario en ${selectedClient.clientName}.`
     );
   };
 
@@ -535,7 +689,6 @@ export function OwnerWorkspace({
     setActionFeedback("Usuario eliminado de la cuenta cliente.");
   };
 
-  // Cash Movement Handlers
   const openRegisterClientPayment = (acc: SaasClientAccount) => {
     setEditingMovId(null);
     setMovForm({
@@ -642,7 +795,6 @@ export function OwnerWorkspace({
 
       {ownerMenu === "Métricas y Resumen" && (
         <div className="space-y-5">
-          {/* KPI Cards */}
           <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
             <div
               style={{ backgroundColor: theme.surfaceBg }}
@@ -744,7 +896,6 @@ export function OwnerWorkspace({
             </div>
           </section>
 
-          {/* Financial Charts & Breakdown */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             <section
               style={{ backgroundColor: theme.surfaceBg }}
@@ -903,7 +1054,6 @@ export function OwnerWorkspace({
             </section>
           </div>
 
-          {/* Quick Clients Overview */}
           <section
             style={{ backgroundColor: theme.surfaceBg }}
             className={`border ${theme.borderClass} rounded-2xl p-5 shadow-sm space-y-3`}
@@ -932,58 +1082,69 @@ export function OwnerWorkspace({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {clients.map((acc) => (
-                    <tr
-                      key={acc.id}
-                      className="hover:bg-sky-50/40 transition-colors"
-                    >
-                      <td className="py-3 px-3.5">
-                        <div className="font-bold">{acc.clientName}</div>
-                        <div className={`text-[11px] ${theme.textMuted}`}>
-                          {acc.id} · {acc.ownerName} · {acc.email}
-                        </div>
-                      </td>
-                      <td className="py-3 px-3.5">{acc.planName}</td>
-                      <td className="py-3 px-3.5 font-bold">
-                        ${acc.monthlyPriceUsd}/mes
-                      </td>
-                      <td className="py-3 px-3.5">
-                        <span
-                          className={`px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${badgeStyle(
-                            acc.status
-                          )}`}
-                        >
-                          {acc.status} · {acc.dueDate}
-                        </span>
-                      </td>
-                      <td className="py-3 px-3.5 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => onEnterClientCrm(acc)}
-                            style={{ backgroundColor: theme.accentHex }}
-                            className="rounded-lg px-2.5 py-1 text-[11px] font-bold text-white hover:opacity-95"
+                  {clients.map((acc) => {
+                    const addr = String(
+                      (acc as SaasClientAccount & { address?: string })
+                        .address || ""
+                    );
+                    return (
+                      <tr
+                        key={acc.id}
+                        className="hover:bg-sky-50/40 transition-colors"
+                      >
+                        <td className="py-3 px-3.5">
+                          <div className="font-bold">{acc.clientName}</div>
+                          <div className={`text-[11px] ${theme.textMuted}`}>
+                            {acc.id} · {acc.ownerName} · {acc.email}
+                          </div>
+                          {addr && (
+                            <div className={`text-[11px] ${theme.textMuted}`}>
+                              Dir.: {addr}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 px-3.5">{acc.planName}</td>
+                        <td className="py-3 px-3.5 font-bold">
+                          ${acc.monthlyPriceUsd}/mes
+                        </td>
+                        <td className="py-3 px-3.5">
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${badgeStyle(
+                              acc.status
+                            )}`}
                           >
-                            Entrar al CRM
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => openRegisterClientPayment(acc)}
-                            className="rounded-lg bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100"
-                          >
-                            + Cobro
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => openEditClient(acc)}
-                            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
-                          >
-                            Editar
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                            {acc.status} · {acc.dueDate}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3.5 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => onEnterClientCrm(acc)}
+                              style={{ backgroundColor: theme.accentHex }}
+                              className="rounded-lg px-2.5 py-1 text-[11px] font-bold text-white hover:opacity-95"
+                            >
+                              Entrar al CRM
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openRegisterClientPayment(acc)}
+                              className="rounded-lg bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100"
+                            >
+                              + Cobro
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEditClient(acc)}
+                              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                            >
+                              Editar
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -1027,9 +1188,22 @@ export function OwnerWorkspace({
                 </label>
                 <input
                   type="text"
-                  placeholder="Ej. Consultorio Dr. Pérez"
+                  placeholder="Ej. Clínica Pediátrica San Diego"
                   value={clientName}
                   onChange={(e) => setClientName(e.target.value)}
+                  className={inputBaseClass}
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold mb-1">
+                  Dirección de la Clínica
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ej. Av. Don Julio Centeno, C.C. San Diego..."
+                  value={clinicAddress}
+                  onChange={(e) => setClinicAddress(e.target.value)}
                   className={inputBaseClass}
                   required
                 />
@@ -1048,27 +1222,24 @@ export function OwnerWorkspace({
               </div>
               <div>
                 <label className="block text-[11px] font-semibold mb-1">
-                  Correo de Acceso
+                  Correo y Clave de Acceso
                 </label>
-                <input
-                  type="email"
-                  placeholder="admin@clinica.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className={inputBaseClass}
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold mb-1">
-                  Clave de Acceso
-                </label>
-                <input
-                  type="text"
-                  placeholder="Clave del cliente"
-                  value={accessPassword}
-                  onChange={(e) => setAccessPassword(e.target.value)}
-                  className={inputBaseClass}
-                />
+                <div className="grid grid-cols-2 gap-1.5">
+                  <input
+                    type="email"
+                    placeholder="admin@clinica.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className={inputBaseClass}
+                  />
+                  <input
+                    type="text"
+                    placeholder="Clave del cliente"
+                    value={accessPassword}
+                    onChange={(e) => setAccessPassword(e.target.value)}
+                    className={inputBaseClass}
+                  />
+                </div>
               </div>
             </div>
 
@@ -1199,7 +1370,7 @@ export function OwnerWorkspace({
                   type="text"
                   value={clientSearch}
                   onChange={(e) => setClientSearch(e.target.value)}
-                  placeholder="Buscar clínica, doctor, correo..."
+                  placeholder="Buscar clínica, dirección, doctor, correo..."
                   className={`${inputBaseClass} sm:w-64`}
                 />
               </div>
@@ -1210,7 +1381,7 @@ export function OwnerWorkspace({
                 <table className="w-full text-xs text-left">
                   <thead className="bg-slate-50/90 border-b border-slate-200/80 text-slate-500 uppercase tracking-wider text-[11px]">
                     <tr>
-                      <th className="py-3 px-3.5">Cliente</th>
+                      <th className="py-3 px-3.5">Cliente y Dirección</th>
                       <th className="py-3 px-3.5">Titular y Contacto</th>
                       <th className="py-3 px-3.5">Módulo y Mensualidad</th>
                       <th className="py-3 px-3.5">Usuarios</th>
@@ -1219,99 +1390,121 @@ export function OwnerWorkspace({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {filteredClients.map((acc) => (
-                      <tr
-                        key={acc.id}
-                        className="hover:bg-sky-50/40 transition-colors"
-                      >
-                        <td className="py-3.5 px-3.5">
-                          <div className="text-[11px] font-bold text-sky-700">
-                            {acc.id}
-                          </div>
-                          <div className="font-bold text-sm">
-                            {acc.clientName}
-                          </div>
-                          <div className={`text-[10px] ${theme.textMuted}`}>
-                            Sheet: {acc.spreadsheetId.slice(0, 14)}...
-                          </div>
-                        </td>
-                        <td className="py-3.5 px-3.5">
-                          <div className="font-medium">{acc.ownerName}</div>
-                          <div className={`text-[11px] ${theme.textMuted}`}>
-                            {acc.email}
-                          </div>
-                        </td>
-                        <td className="py-3.5 px-3.5">
-                          <div className="font-semibold">{acc.planName}</div>
-                          <div className={`text-[11px] ${theme.textMuted}`}>
-                            ${acc.monthlyPriceUsd}/mes · Vence {acc.dueDate}
-                          </div>
-                        </td>
-                        <td className="py-3.5 px-3.5">
-                          <div className="font-semibold">
-                            {acc.users.length} / {acc.userLimit}
-                          </div>
-                          <div className={`text-[11px] ${theme.textMuted}`}>
-                            {acc.users.map((u) => u.username).join(", ") || "—"}
-                          </div>
-                        </td>
-                        <td className="py-3.5 px-3.5">
-                          <span
-                            className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold ${badgeStyle(
-                              acc.status
-                            )}`}
-                          >
-                            {acc.status}
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-3.5 text-right whitespace-nowrap">
-                          <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => onEnterClientCrm(acc)}
-                              style={{ backgroundColor: theme.accentHex }}
-                              className="rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-white hover:opacity-95"
+                    {filteredClients.map((acc) => {
+                      const addr = String(
+                        (acc as SaasClientAccount & { address?: string })
+                          .address || ""
+                      );
+                      return (
+                        <tr
+                          key={acc.id}
+                          className="hover:bg-sky-50/40 transition-colors"
+                        >
+                          <td className="py-3.5 px-3.5">
+                            <div className="text-[11px] font-bold text-sky-700">
+                              {acc.id}
+                            </div>
+                            <div className="font-bold text-sm">
+                              {acc.clientName}
+                            </div>
+                            {addr && (
+                              <div className={`text-[11px] ${theme.textMuted}`}>
+                                {addr}
+                              </div>
+                            )}
+                            <div className={`text-[10px] ${theme.textMuted}`}>
+                              Sheet: {acc.spreadsheetId.slice(0, 14)}...
+                            </div>
+                          </td>
+                          <td className="py-3.5 px-3.5">
+                            <div className="font-medium">{acc.ownerName}</div>
+                            <div className={`text-[11px] ${theme.textMuted}`}>
+                              {acc.email}
+                            </div>
+                          </td>
+                          <td className="py-3.5 px-3.5">
+                            <div className="font-semibold">{acc.planName}</div>
+                            <div className={`text-[11px] ${theme.textMuted}`}>
+                              ${acc.monthlyPriceUsd}/mes · Vence {acc.dueDate}
+                            </div>
+                          </td>
+                          <td className="py-3.5 px-3.5">
+                            <div className="font-semibold">
+                              {acc.users.length} / {acc.userLimit}
+                            </div>
+                            <div className={`text-[11px] ${theme.textMuted}`}>
+                              {acc.users.map((u) => u.username).join(", ") ||
+                                "—"}
+                            </div>
+                          </td>
+                          <td className="py-3.5 px-3.5">
+                            <span
+                              className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold ${badgeStyle(
+                                acc.status
+                              )}`}
                             >
-                              Ver / Editar CRM
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openRegisterClientPayment(acc)}
-                              className="rounded-lg bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100"
-                            >
-                              + Cobro
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openEditClient(acc)}
-                              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
-                            >
-                              Editar
-                            </button>
-                            {confirmDeleteClientId === acc.id ? (
+                              {acc.status}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-3.5 text-right whitespace-nowrap">
+                            <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => onEnterClientCrm(acc)}
+                                style={{ backgroundColor: theme.accentHex }}
+                                className="rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-white hover:opacity-95"
+                              >
+                                Entrar al CRM
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => {
-                                  onDeleteClient(acc.id);
-                                  setConfirmDeleteClientId(null);
+                                  onSelectClient(acc.id);
+                                  setOwnerMenu("Módulos y Precios");
                                 }}
-                                className="rounded-lg bg-rose-600 px-2.5 py-1.5 text-[11px] font-bold text-white"
+                                className="rounded-lg bg-sky-50 border border-sky-200 px-2.5 py-1.5 text-[11px] font-bold text-sky-700 hover:bg-sky-100"
                               >
-                                Confirmar Eliminar
+                                Usuarios / Claves
                               </button>
-                            ) : (
                               <button
                                 type="button"
-                                onClick={() => setConfirmDeleteClientId(acc.id)}
-                                className="rounded-lg bg-rose-50 border border-rose-200 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+                                onClick={() => openRegisterClientPayment(acc)}
+                                className="rounded-lg bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100"
                               >
-                                Eliminar
+                                + Cobro
                               </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
+                              <button
+                                type="button"
+                                onClick={() => openEditClient(acc)}
+                                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                              >
+                                Editar
+                              </button>
+                              {confirmDeleteClientId === acc.id ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onDeleteClient(acc.id);
+                                    setConfirmDeleteClientId(null);
+                                  }}
+                                  className="rounded-lg bg-rose-600 px-2.5 py-1.5 text-[11px] font-bold text-white"
+                                >
+                                  Confirmar Eliminar
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteClientId(acc.id)}
+                                  className="rounded-lg bg-rose-50 border border-rose-200 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+                                >
+                                  Eliminar
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -1358,65 +1551,79 @@ export function OwnerWorkspace({
                               : "space-y-2.5"
                           }
                         >
-                          {laneClients.map((acc) => (
-                            <div
-                              key={acc.id}
-                              style={{ backgroundColor: theme.surfaceBg }}
-                              className={`rounded-xl border ${theme.borderClass} p-3.5 shadow-sm space-y-2 text-xs`}
-                            >
-                              <div className="flex justify-between gap-2">
-                                <div>
-                                  <span className="text-[10px] font-bold text-sky-600">
-                                    {acc.id}
+                          {laneClients.map((acc) => {
+                            const addr = String(
+                              (
+                                acc as SaasClientAccount & {
+                                  address?: string;
+                                }
+                              ).address || ""
+                            );
+                            return (
+                              <div
+                                key={acc.id}
+                                style={{ backgroundColor: theme.surfaceBg }}
+                                className={`rounded-xl border ${theme.borderClass} p-3.5 shadow-sm space-y-2 text-xs`}
+                              >
+                                <div className="flex justify-between gap-2">
+                                  <div>
+                                    <span className="text-[10px] font-bold text-sky-600">
+                                      {acc.id}
+                                    </span>
+                                    <h4 className="font-bold text-sm">
+                                      {acc.clientName}
+                                    </h4>
+                                  </div>
+                                  <span className="font-extrabold text-emerald-600">
+                                    ${acc.monthlyPriceUsd}/m
                                   </span>
-                                  <h4 className="font-bold text-sm">
-                                    {acc.clientName}
-                                  </h4>
                                 </div>
-                                <span className="font-extrabold text-emerald-600">
-                                  ${acc.monthlyPriceUsd}/m
-                                </span>
+                                {addr && (
+                                  <p className={`text-[11px] ${theme.textMuted}`}>
+                                    {addr}
+                                  </p>
+                                )}
+                                <p className={`text-[11px] ${theme.textMuted}`}>
+                                  {acc.ownerName} · {acc.planName}
+                                </p>
+                                <p className={`text-[11px] ${theme.textMuted}`}>
+                                  Vence: {acc.dueDate} · Usuarios:{" "}
+                                  {acc.users.length}/{acc.userLimit}
+                                </p>
+                                <div className="flex flex-wrap gap-1.5 pt-2 border-t border-slate-200/70">
+                                  <button
+                                    type="button"
+                                    onClick={() => onEnterClientCrm(acc)}
+                                    style={{ backgroundColor: theme.accentHex }}
+                                    className="rounded-lg px-2.5 py-1 text-[11px] font-bold text-white"
+                                  >
+                                    Entrar al CRM
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditClient(acc)}
+                                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700"
+                                  >
+                                    Editar
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => openRegisterClientPayment(acc)}
+                                    className="rounded-lg bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-[11px] font-semibold text-emerald-700"
+                                  >
+                                    + Cobro
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => onDeleteClient(acc.id)}
+                                    className="rounded-lg bg-rose-50 border border-rose-200 px-2.5 py-1 text-[11px] font-semibold text-rose-700"
+                                  >
+                                    Eliminar
+                                  </button>
+                                </div>
                               </div>
-                              <p className={`text-[11px] ${theme.textMuted}`}>
-                                {acc.ownerName} · {acc.planName}
-                              </p>
-                              <p className={`text-[11px] ${theme.textMuted}`}>
-                                Vence: {acc.dueDate} · Usuarios:{" "}
-                                {acc.users.length}/{acc.userLimit}
-                              </p>
-                              <div className="flex flex-wrap gap-1.5 pt-2 border-t border-slate-200/70">
-                                <button
-                                  type="button"
-                                  onClick={() => onEnterClientCrm(acc)}
-                                  style={{ backgroundColor: theme.accentHex }}
-                                  className="rounded-lg px-2.5 py-1 text-[11px] font-bold text-white"
-                                >
-                                  Entrar al CRM
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => openEditClient(acc)}
-                                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700"
-                                >
-                                  Editar
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => openRegisterClientPayment(acc)}
-                                  className="rounded-lg bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-[11px] font-semibold text-emerald-700"
-                                >
-                                  + Cobro
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => onDeleteClient(acc.id)}
-                                  className="rounded-lg bg-rose-50 border border-rose-200 px-2.5 py-1 text-[11px] font-semibold text-rose-700"
-                                >
-                                  Eliminar
-                                </button>
-                              </div>
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       </div>
                     );
@@ -1430,7 +1637,6 @@ export function OwnerWorkspace({
 
       {ownerMenu === "Módulos y Precios" && (
         <div className="space-y-5">
-          {/* Catalog of Editable Modules */}
           <section
             style={{ backgroundColor: theme.surfaceBg }}
             className={`border ${theme.borderClass} rounded-2xl p-5 shadow-sm space-y-4`}
@@ -1488,7 +1694,6 @@ export function OwnerWorkspace({
               })}
             </div>
 
-            {/* Module Edit Form */}
             <form
               onSubmit={handleSubmitModule}
               className={`rounded-xl border ${theme.borderClass} p-4 space-y-3 ${
@@ -1643,7 +1848,6 @@ export function OwnerWorkspace({
             </form>
           </section>
 
-          {/* Users per Client Management */}
           {selectedClient && (
             <section
               style={{ backgroundColor: theme.surfaceBg }}
@@ -1652,7 +1856,8 @@ export function OwnerWorkspace({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-base font-bold">
-                    Usuarios y Accesos de: {selectedClient.clientName}
+                    Usuarios, Permisos Especiales y Claves de:{" "}
+                    {selectedClient.clientName}
                   </h2>
                   <p className={`text-xs ${theme.textMuted}`}>
                     Plan: {selectedClient.planName} (${selectedClient.monthlyPriceUsd}
@@ -1660,17 +1865,27 @@ export function OwnerWorkspace({
                     {selectedClient.userLimit}
                   </p>
                 </div>
-                <select
-                  value={selectedClient.id}
-                  onChange={(e) => onSelectClient(e.target.value)}
-                  className={`${inputBaseClass} sm:w-64`}
-                >
-                  {clients.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.clientName} ({c.users.length} usuarios)
-                    </option>
-                  ))}
-                </select>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onEnterClientCrm(selectedClient)}
+                    style={{ backgroundColor: theme.accentHex }}
+                    className="rounded-xl px-3 py-2 text-xs font-bold text-white"
+                  >
+                    Entrar al CRM Cliente
+                  </button>
+                  <select
+                    value={selectedClient.id}
+                    onChange={(e) => onSelectClient(e.target.value)}
+                    className={`${inputBaseClass} sm:w-64`}
+                  >
+                    {clients.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.clientName} ({c.users.length} usuarios)
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div className="overflow-x-auto rounded-xl border border-slate-200/80">
@@ -1680,83 +1895,148 @@ export function OwnerWorkspace({
                       <th className="py-2.5 px-3.5">Nombre</th>
                       <th className="py-2.5 px-3.5">Usuario</th>
                       <th className="py-2.5 px-3.5">Rol</th>
+                      <th className="py-2.5 px-3.5">Permisos Especiales</th>
                       <th className="py-2.5 px-3.5">Estado</th>
                       <th className="py-2.5 px-3.5 text-right">Acciones</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {selectedClient.users.map((u) => (
-                      <tr key={u.id} className="hover:bg-slate-50/70">
-                        <td className="py-2.5 px-3.5 font-bold">{u.name}</td>
-                        <td className="py-2.5 px-3.5">@{u.username}</td>
-                        <td className="py-2.5 px-3.5">{u.roleLabel}</td>
-                        <td className="py-2.5 px-3.5">
-                          <button
-                            type="button"
-                            onClick={() => handleToggleUserActive(u.id)}
-                            className={`px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${
-                              u.active
-                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                : "bg-rose-50 text-rose-700 border-rose-200"
-                            }`}
-                          >
-                            {u.active ? "Activo" : "Suspendido"}
-                          </button>
-                        </td>
-                        <td className="py-2.5 px-3.5 text-right">
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteUser(u.id)}
-                            className="rounded-lg bg-rose-50 border border-rose-200 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
-                          >
-                            Eliminar
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
+                    {selectedClient.users.map((u) => {
+                      const rec = u as ClientUserRecord;
+                      const perms = getNormalizedPermissions(
+                        rec.roleLabel,
+                        rec.permissions
+                      );
+                      return (
+                        <tr key={u.id} className="hover:bg-slate-50/70">
+                          <td className="py-2.5 px-3.5 font-bold">{u.name}</td>
+                          <td className="py-2.5 px-3.5">@{u.username}</td>
+                          <td className="py-2.5 px-3.5">{u.roleLabel}</td>
+                          <td className="py-2.5 px-3.5">
+                            <div className="flex flex-wrap gap-1.5">
+                              {PERMISSION_LABELS.map((p) => {
+                                const enabled = Boolean(perms[p.key]);
+                                return (
+                                  <button
+                                    key={p.key}
+                                    type="button"
+                                    onClick={() =>
+                                      handleToggleExistingUserPermission(
+                                        u.id,
+                                        p.key
+                                      )
+                                    }
+                                    className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold transition ${
+                                      enabled
+                                        ? "border-sky-300 bg-sky-50 text-sky-800"
+                                        : "border-slate-200 bg-slate-50 text-slate-400 line-through"
+                                    }`}
+                                    title={`Alternar permiso: ${p.label}`}
+                                  >
+                                    {p.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-3.5">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleUserActive(u.id)}
+                              className={`px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${
+                                u.active
+                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                  : "bg-rose-50 text-rose-700 border-rose-200"
+                              }`}
+                            >
+                              {u.active ? "Activo" : "Suspendido"}
+                            </button>
+                          </td>
+                          <td className="py-2.5 px-3.5 text-right">
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteUser(u.id)}
+                              className="rounded-lg bg-rose-50 border border-rose-200 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+                            >
+                              Eliminar
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
 
               <form
                 onSubmit={handleCreateUserForClient}
-                className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 pt-3 border-t border-slate-200"
+                className="space-y-3 pt-3 border-t border-slate-200"
               >
-                <input
-                  type="text"
-                  placeholder="Nombre completo del usuario"
-                  value={newUserName}
-                  onChange={(e) => setNewUserName(e.target.value)}
-                  className={inputBaseClass}
-                  required
-                />
-                <input
-                  type="text"
-                  placeholder="Usuario login (ej. jperez.medico)"
-                  value={newUsername}
-                  onChange={(e) => setNewUsername(e.target.value)}
-                  className={inputBaseClass}
-                  required
-                />
-                <select
-                  value={newUserRole}
-                  onChange={(e) => setNewUserRole(e.target.value)}
-                  className={inputBaseClass}
-                >
-                  <option value="Médico">Médico</option>
-                  <option value="Recepción">Recepción</option>
-                  <option value="Enfermería">Enfermería</option>
-                  <option value="Administrador Clínica">
-                    Administrador Clínica
-                  </option>
-                </select>
-                <button
-                  type="submit"
-                  style={{ backgroundColor: theme.accentHex }}
-                  className="rounded-xl px-4 py-2 text-xs font-bold text-white"
-                >
-                  + Crear Usuario
-                </button>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                  <input
+                    type="text"
+                    placeholder="Nombre completo del usuario"
+                    value={newUserName}
+                    onChange={(e) => setNewUserName(e.target.value)}
+                    className={inputBaseClass}
+                    required
+                  />
+                  <input
+                    type="text"
+                    placeholder="Usuario login (ej. jperez.medico)"
+                    value={newUsername}
+                    onChange={(e) => setNewUsername(e.target.value)}
+                    className={inputBaseClass}
+                    required
+                  />
+                  <select
+                    value={newUserRole}
+                    onChange={(e) => {
+                      const role = e.target.value;
+                      setNewUserRole(role);
+                      setNewUserPermissions(getNormalizedPermissions(role));
+                    }}
+                    className={inputBaseClass}
+                  >
+                    <option value="Médico">Médico</option>
+                    <option value="Recepción">Recepción</option>
+                    <option value="Enfermería">Enfermería</option>
+                    <option value="Administrador Clínica">
+                      Administrador Clínica
+                    </option>
+                  </select>
+                  <button
+                    type="submit"
+                    style={{ backgroundColor: theme.accentHex }}
+                    className="rounded-xl px-4 py-2 text-xs font-bold text-white"
+                  >
+                    + Crear Usuario con Permisos
+                  </button>
+                </div>
+
+                <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 space-y-1.5">
+                  <span className="block text-[11px] font-bold text-slate-700">
+                    Permisos Especiales del Nuevo Usuario (misma estructura para cliente y propietario):
+                  </span>
+                  <div className="flex flex-wrap gap-2">
+                    {PERMISSION_LABELS.map((p) => {
+                      const checked = Boolean(newUserPermissions[p.key]);
+                      return (
+                        <label
+                          key={p.key}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 cursor-pointer"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => handleToggleNewUserPermission(p.key)}
+                          />
+                          <span>{p.label}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
               </form>
 
               <form
@@ -1802,7 +2082,6 @@ export function OwnerWorkspace({
 
       {ownerMenu === "Caja del Propietario" && (
         <div className="space-y-5">
-          {/* Summary Bar */}
           <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div
               style={{ backgroundColor: theme.surfaceBg }}
@@ -1855,7 +2134,6 @@ export function OwnerWorkspace({
             </div>
           </section>
 
-          {/* Form for Income / Expense */}
           <form
             onSubmit={handleSubmitMovement}
             style={{ backgroundColor: theme.surfaceBg }}
@@ -2096,7 +2374,6 @@ export function OwnerWorkspace({
             </div>
           </form>
 
-          {/* List of Cash Movements */}
           <section
             style={{ backgroundColor: theme.surfaceBg }}
             className={`border ${theme.borderClass} rounded-2xl p-5 shadow-sm space-y-4`}
