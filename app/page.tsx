@@ -8080,11 +8080,11 @@ export default function Page() {
                                 >
                                   {u.active ? "Desactivar" : "Activar"}
                                 </button>
-                                <button
-  type="button"
-  onClick={async () => {
-    persistClientsState((prev) =>
-      prev.map((acc) =>
+                      <button
+                                  type="button"
+                                  onClick={async () => {
+                                    persistClientsState((prev) =>
+                                      prev.map((acc) =>
                                         acc.id === selectedClient.id
                                           ? {
                                               ...acc,
