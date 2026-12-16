@@ -207,48 +207,32 @@ export async function POST(req: NextRequest) {
         (c) => c.id.toUpperCase() === clienteId.toUpperCase()
       );
 
+      const clientRow = [
+        clienteId,
+        String(body.nombreClinica || "").trim(),
+        String(body.responsable || "").trim(),
+        String(body.correo || "").trim(),
+        moduloCodigo,
+        body.estado || "Activo",
+        String(body.proximoVencimiento || "15/01/2027").trim(),
+        Number(body.limiteUsuarios || 3),
+        logoUrl,
+      ];
+
       if (existingIdx >= 0) {
         const fila = existingIdx + 2;
         await sheets.spreadsheets.values.update({
           spreadsheetId: SPREADSHEET_ID,
           range: `Clientes_SaaS_V2!A${fila}:I${fila}`,
           valueInputOption: "USER_ENTERED",
-          requestBody: {
-            values: [
-              [
-                clienteId,
-                String(body.nombreClinica || "").trim(),
-                String(body.responsable || "").trim(),
-                String(body.correo || "").trim(),
-                moduloCodigo,
-                body.estado || "Activo",
-                String(body.proximoVencimiento || "15/01/2027").trim(),
-                Number(body.limiteUsuarios || 3),
-                logoUrl,
-              ],
-            ],
-          },
+          requestBody: { values: [clientRow] },
         });
       } else {
         await sheets.spreadsheets.values.append({
           spreadsheetId: SPREADSHEET_ID,
           range: "Clientes_SaaS_V2!A:I",
           valueInputOption: "USER_ENTERED",
-          requestBody: {
-            values: [
-              [
-                clienteId,
-                String(body.nombreClinica || "").trim(),
-                String(body.responsable || "").trim(),
-                String(body.correo || "").trim(),
-                moduloCodigo,
-                body.estado || "Activo",
-                String(body.proximoVencimiento || "15/01/2027").trim(),
-                Number(body.limiteUsuarios || 3),
-                logoUrl,
-              ],
-            ],
-          },
+          requestBody: { values: [clientRow] },
         });
       }
 
@@ -289,48 +273,32 @@ export async function POST(req: NextRequest) {
         (c) => c.id.toUpperCase() === clienteId.toUpperCase()
       );
 
+      const clientRow = [
+        clienteId,
+        String(body.nombreClinica || "").trim(),
+        String(body.responsable || "").trim(),
+        String(body.correo || "").trim(),
+        moduloCodigo,
+        body.estado || "Activo",
+        String(body.proximoVencimiento || "15/01/2027").trim(),
+        Number(body.limiteUsuarios || 3),
+        logoUrl,
+      ];
+
       if (existingIdx >= 0) {
         const fila = existingIdx + 2;
         await sheets.spreadsheets.values.update({
           spreadsheetId: SPREADSHEET_ID,
           range: `Clientes_SaaS_V2!A${fila}:I${fila}`,
           valueInputOption: "USER_ENTERED",
-          requestBody: {
-            values: [
-              [
-                clienteId,
-                String(body.nombreClinica || "").trim(),
-                String(body.responsable || "").trim(),
-                String(body.correo || "").trim(),
-                moduloCodigo,
-                body.estado || "Activo",
-                String(body.proximoVencimiento || "15/01/2027").trim(),
-                Number(body.limiteUsuarios || 3),
-                logoUrl,
-              ],
-            ],
-          },
+          requestBody: { values: [clientRow] },
         });
       } else if (clienteId && body.nombreClinica) {
         await sheets.spreadsheets.values.append({
           spreadsheetId: SPREADSHEET_ID,
           range: "Clientes_SaaS_V2!A:I",
           valueInputOption: "USER_ENTERED",
-          requestBody: {
-            values: [
-              [
-                clienteId,
-                String(body.nombreClinica || "").trim(),
-                String(body.responsable || "").trim(),
-                String(body.correo || "").trim(),
-                moduloCodigo,
-                body.estado || "Activo",
-                String(body.proximoVencimiento || "15/01/2027").trim(),
-                Number(body.limiteUsuarios || 3),
-                logoUrl,
-              ],
-            ],
-          },
+          requestBody: { values: [clientRow] },
         });
       }
 
@@ -347,6 +315,9 @@ export async function POST(req: NextRequest) {
           { status: 400 }
         );
       }
+
+      const estadoFinal =
+        body.estado === "Inactivo" ? "Inactivo" : "Activo";
 
       const uRes = await sheets.spreadsheets.values.get({
         spreadsheetId: SPREADSHEET_ID,
@@ -375,7 +346,7 @@ export async function POST(req: NextRequest) {
                 uNorm,
                 cNorm,
                 body.rol || rows[rowIdx][5] || "Médico",
-                body.estado || "Activo",
+                estadoFinal,
               ],
             ],
           },
@@ -396,7 +367,7 @@ export async function POST(req: NextRequest) {
                 uNorm,
                 cNorm,
                 body.rol || "Médico",
-                "Activo",
+                estadoFinal,
               ],
             ],
           },
@@ -456,6 +427,46 @@ export async function POST(req: NextRequest) {
 
       const actualizado = await leerTodo();
       return NextResponse.json({ ok: true, ...actualizado });
+    }
+
+    if (body.accion === "eliminar_usuario") {
+      const targetId = String(body.usuarioId || "").trim();
+      const targetUsername = limpiarUsuario(body.usuario);
+      const nuevosUsuarios = actual.usuarios.filter((u) => {
+        const matchId = targetId && u.id === targetId;
+        const matchUser =
+          targetUsername && limpiarUsuario(u.usuario) === targetUsername;
+        return !(matchId || matchUser);
+      });
+
+      await sheets.spreadsheets.values.clear({
+        spreadsheetId: SPREADSHEET_ID,
+        range: "Usuarios_SaaS_V2!A2:G",
+      });
+      if (nuevosUsuarios.length > 0) {
+        await sheets.spreadsheets.values.update({
+          spreadsheetId: SPREADSHEET_ID,
+          range: "Usuarios_SaaS_V2!A2:G",
+          valueInputOption: "USER_ENTERED",
+          requestBody: {
+            values: nuevosUsuarios.map((u) => [
+              u.id,
+              u.clienteId,
+              u.nombre,
+              u.usuario,
+              u.clave,
+              u.rol,
+              u.estado,
+            ]),
+          },
+        });
+      }
+
+      return NextResponse.json({
+        ok: true,
+        clientes: actual.clientes,
+        usuarios: nuevosUsuarios,
+      });
     }
 
     if (body.accion === "eliminar_cliente") {
