@@ -3,6 +3,10 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { CleanRecordsTable, type TableColumn } from "./CleanRecordsTable";
 
+const STORAGE_CLIENTS_KEY = "crm_saas_owner_clients_v1";
+const STORAGE_SAAS_KEY = "crm_saas_propietario_persist_v1";
+const STORAGE_ACTIVE_SESSION_KEY = "crm_active_client_session";
+
 export type ClinicalDocumentType =
   | "Récipe Médico"
   | "Orden de Laboratorio"
@@ -97,6 +101,99 @@ function escapeHtmlSafe(value: string): string {
     .replace(/"/g, "&quot;");
 }
 
+function resolvePersistedClinicHeader(
+  baseHeader: ClinicHeaderConfig
+): ClinicHeaderConfig {
+  let resolvedName = String(baseHeader?.clinicName || "").trim();
+  let resolvedAddress = String(baseHeader?.addressPhone || "").trim();
+  let resolvedLogo = String(baseHeader?.logoUrl || "").trim();
+
+  if (typeof window === "undefined") {
+    return {
+      clinicName: resolvedName || "Clínica Pediátrica San José",
+      specialty: baseHeader?.specialty || "Pediatría Médica y Puericultura",
+      mpps: baseHeader?.mpps || "MPPS: 98.412 · CM: 14.205",
+      addressPhone: resolvedAddress || "Valencia, Edo. Carabobo",
+      logoUrl: resolvedLogo,
+    };
+  }
+
+  try {
+    const activeRaw = window.localStorage.getItem(STORAGE_ACTIVE_SESSION_KEY);
+    if (activeRaw) {
+      const activeSession = JSON.parse(activeRaw);
+      if (activeSession?.logoUrl && !resolvedLogo) {
+        resolvedLogo = String(activeSession.logoUrl).trim();
+      }
+      if (activeSession?.clinicName && !resolvedName) {
+        resolvedName = String(activeSession.clinicName).trim();
+      }
+      if (activeSession?.clinicAddress && !resolvedAddress) {
+        resolvedAddress = String(activeSession.clinicAddress).trim();
+      }
+    }
+  } catch {
+    // Ignora errores de lectura
+  }
+
+  if (!resolvedLogo) {
+    try {
+      const overridesRaw = window.localStorage.getItem(STORAGE_CLIENTS_KEY);
+      if (overridesRaw) {
+        const overrides = JSON.parse(overridesRaw);
+        const firstWithLogo = Object.values(overrides || {}).find(
+          (entry: unknown) =>
+            Boolean((entry as { logoUrl?: string })?.logoUrl)
+        ) as { logoUrl?: string; clinicAddress?: string } | undefined;
+        if (firstWithLogo?.logoUrl) {
+          resolvedLogo = String(firstWithLogo.logoUrl).trim();
+        }
+        if (firstWithLogo?.clinicAddress && !resolvedAddress) {
+          resolvedAddress = String(firstWithLogo.clinicAddress).trim();
+        }
+      }
+    } catch {
+      // Ignora errores de lectura
+    }
+  }
+
+  if (!resolvedLogo) {
+    try {
+      const saasRaw = window.localStorage.getItem(STORAGE_SAAS_KEY);
+      if (saasRaw) {
+        const saas = JSON.parse(saasRaw);
+        const firstCli = (saas?.clientes || []).find(
+          (c: { logoUrl?: string }) => Boolean(c?.logoUrl)
+        );
+        if (firstCli?.logoUrl) {
+          resolvedLogo = String(firstCli.logoUrl).trim();
+        }
+        if (
+          (firstCli?.direccionClinica || firstCli?.direccion) &&
+          !resolvedAddress
+        ) {
+          resolvedAddress = String(
+            firstCli.direccionClinica || firstCli.direccion
+          ).trim();
+        }
+        if (firstCli?.nombreClinica && !resolvedName) {
+          resolvedName = String(firstCli.nombreClinica).trim();
+        }
+      }
+    } catch {
+      // Ignora errores de lectura
+    }
+  }
+
+  return {
+    clinicName: resolvedName || "Clínica Pediátrica San José",
+    specialty: baseHeader?.specialty || "Pediatría Médica y Puericultura",
+    mpps: baseHeader?.mpps || "MPPS: 98.412 · CM: 14.205",
+    addressPhone: resolvedAddress || "Valencia, Edo. Carabobo",
+    logoUrl: resolvedLogo,
+  };
+}
+
 function buildClinicalDocumentHtml(params: {
   title: string;
   code: string;
@@ -177,8 +274,8 @@ function buildClinicalDocumentHtml(params: {
       min-width: 0;
     }
     .header-logo {
-      width: ${isHalf ? "42px" : "56px"};
-      height: ${isHalf ? "42px" : "56px"};
+      width: ${isHalf ? "46px" : "60px"};
+      height: ${isHalf ? "46px" : "60px"};
       border-radius: 8px;
       background: #ffffff;
       object-fit: contain;
@@ -186,8 +283,8 @@ function buildClinicalDocumentHtml(params: {
       flex-shrink: 0;
     }
     .header-logo-placeholder {
-      width: ${isHalf ? "42px" : "56px"};
-      height: ${isHalf ? "42px" : "56px"};
+      width: ${isHalf ? "46px" : "60px"};
+      height: ${isHalf ? "46px" : "60px"};
       border-radius: 8px;
       background: rgba(255,255,255,0.14);
       border: 1px solid rgba(255,255,255,0.25);
@@ -418,13 +515,14 @@ function openOrderPdfWindow(
   const printWin = window.open("", "_blank", "width=850,height=950");
   if (!printWin) return;
 
+  const effectiveHeader = resolvePersistedClinicHeader(clinicHeader);
   const docTitle = item.docType || "Récipe Médico";
   const html = buildClinicalDocumentHtml({
     title: docTitle,
     code: item.id,
     dateStr: item.createdAt || new Date().toLocaleDateString("es-VE"),
     isHalf: false,
-    clinicHeader,
+    clinicHeader: effectiveHeader,
     patientName: item.patientName || "—",
     patientAge: "—",
     representative: "—",
@@ -729,6 +827,11 @@ export function ClinicalDocumentsModal({
   initialPatientId,
   initialConsultationId,
 }: ClinicalDocumentsModalProps) {
+  const effectiveHeader = useMemo(
+    () => resolvePersistedClinicHeader(clinicHeader),
+    [clinicHeader, open]
+  );
+
   const [docType, setDocType] = useState<ClinicalDocumentType>("Récipe Médico");
   const [selectedPatientId, setSelectedPatientId] = useState<string>("");
   const [selectedConsultationId, setSelectedConsultationId] =
@@ -1131,7 +1234,7 @@ export function ClinicalDocumentsModal({
       code: docCode,
       dateStr: new Date().toLocaleDateString("es-VE"),
       isHalf,
-      clinicHeader,
+      clinicHeader: effectiveHeader,
       patientName: patientDisplayName,
       patientAge: currentPatient?.age || "—",
       representative: currentPatient?.representative || "—",
@@ -1156,13 +1259,26 @@ export function ClinicalDocumentsModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 md:p-6 overflow-y-auto">
       <div className="w-full max-w-4xl rounded-2xl bg-white text-slate-900 border border-slate-200 shadow-2xl overflow-hidden my-auto">
         <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between gap-3">
-          <div>
-            <p className="text-[11px] uppercase tracking-wider text-sky-300 font-semibold">
-              Expediente y Emisión Formal desde Consulta
-            </p>
-            <h2 className="text-base md:text-lg font-bold">
-              Documentos Clínicos — {docType}
-            </h2>
+          <div className="flex items-center gap-3">
+            {effectiveHeader.logoUrl ? (
+              <img
+                src={effectiveHeader.logoUrl}
+                alt={effectiveHeader.clinicName}
+                className="h-10 w-10 rounded-lg object-contain border border-white/20 bg-white p-0.5 shrink-0"
+              />
+            ) : (
+              <div className="h-10 w-10 rounded-lg border border-white/20 bg-white/10 flex items-center justify-center text-[10px] font-bold text-sky-200 shrink-0">
+                LOGO
+              </div>
+            )}
+            <div>
+              <p className="text-[11px] uppercase tracking-wider text-sky-300 font-semibold">
+                {effectiveHeader.clinicName} · {effectiveHeader.addressPhone}
+              </p>
+              <h2 className="text-base md:text-lg font-bold">
+                Documentos Clínicos — {docType}
+              </h2>
+            </div>
           </div>
           <button
             type="button"
@@ -1639,11 +1755,30 @@ export function ClinicalDocumentsModal({
             </div>
           )}
 
-          <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-1.5 text-xs">
-            <div className="flex items-center justify-between">
-              <span className="font-bold text-slate-800">
-                Vista Previa Estructurada · Código {docCode}
-              </span>
+          <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2 text-xs">
+            <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-2">
+              <div className="flex items-center gap-2.5">
+                {effectiveHeader.logoUrl ? (
+                  <img
+                    src={effectiveHeader.logoUrl}
+                    alt={effectiveHeader.clinicName}
+                    className="h-9 w-9 rounded object-contain border border-slate-200 bg-white p-0.5"
+                  />
+                ) : (
+                  <span className="rounded bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-500">
+                    SIN LOGO
+                  </span>
+                )}
+                <div>
+                  <span className="font-bold text-slate-800 block">
+                    Vista Previa Estructurada · Código {docCode}
+                  </span>
+                  <span className="text-[11px] text-slate-500">
+                    {effectiveHeader.clinicName} ·{" "}
+                    {effectiveHeader.addressPhone}
+                  </span>
+                </div>
+              </div>
               <span className="text-slate-500">
                 Médico: {doctorName || "Médico Tratante"}
               </span>
