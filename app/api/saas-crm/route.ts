@@ -17,6 +17,29 @@ function limpiarClave(raw: unknown): string {
   return String(raw || "").trim();
 }
 
+function parsePermisosJson(raw: unknown): Record<string, boolean> | undefined {
+  const str = String(raw || "").trim();
+  if (!str) return undefined;
+  try {
+    const parsed = JSON.parse(str);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      return parsed as Record<string, boolean>;
+    }
+  } catch {
+    // Ignorar JSON inválido
+  }
+  return undefined;
+}
+
+function serializePermisos(raw: unknown): string {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return "";
+  try {
+    return JSON.stringify(raw);
+  } catch {
+    return "";
+  }
+}
+
 function normalizarModuloCodigo(raw: unknown): "MOD-1" | "MOD-2" | "MOD-3" {
   const val = String(raw || "").trim().toUpperCase();
   if (val === "MOD-1" || val.includes("ESENCIAL")) return "MOD-1";
@@ -84,11 +107,22 @@ async function prepararHojas() {
   if (!nombres.has("Usuarios_SaaS_V2")) {
     await sheets.spreadsheets.values.update({
       spreadsheetId: SPREADSHEET_ID,
-      range: "Usuarios_SaaS_V2!A1:G1",
+      range: "Usuarios_SaaS_V2!A1:J1",
       valueInputOption: "USER_ENTERED",
       requestBody: {
         values: [
-          ["ID", "Cliente_ID", "Nombre", "Usuario", "Clave", "Rol", "Estado"],
+          [
+            "ID",
+            "Cliente_ID",
+            "Nombre",
+            "Usuario",
+            "Clave",
+            "Rol",
+            "Estado",
+            "Especialidad",
+            "Codigo_MPPS",
+            "Permisos_JSON",
+          ],
         ],
       },
     });
@@ -106,7 +140,7 @@ async function leerTodo() {
     }),
     sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ID,
-      range: "Usuarios_SaaS_V2!A2:G",
+      range: "Usuarios_SaaS_V2!A2:J",
     }),
   ]);
 
@@ -138,6 +172,9 @@ async function leerTodo() {
       rol: String(r[5] || "Médico").trim(),
       estado:
         r[6] === "Inactivo" ? ("Inactivo" as const) : ("Activo" as const),
+      especialidad: String(r[7] || "").trim(),
+      codigoMpps: String(r[8] || "").trim(),
+      permisos: parsePermisosJson(r[9]),
     }));
 
   return { clientes, usuarios };
@@ -243,7 +280,7 @@ export async function POST(req: NextRequest) {
           String(body.usuarioInicialId || "").trim() || `USR-${Date.now()}`;
         await sheets.spreadsheets.values.append({
           spreadsheetId: SPREADSHEET_ID,
-          range: "Usuarios_SaaS_V2!A:G",
+          range: "Usuarios_SaaS_V2!A:J",
           valueInputOption: "USER_ENTERED",
           requestBody: {
             values: [
@@ -255,6 +292,9 @@ export async function POST(req: NextRequest) {
                 cIni,
                 "Administrador Cliente",
                 "Activo",
+                String(body.especialidad || "").trim(),
+                String(body.codigoMpps || "").trim(),
+                serializePermisos(body.permisos),
               ],
             ],
           },
@@ -309,9 +349,9 @@ export async function POST(req: NextRequest) {
     if (body.accion === "guardar_usuario") {
       const uNorm = limpiarUsuario(body.usuario);
       const cNorm = limpiarClave(body.clave);
-      if (!uNorm || !cNorm) {
+      if (!uNorm) {
         return NextResponse.json(
-          { ok: false, error: "Usuario y clave obligatorios." },
+          { ok: false, error: "Usuario obligatorio." },
           { status: 400 }
         );
       }
@@ -321,7 +361,7 @@ export async function POST(req: NextRequest) {
 
       const uRes = await sheets.spreadsheets.values.get({
         spreadsheetId: SPREADSHEET_ID,
-        range: "Usuarios_SaaS_V2!A2:G",
+        range: "Usuarios_SaaS_V2!A2:J",
       });
       const rows = uRes.data.values || [];
       const rowIdx = rows.findIndex(
@@ -332,31 +372,55 @@ export async function POST(req: NextRequest) {
       );
 
       if (rowIdx >= 0) {
+        const existingRow = rows[rowIdx];
+        const claveFinal = cNorm || limpiarClave(existingRow[4] || "") || "1234";
+        const especialidadFinal =
+          body.especialidad !== undefined
+            ? String(body.especialidad || "").trim()
+            : String(existingRow[7] || "").trim();
+        const mppsFinal =
+          body.codigoMpps !== undefined
+            ? String(body.codigoMpps || "").trim()
+            : String(existingRow[8] || "").trim();
+        const permisosFinal =
+          body.permisos !== undefined
+            ? serializePermisos(body.permisos)
+            : String(existingRow[9] || "").trim();
+
         const fila = rowIdx + 2;
         await sheets.spreadsheets.values.update({
           spreadsheetId: SPREADSHEET_ID,
-          range: `Usuarios_SaaS_V2!A${fila}:G${fila}`,
+          range: `Usuarios_SaaS_V2!A${fila}:J${fila}`,
           valueInputOption: "USER_ENTERED",
           requestBody: {
             values: [
               [
-                rows[rowIdx][0],
-                body.clienteId || rows[rowIdx][1],
-                String(body.nombre || rows[rowIdx][2] || "").trim(),
+                existingRow[0],
+                body.clienteId || existingRow[1],
+                String(body.nombre || existingRow[2] || "").trim(),
                 uNorm,
-                cNorm,
-                body.rol || rows[rowIdx][5] || "Médico",
+                claveFinal,
+                body.rol || existingRow[5] || "Médico",
                 estadoFinal,
+                especialidadFinal,
+                mppsFinal,
+                permisosFinal,
               ],
             ],
           },
         });
       } else {
+        if (!cNorm) {
+          return NextResponse.json(
+            { ok: false, error: "Usuario y clave obligatorios." },
+            { status: 400 }
+          );
+        }
         const usrId =
           String(body.usuarioId || "").trim() || `USR-${Date.now()}`;
         await sheets.spreadsheets.values.append({
           spreadsheetId: SPREADSHEET_ID,
-          range: "Usuarios_SaaS_V2!A:G",
+          range: "Usuarios_SaaS_V2!A:J",
           valueInputOption: "USER_ENTERED",
           requestBody: {
             values: [
@@ -368,6 +432,9 @@ export async function POST(req: NextRequest) {
                 cNorm,
                 body.rol || "Médico",
                 estadoFinal,
+                String(body.especialidad || "").trim(),
+                String(body.codigoMpps || "").trim(),
+                serializePermisos(body.permisos),
               ],
             ],
           },
@@ -407,7 +474,7 @@ export async function POST(req: NextRequest) {
       } else if (body.clienteId && targetUsername) {
         await sheets.spreadsheets.values.append({
           spreadsheetId: SPREADSHEET_ID,
-          range: "Usuarios_SaaS_V2!A:G",
+          range: "Usuarios_SaaS_V2!A:J",
           valueInputOption: "USER_ENTERED",
           requestBody: {
             values: [
@@ -419,6 +486,9 @@ export async function POST(req: NextRequest) {
                 nuevaClave,
                 body.rol || "Médico",
                 "Activo",
+                String(body.especialidad || "").trim(),
+                String(body.codigoMpps || "").trim(),
+                serializePermisos(body.permisos),
               ],
             ],
           },
@@ -441,12 +511,12 @@ export async function POST(req: NextRequest) {
 
       await sheets.spreadsheets.values.clear({
         spreadsheetId: SPREADSHEET_ID,
-        range: "Usuarios_SaaS_V2!A2:G",
+        range: "Usuarios_SaaS_V2!A2:J",
       });
       if (nuevosUsuarios.length > 0) {
         await sheets.spreadsheets.values.update({
           spreadsheetId: SPREADSHEET_ID,
-          range: "Usuarios_SaaS_V2!A2:G",
+          range: "Usuarios_SaaS_V2!A2:J",
           valueInputOption: "USER_ENTERED",
           requestBody: {
             values: nuevosUsuarios.map((u) => [
@@ -457,6 +527,9 @@ export async function POST(req: NextRequest) {
               u.clave,
               u.rol,
               u.estado,
+              u.especialidad || "",
+              u.codigoMpps || "",
+              serializePermisos(u.permisos),
             ]),
           },
         });
@@ -503,12 +576,12 @@ export async function POST(req: NextRequest) {
 
       await sheets.spreadsheets.values.clear({
         spreadsheetId: SPREADSHEET_ID,
-        range: "Usuarios_SaaS_V2!A2:G",
+        range: "Usuarios_SaaS_V2!A2:J",
       });
       if (nuevosUsuarios.length > 0) {
         await sheets.spreadsheets.values.update({
           spreadsheetId: SPREADSHEET_ID,
-          range: "Usuarios_SaaS_V2!A2:G",
+          range: "Usuarios_SaaS_V2!A2:J",
           valueInputOption: "USER_ENTERED",
           requestBody: {
             values: nuevosUsuarios.map((u) => [
@@ -519,6 +592,9 @@ export async function POST(req: NextRequest) {
               u.clave,
               u.rol,
               u.estado,
+              u.especialidad || "",
+              u.codigoMpps || "",
+              serializePermisos(u.permisos),
             ]),
           },
         });
