@@ -1252,6 +1252,14 @@ const DEFAULT_USER_PERMISSIONS: Record<string, UserPermissionsMap> = {
     canManagePharmacyOrders: true,
     canViewFinancials: true,
   },
+  "Dirección Médica": {
+    canCreateUsers: true,
+    canChangePassword: true,
+    canEditClinicalRecords: true,
+    canIssueRecipesAndDocs: true,
+    canManagePharmacyOrders: true,
+    canViewFinancials: true,
+  },
   Médico: {
     canCreateUsers: false,
     canChangePassword: true,
@@ -1286,13 +1294,48 @@ const DEFAULT_USER_PERMISSIONS: Record<string, UserPermissionsMap> = {
   },
 };
 
-const PERMISSION_OPTIONS_LIST: { key: UserPermissionKey; label: string }[] = [
-  { key: "canCreateUsers", label: "Crear usuarios" },
-  { key: "canChangePassword", label: "Cambiar clave" },
-  { key: "canEditClinicalRecords", label: "Editar historias" },
-  { key: "canIssueRecipesAndDocs", label: "Emitir récipes" },
-  { key: "canManagePharmacyOrders", label: "Farmacia/Órdenes" },
-  { key: "canViewFinancials", label: "Ver finanzas" },
+const PERMISSION_OPTIONS_LIST: {
+  key: UserPermissionKey;
+  label: string;
+  shortLabel: string;
+  badgeClass: string;
+}[] = [
+  {
+    key: "canCreateUsers",
+    label: "Crear usuarios",
+    shortLabel: "Crear usuarios",
+    badgeClass: "bg-indigo-50 text-indigo-700 border-indigo-200",
+  },
+  {
+    key: "canChangePassword",
+    label: "Cambiar clave",
+    shortLabel: "Cambiar clave",
+    badgeClass: "bg-slate-100 text-slate-700 border-slate-200",
+  },
+  {
+    key: "canEditClinicalRecords",
+    label: "Editar historias",
+    shortLabel: "Editar historias",
+    badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  },
+  {
+    key: "canIssueRecipesAndDocs",
+    label: "Emitir récipes",
+    shortLabel: "Emitir récipes",
+    badgeClass: "bg-sky-50 text-sky-700 border-sky-200",
+  },
+  {
+    key: "canManagePharmacyOrders",
+    label: "Farmacia/Órdenes",
+    shortLabel: "Farmacia/Órdenes",
+    badgeClass: "bg-violet-50 text-violet-700 border-violet-200",
+  },
+  {
+    key: "canViewFinancials",
+    label: "Ver finanzas",
+    shortLabel: "Ver finanzas",
+    badgeClass: "bg-amber-50 text-amber-800 border-amber-200",
+  },
 ];
 
 function getPermissionsForRole(role: string): UserPermissionsMap {
@@ -1301,9 +1344,56 @@ function getPermissionsForRole(role: string): UserPermissionsMap {
   };
 }
 
+function normalizeUserPermissions(
+  rawPerms: unknown,
+  roleLabel: string
+): UserPermissionsMap {
+  const base = getPermissionsForRole(roleLabel);
+  if (!rawPerms || typeof rawPerms !== "object" || Array.isArray(rawPerms)) {
+    return base;
+  }
+  const src = rawPerms as Record<string, unknown>;
+  const pickBool = (
+    primaryKey: UserPermissionKey,
+    aliasKey: string,
+    fallback: boolean
+  ): boolean => {
+    if (typeof src[primaryKey] === "boolean") return src[primaryKey] as boolean;
+    if (typeof src[aliasKey] === "boolean") return src[aliasKey] as boolean;
+    return fallback;
+  };
+  return {
+    canCreateUsers: pickBool("canCreateUsers", "crearUsuarios", base.canCreateUsers),
+    canChangePassword: pickBool("canChangePassword", "cambiarClave", base.canChangePassword),
+    canEditClinicalRecords: pickBool(
+      "canEditClinicalRecords",
+      "editarHistorias",
+      base.canEditClinicalRecords
+    ),
+    canIssueRecipesAndDocs: pickBool(
+      "canIssueRecipesAndDocs",
+      "emitirRecipes",
+      base.canIssueRecipesAndDocs
+    ),
+    canManagePharmacyOrders: pickBool(
+      "canManagePharmacyOrders",
+      "farmaciaOrdenes",
+      base.canManagePharmacyOrders
+    ),
+    canViewFinancials: pickBool("canViewFinancials", "verFinanzas", base.canViewFinancials),
+  };
+}
+
 function isMedicalRoleLabel(role: string): boolean {
   const clean = String(role || "").toLowerCase();
-  return clean.includes("médico") || clean.includes("medico") || clean.includes("pediatra") || clean.includes("admin");
+  return (
+    clean.includes("médico") ||
+    clean.includes("medico") ||
+    clean.includes("pediatra") ||
+    clean.includes("admin") ||
+    clean.includes("dirección") ||
+    clean.includes("direccion")
+  );
 }
 
 const INITIAL_SAAS_CLIENTS: SaasClientAccount[] = [
@@ -1428,6 +1518,10 @@ const CLINICAL_NAV: ClinicalNavItem[] = [
   },
   { name: "Médicos", subtitle: "Equipo médico habilitado" },
   { name: "CIE10", subtitle: "Catálogo de diagnósticos" },
+  {
+    name: "Usuarios",
+    subtitle: "Gestión de usuarios, roles y permisos",
+  },
   {
     name: "Configuracion",
     subtitle: "Apariencia del CRM y tema visual",
@@ -1609,6 +1703,7 @@ function NavVectorIcon({ name }: { name: string }) {
       );
     case "Clientes SaaS":
     case "Médicos":
+    case "Usuarios":
       return (
         <svg
           className={cls}
@@ -3744,6 +3839,15 @@ export default function Page() {
   const [nextPasswordValue, setNextPasswordValue] = useState<string>("");
   const [actionFeedback, setActionFeedback] = useState<string>("");
   const [inspectingUser, setInspectingUser] = useState<RegisteredClientUser | null>(null);
+  const [userEditName, setUserEditName] = useState<string>("");
+  const [userEditRole, setUserEditRole] = useState<string>("Médico");
+  const [userEditSpecialty, setUserEditSpecialty] = useState<string>("");
+  const [userEditMpps, setUserEditMpps] = useState<string>("");
+  const [userEditActive, setUserEditActive] = useState<boolean>(true);
+  const [userEditPermissions, setUserEditPermissions] = useState<UserPermissionsMap>(
+    () => getPermissionsForRole("Médico")
+  );
+  const [savingUserEdit, setSavingUserEdit] = useState<boolean>(false);
 
   const [clinicalTab, setClinicalTab] = useState<string>("Agenda");
   const [searchTerm, setSearchTerm] = useState<string>("");
@@ -3951,6 +4055,36 @@ export default function Page() {
     return clients[0];
   }, [clients, isClientAuthenticated, clientSession, selectedClientId]);
 
+  const activeClientUser = useMemo(() => {
+    if (!selectedClient || !clientSession) return null;
+    const cleanSessionUser = String(clientSession.username || "")
+      .trim()
+      .toLowerCase()
+      .replace(/^@+/, "");
+    return (
+      selectedClient.users.find(
+        (u) =>
+          u.id === clientSession.userId ||
+          u.username.trim().toLowerCase().replace(/^@+/, "") === cleanSessionUser
+      ) || null
+    );
+  }, [selectedClient, clientSession]);
+
+  const effectiveClientPermissions = useMemo<UserPermissionsMap>(() => {
+    const roleForPerms =
+      activeClientUser?.roleLabel || clientSession?.roleLabel || "Médico";
+    return {
+      ...getPermissionsForRole(roleForPerms),
+      ...(clientSession?.permissions || {}),
+      ...(activeClientUser?.permissions || {}),
+    };
+  }, [activeClientUser, clientSession]);
+
+  const canManageClientUsers = useMemo(
+    () => isOwner || Boolean(effectiveClientPermissions.canCreateUsers),
+    [isOwner, effectiveClientPermissions]
+  );
+
   const allowedClientTabs = useMemo(() => {
     const activePlanName =
       selectedClient?.planName ||
@@ -3965,19 +4099,92 @@ export default function Page() {
       SAAS_MODULES.find((m) => selectedClient?.moduleIds?.includes(m.id)) ||
       SAAS_MODULES[0];
 
-    return (
-      MODULE_ALLOWED_TABS[matchedModule.id] || [
-        "Agenda",
-        "Pacientes",
-        "Configuracion",
-      ]
-    );
-  }, [selectedClient, isClientAuthenticated, clientSession]);
+    const baseTabs = MODULE_ALLOWED_TABS[matchedModule.id] || [
+      "Agenda",
+      "Pacientes",
+      "Configuracion",
+    ];
+
+    if (isOwner || !isClientAuthenticated) {
+      return baseTabs;
+    }
+
+    const filtered = baseTabs.filter((tab) => {
+      if (
+        tab === "Farmacia y Órdenes" &&
+        !effectiveClientPermissions.canManagePharmacyOrders
+      ) {
+        return false;
+      }
+      if (
+        tab === "Presupuestos y Caja" &&
+        !effectiveClientPermissions.canViewFinancials
+      ) {
+        return false;
+      }
+      if (tab === "Usuarios") {
+        return Boolean(effectiveClientPermissions.canCreateUsers);
+      }
+      return true;
+    });
+
+    if (
+      effectiveClientPermissions.canCreateUsers &&
+      !filtered.includes("Usuarios")
+    ) {
+      const cfgIdx = filtered.indexOf("Configuracion");
+      if (cfgIdx >= 0) {
+        filtered.splice(cfgIdx, 0, "Usuarios");
+      } else {
+        filtered.push("Usuarios");
+      }
+    }
+
+    return filtered.length > 0 ? filtered : ["Configuracion"];
+  }, [
+    selectedClient,
+    isClientAuthenticated,
+    clientSession,
+    isOwner,
+    effectiveClientPermissions,
+  ]);
+
+  const canModifyCurrentClinicalTab = useMemo(() => {
+    if (isOwner || !isClientAuthenticated) return true;
+    if (clinicalTab === "Farmacia y Órdenes") {
+      return effectiveClientPermissions.canManagePharmacyOrders;
+    }
+    if (clinicalTab === "Agenda") {
+      return true;
+    }
+    if (clinicalTab === "Presupuestos y Caja") {
+      return effectiveClientPermissions.canViewFinancials;
+    }
+    if (clinicalTab === "Usuarios") {
+      return effectiveClientPermissions.canCreateUsers;
+    }
+    return effectiveClientPermissions.canEditClinicalRecords;
+  }, [
+    isOwner,
+    isClientAuthenticated,
+    clinicalTab,
+    effectiveClientPermissions,
+  ]);
 
   const visibleClinicalNav = useMemo(
     () => CLINICAL_NAV.filter((item) => allowedClientTabs.includes(item.name)),
     [allowedClientTabs]
   );
+
+  useEffect(() => {
+    if (!selectedClient) return;
+    if (
+      selectedClient.users.length > 0 &&
+      !selectedClient.users.some((u) => u.id === passwordTargetUserId)
+    ) {
+      setPasswordTargetUserId(selectedClient.users[0].id);
+    }
+  }, [selectedClient, passwordTargetUserId]);
 
   useEffect(() => {
     if (
@@ -4090,12 +4297,20 @@ export default function Page() {
               SAAS_MODULES.find((m) => m.name === acc.planName) ||
               SAAS_MODULES.find((m) => acc.moduleIds?.includes(m.id)) ||
               SAAS_MODULES[0];
+            const restoredRole = usr?.roleLabel || parsedSession.roleLabel;
+            const restoredPerms = normalizeUserPermissions(
+              usr?.permissions || parsedSession.permissions,
+              restoredRole
+            );
             setRole("cliente");
             setClientSession({
               ...parsedSession,
+              userName: usr?.name || parsedSession.userName,
+              roleLabel: restoredRole,
               clientName: acc.clientName || parsedSession.clientName,
               planName: acc.planName || parsedSession.planName,
               moduleId: modSpec.id,
+              permissions: restoredPerms,
             });
             setSelectedClientId(acc.id);
             if (acc.spreadsheetId) setSpreadsheetId(acc.spreadsheetId);
@@ -4227,47 +4442,76 @@ export default function Page() {
       if (!res.ok) return;
       const data = await res.json();
       if (data?.ok && Array.isArray(data.clientes) && data.clientes.length > 0) {
-        const mapped: SaasClientAccount[] = data.clientes.map((c: any) => {
-          const modSpec =
-            SAAS_MODULES.find((m) => m.id === c.moduloCodigo) || SAAS_MODULES[1];
-          const clientUsers: RegisteredClientUser[] = (data.usuarios || [])
-            .filter((u: any) => u.clienteId === c.id)
-            .map((u: any) => ({
-              id: u.id,
-              name: u.nombre || u.usuario,
-              username: String(u.usuario || "")
-                .trim()
-                .toLowerCase()
-                .replace(/^@+/, ""),
-              password: String(u.clave || "").trim(),
-              roleLabel: u.rol || "Médico",
-              active: u.estado !== "Inactivo",
-            }));
-
-          return {
-            id: c.id,
-            clientName: c.nombreClinica,
-            ownerName: c.responsable || "Titular de cuenta",
-            email: c.correo || "acceso@cliente.com",
-            spreadsheetId: DEFAULT_SPREADSHEET_ID,
-            planName: modSpec.name,
-            monthlyPriceUsd: modSpec.priceUsd,
-            status:
-              c.estado === "Suspendido" || c.estado === "Inactivo"
-                ? "Suspendido"
-                : c.estado === "Por vencer"
-                ? "Por vencer"
-                : "Activo",
-            dueDate: c.proximoVencimiento || "15/01/2027",
-            moduleIds: [modSpec.id],
-            userLimit:
-              Number(c.limiteUsuarios || modSpec.maxUsers) || modSpec.maxUsers,
-            logoUrl: String(c.logoUrl || "").trim(),
-            users: clientUsers,
-          };
-        });
-
         setClients((prev) => {
+          const prevById = new Map(prev.map((p) => [p.id, p]));
+          const mapped: SaasClientAccount[] = data.clientes.map((c: any) => {
+            const modSpec =
+              SAAS_MODULES.find((m) => m.id === c.moduloCodigo) || SAAS_MODULES[1];
+            const prevClient = prevById.get(c.id);
+            const prevUsers = prevClient?.users || [];
+            const clientUsers: RegisteredClientUser[] = (data.usuarios || [])
+              .filter((u: any) => u.clienteId === c.id)
+              .map((u: any) => {
+                const normUser = String(u.usuario || "")
+                  .trim()
+                  .toLowerCase()
+                  .replace(/^@+/, "");
+                const prevUsr = prevUsers.find(
+                  (pu) =>
+                    pu.id === u.id ||
+                    pu.username.trim().toLowerCase().replace(/^@+/, "") === normUser
+                );
+                const roleLabel = u.rol || prevUsr?.roleLabel || "Médico";
+                const resolvedPermissions = u.permisos
+                  ? normalizeUserPermissions(u.permisos, roleLabel)
+                  : prevUsr?.permissions
+                  ? normalizeUserPermissions(prevUsr.permissions, roleLabel)
+                  : getPermissionsForRole(roleLabel);
+                return {
+                  id: u.id,
+                  name: u.nombre || u.usuario,
+                  username: normUser,
+                  password: String(u.clave || "").trim(),
+                  roleLabel,
+                  specialty:
+                    String(u.especialidad || "").trim() ||
+                    prevUsr?.specialty ||
+                    "",
+                  mppsCode:
+                    String(u.codigoMpps || "").trim() ||
+                    prevUsr?.mppsCode ||
+                    "",
+                  permissions: resolvedPermissions,
+                  active: u.estado !== "Inactivo",
+                };
+              });
+
+            return {
+              id: c.id,
+              clientName: c.nombreClinica,
+              ownerName: c.responsable || "Titular de cuenta",
+              email: c.correo || "acceso@cliente.com",
+              spreadsheetId: prevClient?.spreadsheetId || DEFAULT_SPREADSHEET_ID,
+              planName: modSpec.name,
+              monthlyPriceUsd: modSpec.priceUsd,
+              status:
+                c.estado === "Suspendido" || c.estado === "Inactivo"
+                  ? "Suspendido"
+                  : c.estado === "Por vencer"
+                  ? "Por vencer"
+                  : "Activo",
+              dueDate: c.proximoVencimiento || "15/01/2027",
+              moduleIds: [modSpec.id],
+              userLimit:
+                Number(c.limiteUsuarios || modSpec.maxUsers) || modSpec.maxUsers,
+              logoUrl: String(c.logoUrl || "").trim() || prevClient?.logoUrl || "",
+              specialty: prevClient?.specialty,
+              mppsCode: prevClient?.mppsCode,
+              address: prevClient?.address,
+              users: clientUsers,
+            };
+          });
+
           const serverIds = new Set(mapped.map((m) => m.id));
           const merged = [
             ...mapped,
@@ -4360,11 +4604,28 @@ export default function Page() {
         SAAS_MODULES.find((m) => acc.moduleIds?.includes(m.id)) ||
         SAAS_MODULES[0];
 
-      const allowedForAccount = MODULE_ALLOWED_TABS[modSpec.id] || [
+      const userPerms = normalizeUserPermissions(
+        matchedUser.permissions,
+        matchedUser.roleLabel
+      );
+
+      const baseAllowed = MODULE_ALLOWED_TABS[modSpec.id] || [
         "Agenda",
         "Pacientes",
         "Configuracion",
       ];
+      const allowedForAccount = baseAllowed.filter((tab) => {
+        if (tab === "Farmacia y Órdenes" && !userPerms.canManagePharmacyOrders) {
+          return false;
+        }
+        if (tab === "Presupuestos y Caja" && !userPerms.canViewFinancials) {
+          return false;
+        }
+        if (tab === "Usuarios" && !userPerms.canCreateUsers) {
+          return false;
+        }
+        return true;
+      });
 
       const sessionData: ActiveClientSession = {
         userId: matchedUser.id,
@@ -4375,10 +4636,7 @@ export default function Page() {
         clientName: acc.clientName,
         planName: modSpec.name,
         moduleId: modSpec.id,
-        permissions: {
-          ...getPermissionsForRole(matchedUser.roleLabel),
-          ...(matchedUser.permissions || {}),
-        },
+        permissions: userPerms,
       };
 
       sheetCacheRef.current = {};
@@ -4459,6 +4717,50 @@ export default function Page() {
             : undefined) ||
           SAAS_MODULES[2];
 
+        const localUserMatch = localMatch?.users?.find(
+          (u) =>
+            u.id === data.usuario.id ||
+            u.username.trim().toLowerCase().replace(/^@+/, "") === cleanUser
+        );
+        const resolvedRole =
+          data.usuario.rol || localUserMatch?.roleLabel || "Médico";
+        const resolvedServerUser: RegisteredClientUser = {
+          id: data.usuario.id || localUserMatch?.id || `USR-${Date.now()}`,
+          name: data.usuario.nombre || localUserMatch?.name || cleanUser,
+          username: cleanUser,
+          password: cleanPass,
+          roleLabel: resolvedRole,
+          specialty:
+            String(data.usuario.especialidad || "").trim() ||
+            localUserMatch?.specialty ||
+            "",
+          mppsCode:
+            String(data.usuario.codigoMpps || "").trim() ||
+            localUserMatch?.mppsCode ||
+            "",
+          permissions: data.usuario.permisos
+            ? normalizeUserPermissions(data.usuario.permisos, resolvedRole)
+            : localUserMatch?.permissions
+            ? normalizeUserPermissions(localUserMatch.permissions, resolvedRole)
+            : getPermissionsForRole(resolvedRole),
+          active: data.usuario.estado !== "Inactivo",
+        };
+
+        const mergedUsersList = localMatch?.users?.length
+          ? localMatch.users.some(
+              (u) =>
+                u.id === resolvedServerUser.id ||
+                u.username.trim().toLowerCase().replace(/^@+/, "") === cleanUser
+            )
+            ? localMatch.users.map((u) =>
+                u.id === resolvedServerUser.id ||
+                u.username.trim().toLowerCase().replace(/^@+/, "") === cleanUser
+                  ? { ...u, ...resolvedServerUser }
+                  : u
+              )
+            : [...localMatch.users, resolvedServerUser]
+          : [resolvedServerUser];
+
         const accObj: SaasClientAccount = {
           id: resolvedClientId || localMatch?.id || `CTA-${Date.now()}`,
           clientName:
@@ -4488,18 +4790,11 @@ export default function Page() {
               localMatch?.userLimit ||
               modSpec.maxUsers
           ),
-          users: localMatch?.users?.length
-            ? localMatch.users
-            : [
-                {
-                  id: data.usuario.id,
-                  name: data.usuario.nombre,
-                  username: cleanUser,
-                  password: cleanPass,
-                  roleLabel: data.usuario.rol || "Médico",
-                  active: true,
-                },
-              ],
+          logoUrl: data.cliente?.logoUrl || localMatch?.logoUrl || "",
+          specialty: localMatch?.specialty,
+          mppsCode: localMatch?.mppsCode,
+          address: localMatch?.address,
+          users: mergedUsersList,
         };
 
         if (accObj.status === "Suspendido") {
@@ -4521,7 +4816,7 @@ export default function Page() {
               )
             : [accObj, ...prev];
         });
-        iniciarSesionConCuenta(accObj, accObj.users[0]);
+        iniciarSesionConCuenta(accObj, resolvedServerUser);
         return;
       }
 
@@ -4610,6 +4905,7 @@ export default function Page() {
 
       if (
         tabName === "Configuracion" ||
+        tabName === "Usuarios" ||
         tabName === "Presupuestos y Caja" ||
         tabName === "Inventario Vacunas e Insumos"
       ) {
@@ -5149,6 +5445,10 @@ export default function Page() {
     row: Record<string, string>,
     idx: number
   ) => {
+    if (!isOwner && !effectiveClientPermissions.canIssueRecipesAndDocs) {
+      setActionFeedback("Tu usuario no tiene permiso para emitir récipes u órdenes.");
+      return;
+    }
     const rowId = getRecordId(row, idx);
     const rawPatientId = pickField(row, ["ID Paciente", "Paciente ID"]);
     const rawPatientName = pickField(row, [
@@ -5344,6 +5644,12 @@ export default function Page() {
   };
 
   const openCreateModal = () => {
+    if (!canModifyCurrentClinicalTab) {
+      setActionFeedback(
+        `Tu usuario tiene acceso de solo lectura en ${clinicalTab}.`
+      );
+      return;
+    }
     setEditingRowId(null);
     const initial: Record<string, string> = {};
     editableColumns.forEach((col) => {
@@ -5359,6 +5665,12 @@ export default function Page() {
   };
 
   const openEditModal = (row: Record<string, string>, idx: number) => {
+    if (!canModifyCurrentClinicalTab) {
+      setActionFeedback(
+        `Tu usuario no tiene permiso para editar registros en ${clinicalTab}.`
+      );
+      return;
+    }
     const rowId = getRecordId(row, idx);
     setEditingRowId(rowId);
     const initial: Record<string, string> = {};
@@ -5403,6 +5715,12 @@ export default function Page() {
   };
 
   const handleDeleteRow = async (row: Record<string, string>, idx: number) => {
+    if (!canModifyCurrentClinicalTab) {
+      setActionFeedback(
+        `Tu usuario no tiene permiso para eliminar registros en ${clinicalTab}.`
+      );
+      return;
+    }
     const rowId = getRecordId(row, idx);
     const orderCode = pickField(row, ["ID Orden", "ID", "Código"]) || rowId;
     const activeSheetId =
@@ -5486,7 +5804,7 @@ export default function Page() {
 
   const handleSubmitRecord = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!EDITABLE_MODULES.has(clinicalTab)) return;
+    if (!EDITABLE_MODULES.has(clinicalTab) || !canModifyCurrentClinicalTab) return;
 
     setSubmittingRecord(true);
     setActionFeedback("");
@@ -5727,6 +6045,10 @@ export default function Page() {
   };
 
   const handleSaveClinicalDoc = async (doc: SavedClinicalDocument) => {
+    if (!isOwner && !effectiveClientPermissions.canIssueRecipesAndDocs) {
+      setActionFeedback("Tu usuario no tiene permiso para emitir récipes u órdenes.");
+      return;
+    }
     setSavedDocuments((prev) => {
       const nextDocs = [doc, ...prev.filter((item) => item.id !== doc.id)];
       savedDocumentsRef.current = nextDocs;
@@ -6351,6 +6673,9 @@ export default function Page() {
             usuarioInicialId: initUserId,
             usuarioInicial: finalInitUser,
             claveInicial: finalInitPass,
+            especialidad: created.specialty,
+            codigoMpps: created.mppsCode,
+            permisos: getPermissionsForRole("Administrador Cliente"),
           }),
         });
       } catch {
@@ -6408,7 +6733,6 @@ export default function Page() {
 
   const handleCreateUserForClient = async (e: React.FormEvent) => {
     e.preventDefault();
-    const canManageClientUsers = isOwner || Boolean(clientSession?.permissions?.canCreateUsers) || String(clientSession?.roleLabel || "").toLowerCase().includes("admin");
     if (!canManageClientUsers || !selectedClient) return;
     if (selectedClient.users.length >= selectedClient.userLimit) {
       setActionFeedback(
@@ -6425,7 +6749,23 @@ export default function Page() {
     }
 
     const cleanLogin = newUsername.trim().toLowerCase().replace(/^@+/, "");
+    const duplicateLogin = clients.some((acc) =>
+      acc.users.some(
+        (u) => u.username.trim().toLowerCase().replace(/^@+/, "") === cleanLogin
+      )
+    );
+    if (duplicateLogin) {
+      setActionFeedback(
+        `El usuario "@${cleanLogin}" ya está registrado. Elige otro nombre de acceso.`
+      );
+      return;
+    }
+
     const isMed = isMedicalRoleLabel(newUserRole);
+    const savedPermissions = normalizeUserPermissions(
+      newUserPermissions,
+      newUserRole
+    );
     const newUser: RegisteredClientUser = {
       id: `USR-${Date.now()}`,
       name: newUserName.trim(),
@@ -6438,7 +6778,7 @@ export default function Page() {
       mppsCode: isMed
         ? newUserMpps.trim() || selectedClient.mppsCode || "MPPS: "
         : "",
-      permissions: { ...newUserPermissions },
+      permissions: savedPermissions,
       active: true,
     };
 
@@ -6471,6 +6811,9 @@ export default function Page() {
           clave: newUser.password,
           rol: newUser.roleLabel,
           estado: "Activo",
+          especialidad: newUser.specialty || "",
+          codigoMpps: newUser.mppsCode || "",
+          permisos: newUser.permissions,
         }),
       });
     } catch {
@@ -6478,19 +6821,136 @@ export default function Page() {
     }
   };
 
+  const openInspectEditUserModal = (user: RegisteredClientUser) => {
+    const resolvedPerms = normalizeUserPermissions(
+      user.permissions,
+      user.roleLabel
+    );
+    setInspectingUser(user);
+    setUserEditName(user.name || "");
+    setUserEditRole(user.roleLabel || "Médico");
+    setUserEditSpecialty(user.specialty || "");
+    setUserEditMpps(user.mppsCode || "");
+    setUserEditActive(Boolean(user.active));
+    setUserEditPermissions(resolvedPerms);
+  };
+
+  const handleSaveEditedUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inspectingUser || !selectedClient || !canManageClientUsers) return;
+    const cleanName = userEditName.trim();
+    if (!cleanName) {
+      setActionFeedback("El nombre completo del usuario es obligatorio.");
+      return;
+    }
+
+    const currentUsr =
+      selectedClient.users.find((item) => item.id === inspectingUser.id) ||
+      inspectingUser;
+    const nextPermissions = normalizeUserPermissions(
+      userEditPermissions,
+      userEditRole
+    );
+    const updatedUser: RegisteredClientUser = {
+      ...currentUsr,
+      name: cleanName,
+      roleLabel: userEditRole,
+      specialty: userEditSpecialty.trim(),
+      mppsCode: userEditMpps.trim(),
+      active: userEditActive,
+      permissions: nextPermissions,
+    };
+
+    setSavingUserEdit(true);
+    try {
+      persistClientsState((prev) =>
+        prev.map((acc) =>
+          acc.id === selectedClient.id
+            ? {
+                ...acc,
+                users: acc.users.map((item) =>
+                  item.id === updatedUser.id ? updatedUser : item
+                ),
+              }
+            : acc
+        )
+      );
+
+      if (
+        clientSession &&
+        (clientSession.userId === updatedUser.id ||
+          clientSession.username.trim().toLowerCase() ===
+            updatedUser.username.trim().toLowerCase())
+      ) {
+        const refreshedSession: ActiveClientSession = {
+          ...clientSession,
+          userName: updatedUser.name,
+          roleLabel: updatedUser.roleLabel,
+          permissions: nextPermissions,
+        };
+        setClientSession(refreshedSession);
+        try {
+          window.sessionStorage.setItem(
+            CLIENT_SESSION_STORAGE_KEY,
+            JSON.stringify(refreshedSession)
+          );
+          window.localStorage.setItem(
+            CLIENT_SESSION_STORAGE_KEY,
+            JSON.stringify(refreshedSession)
+          );
+        } catch {
+          // ignore storage errors
+        }
+      }
+
+      try {
+        await fetch("/api/saas-crm", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            accion: "guardar_usuario",
+            usuarioId: updatedUser.id,
+            clienteId: selectedClient.id,
+            nombre: updatedUser.name,
+            usuario: updatedUser.username,
+            clave: updatedUser.password,
+            rol: updatedUser.roleLabel,
+            estado: updatedUser.active ? "Activo" : "Inactivo",
+            especialidad: updatedUser.specialty || "",
+            codigoMpps: updatedUser.mppsCode || "",
+            permisos: updatedUser.permissions,
+          }),
+        });
+      } catch {
+        // Respaldado en localStorage
+      }
+
+      setActionFeedback(
+        `Usuario "@${updatedUser.username}" y sus permisos actualizados.`
+      );
+      setInspectingUser(null);
+    } finally {
+      setSavingUserEdit(false);
+    }
+  };
+
   const handleDirectOwnerToClientModule = (acc: SaasClientAccount) => {
     persistSelectedClient(acc.id);
     const firstUser = acc.users[0];
     const modId = acc.moduleIds?.[0] || "MOD-2";
+    const resolvedRole = firstUser?.roleLabel || "Administrador Clínica";
     const sessionPayload: ActiveClientSession = {
       userId: firstUser?.id || `USR-OWNER-${acc.id}`,
       username: firstUser?.username || "propietario.acceso",
       userName: firstUser?.name || acc.ownerName || acc.clientName,
-      roleLabel: firstUser?.roleLabel || "Administrador Clínica",
+      roleLabel: resolvedRole,
       clientId: acc.id,
       clientName: acc.clientName,
       planName: acc.planName,
       moduleId: modId,
+      permissions: firstUser
+        ? normalizeUserPermissions(firstUser.permissions, resolvedRole)
+        : getPermissionsForRole("Administrador Clínica"),
     };
     setClientSession(sessionPayload);
     if (typeof window !== "undefined") {
@@ -6510,6 +6970,10 @@ export default function Page() {
   const handleChangeOwnPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedClient) return;
+    if (!isOwner && !effectiveClientPermissions.canChangePassword) {
+      setActionFeedback("Tu usuario no tiene permiso para cambiar su clave.");
+      return;
+    }
     const activeUser =
       selectedClient.users.find(
         (u) =>
@@ -6574,7 +7038,7 @@ export default function Page() {
 
   const handleChangeUserPassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isOwner || !selectedClient) return;
+    if (!canManageClientUsers || !selectedClient) return;
     const cleanNextPass = nextPasswordValue.trim();
     if (!cleanNextPass || cleanNextPass.length < 4) {
       setActionFeedback("Ingresa una nueva clave de al menos 4 caracteres.");
@@ -6837,6 +7301,461 @@ export default function Page() {
     );
   };
 
+  const renderClientUsersManagement = () => {
+    if (!selectedClient) return null;
+    const atUserLimit = selectedClient.users.length >= selectedClient.userLimit;
+    const canManageThisList = canManageClientUsers;
+
+    return (
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div
+          style={{ backgroundColor: theme.surfaceBg }}
+          className={`lg:col-span-5 rounded-2xl border ${theme.borderClass} p-5 space-y-4`}
+        >
+          <div>
+            <h3 className="text-sm font-bold">
+              Crear Usuario para {selectedClient.clientName}
+            </h3>
+            <p className={`text-xs ${theme.textMuted}`}>
+              Registrados: {selectedClient.users.length} de{" "}
+              {selectedClient.userLimit} permitidos.
+            </p>
+            {atUserLimit && (
+              <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-800">
+                Límite alcanzado ({selectedClient.users.length}/
+                {selectedClient.userLimit}).{" "}
+                {isOwner
+                  ? "Amplía el límite o elimina un usuario para registrar otro."
+                  : "Tu plan actual alcanzó el máximo de cuentas permitidas."}
+              </div>
+            )}
+          </div>
+
+          <form onSubmit={handleCreateUserForClient} className="space-y-3 text-xs">
+            <div>
+              <label className={`block font-medium mb-1 ${theme.textMuted}`}>
+                Nombre Completo
+              </label>
+              <input
+                type="text"
+                value={newUserName}
+                onChange={(e) => setNewUserName(e.target.value)}
+                placeholder="Ej. Dra. Sofía Méndez"
+                className={inputBaseClass}
+                disabled={atUserLimit}
+                required
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div>
+                <label className={`block font-medium mb-1 ${theme.textMuted}`}>
+                  Usuario de Acceso
+                </label>
+                <input
+                  type="text"
+                  value={newUsername}
+                  onChange={(e) => setNewUsername(e.target.value)}
+                  placeholder="Ej. smendez.ped"
+                  className={inputBaseClass}
+                  disabled={atUserLimit}
+                  required
+                />
+              </div>
+              <div>
+                <label className={`block font-medium mb-1 ${theme.textMuted}`}>
+                  Clave Inicial
+                </label>
+                <div className="relative">
+                  <input
+                    type={showNewUserPassword ? "text" : "password"}
+                    value={newUserPassword}
+                    onChange={(e) => setNewUserPassword(e.target.value)}
+                    placeholder="Mín. 4 caracteres"
+                    className={`${inputBaseClass} pr-9`}
+                    disabled={atUserLimit}
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewUserPassword((v) => !v)}
+                    title={showNewUserPassword ? "Ocultar clave" : "Ver clave"}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800"
+                  >
+                    <EyeToggleIcon visible={showNewUserPassword} />
+                  </button>
+                </div>
+              </div>
+              <div>
+                <label className={`block font-medium mb-1 ${theme.textMuted}`}>
+                  Rol
+                </label>
+                <select
+                  value={newUserRole}
+                  onChange={(e) => {
+                    const nextRole = e.target.value;
+                    setNewUserRole(nextRole);
+                    setNewUserPermissions(getPermissionsForRole(nextRole));
+                  }}
+                  className={inputBaseClass}
+                  disabled={atUserLimit}
+                >
+                  <option value="Médico">Médico</option>
+                  <option value="Médico Pediatra">Médico Pediatra</option>
+                  <option value="Recepción">Recepción</option>
+                  <option value="Enfermería">Enfermería</option>
+                  <option value="Administrador Cliente">
+                    Administrador Cliente
+                  </option>
+                </select>
+              </div>
+            </div>
+
+            {isMedicalRoleLabel(newUserRole) && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className={`block font-medium mb-1 ${theme.textMuted}`}>
+                    Especialidad del Médico
+                  </label>
+                  <input
+                    type="text"
+                    value={newUserSpecialty}
+                    onChange={(e) => setNewUserSpecialty(e.target.value)}
+                    placeholder="Ej. Pediatría y Puericultura"
+                    className={inputBaseClass}
+                    disabled={atUserLimit}
+                  />
+                </div>
+                <div>
+                  <label className={`block font-medium mb-1 ${theme.textMuted}`}>
+                    Código MPPS (Min. Salud)
+                  </label>
+                  <input
+                    type="text"
+                    value={newUserMpps}
+                    onChange={(e) => setNewUserMpps(e.target.value)}
+                    placeholder="Ej. MPPS: 98.412"
+                    className={inputBaseClass}
+                    disabled={atUserLimit}
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className={`pt-2 border-t ${theme.borderClass}`}>
+              <span className={`block font-medium mb-1.5 ${theme.textMuted}`}>
+                Permisos del Usuario ({newUserRole}):
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {PERMISSION_OPTIONS_LIST.map((perm) => {
+                  const activePerm = Boolean(newUserPermissions[perm.key]);
+                  return (
+                    <label
+                      key={perm.key}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50/80 px-2.5 py-1 text-[11px] font-medium text-slate-700 cursor-pointer"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={activePerm}
+                        disabled={atUserLimit}
+                        onChange={(e) =>
+                          setNewUserPermissions((prev) => ({
+                            ...prev,
+                            [perm.key]: e.target.checked,
+                          }))
+                        }
+                        className="rounded border-slate-300"
+                      />
+                      <span>{perm.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={atUserLimit}
+              style={{ backgroundColor: theme.accentHex }}
+              className="w-full rounded-xl py-2 font-semibold text-white hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              + Crear Usuario
+            </button>
+          </form>
+
+          {selectedClient.users.length > 0 && (
+            <form
+              onSubmit={handleChangeUserPassword}
+              className={`pt-3 border-t ${theme.borderClass} space-y-2.5 text-xs`}
+            >
+              <span className="font-semibold block">
+                Cambiar Clave de Usuario
+              </span>
+              <select
+                value={passwordTargetUserId}
+                onChange={(e) => setPasswordTargetUserId(e.target.value)}
+                className={inputBaseClass}
+              >
+                {selectedClient.users.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.name} (@{u.username})
+                  </option>
+                ))}
+              </select>
+              <div className="flex gap-2">
+                <div className="relative flex-1">
+                  <input
+                    type={showNextPassword ? "text" : "password"}
+                    value={nextPasswordValue}
+                    onChange={(e) => setNextPasswordValue(e.target.value)}
+                    placeholder="Nueva clave"
+                    className={`${inputBaseClass} pr-9`}
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNextPassword((v) => !v)}
+                    title={showNextPassword ? "Ocultar clave" : "Ver clave"}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800"
+                  >
+                    <EyeToggleIcon visible={showNextPassword} />
+                  </button>
+                </div>
+                <button
+                  type="submit"
+                  className={`rounded-xl border ${theme.borderClass} px-3.5 py-2 font-semibold hover:opacity-80`}
+                >
+                  Actualizar
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+
+        <div
+          style={{ backgroundColor: theme.surfaceBg }}
+          className={`lg:col-span-7 rounded-2xl border ${theme.borderClass} overflow-hidden`}
+        >
+          <div
+            className={`px-5 py-3.5 border-b ${theme.borderClass} flex items-center justify-between gap-2`}
+          >
+            <h3 className="text-sm font-bold">
+              Usuarios Registrados del Cliente
+            </h3>
+            <span className={`text-[11px] font-medium ${theme.textMuted}`}>
+              {selectedClient.users.length} / {selectedClient.userLimit} cuentas
+            </span>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr
+                  style={{ backgroundColor: theme.surfaceSoftBg }}
+                  className={`border-b ${theme.borderClass} ${theme.textMuted}`}
+                >
+                  <th className="py-2.5 px-4 font-semibold">
+                    Nombre y Permisos
+                  </th>
+                  <th className="py-2.5 px-4 font-semibold">Usuario</th>
+                  <th className="py-2.5 px-4 font-semibold">Clave</th>
+                  <th className="py-2.5 px-4 font-semibold">Rol</th>
+                  <th className="py-2.5 px-4 font-semibold">Estado</th>
+                  <th className="py-2.5 px-4 font-semibold text-right">
+                    Acción
+                  </th>
+                </tr>
+              </thead>
+              <tbody className={`divide-y ${theme.borderClass}`}>
+                {selectedClient.users.map((u) => {
+                  const isPassShown = Boolean(revealedTableUserIds[u.id]);
+                  const uPerms = normalizeUserPermissions(
+                    u.permissions,
+                    u.roleLabel
+                  );
+                  const activePerms = PERMISSION_OPTIONS_LIST.filter((p) =>
+                    Boolean(uPerms[p.key])
+                  );
+                  return (
+                    <tr
+                      key={u.id}
+                      onClick={() => openInspectEditUserModal(u)}
+                      className="hover:bg-slate-50/70 cursor-pointer transition align-top"
+                    >
+                      <td className="py-3 px-4">
+                        <div className="font-semibold">{u.name}</div>
+                        {(u.specialty || u.mppsCode) && (
+                          <div className={`text-[10px] ${theme.textMuted} mt-0.5`}>
+                            {[u.specialty, u.mppsCode].filter(Boolean).join(" · ")}
+                          </div>
+                        )}
+                        <div className="flex flex-wrap gap-1 mt-1.5">
+                          {activePerms.length > 0 ? (
+                            activePerms.map((p) => (
+                              <span
+                                key={p.key}
+                                className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${p.badgeClass}`}
+                              >
+                                {p.shortLabel}
+                              </span>
+                            ))
+                          ) : (
+                            <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-medium text-slate-500">
+                              Sin permisos activos
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 font-mono text-[11px] whitespace-nowrap">
+                        @{u.username}
+                      </td>
+                      <td
+                        className="py-3 px-4 font-mono text-[11px] whitespace-nowrap"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="inline-flex items-center gap-1.5">
+                          <span>{isPassShown ? u.password || "—" : "••••"}</span>
+                          {u.password && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setRevealedTableUserIds((prev) => ({
+                                  ...prev,
+                                  [u.id]: !prev[u.id],
+                                }))
+                              }
+                              title={isPassShown ? "Ocultar clave" : "Ver clave"}
+                              className="text-slate-500 hover:text-slate-800"
+                            >
+                              <EyeToggleIcon visible={isPassShown} />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        {u.roleLabel}
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${badgeStyle(
+                            u.active ? "Activo" : "Suspendido"
+                          )}`}
+                        >
+                          {u.active ? "Activo" : "Inactivo"}
+                        </span>
+                      </td>
+                      <td
+                        className="py-3 px-4 text-right space-x-2 whitespace-nowrap"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => openInspectEditUserModal(u)}
+                          className="text-[11px] font-semibold text-indigo-600 hover:underline"
+                        >
+                          Ver / Editar
+                        </button>
+                        {canManageThisList && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const nextActive = !u.active;
+                                persistClientsState((prev) =>
+                                  prev.map((acc) =>
+                                    acc.id === selectedClient.id
+                                      ? {
+                                          ...acc,
+                                          users: acc.users.map((item) =>
+                                            item.id === u.id
+                                              ? { ...item, active: nextActive }
+                                              : item
+                                          ),
+                                        }
+                                      : acc
+                                  )
+                                );
+                                try {
+                                  await fetch("/api/saas-crm", {
+                                    method: "POST",
+                                    headers: {
+                                      "Content-Type": "application/json",
+                                    },
+                                    body: JSON.stringify({
+                                      accion: "guardar_usuario",
+                                      usuarioId: u.id,
+                                      clienteId: selectedClient.id,
+                                      nombre: u.name,
+                                      usuario: u.username,
+                                      clave: u.password,
+                                      rol: u.roleLabel,
+                                      estado: nextActive ? "Activo" : "Inactivo",
+                                      especialidad: u.specialty || "",
+                                      codigoMpps: u.mppsCode || "",
+                                      permisos: uPerms,
+                                    }),
+                                  });
+                                } catch {
+                                  // Respaldado en localStorage
+                                }
+                              }}
+                              className="text-[11px] font-semibold text-sky-600 hover:underline"
+                            >
+                              {u.active ? "Desactivar" : "Activar"}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                persistClientsState((prev) =>
+                                  prev.map((acc) =>
+                                    acc.id === selectedClient.id
+                                      ? {
+                                          ...acc,
+                                          users: acc.users.filter(
+                                            (item) => item.id !== u.id
+                                          ),
+                                        }
+                                      : acc
+                                  )
+                                );
+                                setActionFeedback(
+                                  `Usuario "@${u.username}" eliminado de ${selectedClient.clientName}.`
+                                );
+                                try {
+                                  await fetch("/api/saas-crm", {
+                                    method: "POST",
+                                    headers: {
+                                      "Content-Type": "application/json",
+                                    },
+                                    body: JSON.stringify({
+                                      accion: "eliminar_usuario",
+                                      usuarioId: u.id,
+                                      clienteId: selectedClient.id,
+                                    }),
+                                  });
+                                } catch {
+                                  // Respaldado en localStorage
+                                }
+                              }}
+                              className="text-[11px] font-semibold text-rose-600 hover:underline"
+                            >
+                              Eliminar
+                            </button>
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   if (!roleReady) {
     return (
       <div
@@ -6996,7 +7915,7 @@ export default function Page() {
                 <h1 className="text-base md:text-lg font-bold truncate">
                   {isOwner ? ownerMenu : clinicalTab}
                 </h1>
-                {!isOwner && (
+                {!isOwner && effectiveClientPermissions.canChangePassword && (
                   <button
                     type="button"
                     onClick={() => setShowOwnPasswordBox((v) => !v)}
@@ -7040,6 +7959,7 @@ export default function Page() {
             )}
 
             {!isOwner &&
+              effectiveClientPermissions.canIssueRecipesAndDocs &&
               (clinicalTab === "Consultas" ||
                 clinicalTab === "Farmacia y Órdenes") && (
                 <button
@@ -7061,6 +7981,7 @@ export default function Page() {
               )}
 
             {!isOwner &&
+              canModifyCurrentClinicalTab &&
               EDITABLE_MODULES.has(clinicalTab) &&
               clinicalTab !== "Presupuestos y Caja" &&
               clinicalTab !== "Inventario Vacunas e Insumos" && (
@@ -7726,413 +8647,36 @@ export default function Page() {
                 </p>
               </div>
 
-              {selectedClient && (
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                  <div
-                    style={{ backgroundColor: theme.surfaceBg }}
-                    className={`lg:col-span-5 rounded-2xl border ${theme.borderClass} p-5 space-y-4`}
-                  >
-                    <div>
-                      <h3 className="text-sm font-bold">
-                        Crear Usuario para {selectedClient.clientName}
-                      </h3>
-                      <p className={`text-xs ${theme.textMuted}`}>
-                        Registrados: {selectedClient.users.length} de{" "}
-                        {selectedClient.userLimit} permitidos.
-                      </p>
-                    </div>
-
-                    <form
-                      onSubmit={handleCreateUserForClient}
-                      className="space-y-3 text-xs"
-                    >
-                      <div>
-                        <label
-                          className={`block font-medium mb-1 ${theme.textMuted}`}
-                        >
-                          Nombre Completo
-                        </label>
-                        <input
-                          type="text"
-                          value={newUserName}
-                          onChange={(e) => setNewUserName(e.target.value)}
-                          placeholder="Ej. Dra. Sofía Méndez"
-                          className={inputBaseClass}
-                          required
-                        />
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                        <div>
-                          <label
-                            className={`block font-medium mb-1 ${theme.textMuted}`}
-                          >
-                            Usuario de Acceso
-                          </label>
-                          <input
-                            type="text"
-                            value={newUsername}
-                            onChange={(e) => setNewUsername(e.target.value)}
-                            placeholder="Ej. smendez.ped"
-                            className={inputBaseClass}
-                            required
-                          />
-                        </div>
-                        <div>
-                          <label
-                            className={`block font-medium mb-1 ${theme.textMuted}`}
-                          >
-                            Clave Inicial
-                          </label>
-                          <div className="relative">
-                            <input
-                              type={showNewUserPassword ? "text" : "password"}
-                              value={newUserPassword}
-                              onChange={(e) => setNewUserPassword(e.target.value)}
-                              placeholder="Mín. 4 caracteres"
-                              className={`${inputBaseClass} pr-9`}
-                              required
-                            />
-                            <button
-                              type="button"
-                              onClick={() => setShowNewUserPassword((v) => !v)}
-                              title={showNewUserPassword ? "Ocultar clave" : "Ver clave"}
-                              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800"
-                            >
-                              <EyeToggleIcon visible={showNewUserPassword} />
-                            </button>
-                          </div>
-                        </div>
-                        <div>
-                          <label
-                            className={`block font-medium mb-1 ${theme.textMuted}`}
-                          >
-                            Rol
-                          </label>
-                          <select
-                            value={newUserRole}
-                            onChange={(e) => {
-                              const nextRole = e.target.value;
-                              setNewUserRole(nextRole);
-                              setNewUserPermissions(getPermissionsForRole(nextRole));
-                            }}
-                            className={inputBaseClass}
-                          >
-                            <option value="Médico">Médico</option>
-                            <option value="Recepción">Recepción</option>
-                            <option value="Enfermería">Enfermería</option>
-                            <option value="Administrador Cliente">
-                              Administrador Cliente
-                            </option>
-                          </select>
-                        </div>
-                      </div>
-
-                      {isMedicalRoleLabel(newUserRole) && (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                          <div>
-                            <label
-                              className={`block font-medium mb-1 ${theme.textMuted}`}
-                            >
-                              Especialidad del Médico
-                            </label>
-                            <input
-                              type="text"
-                              value={newUserSpecialty}
-                              onChange={(e) => setNewUserSpecialty(e.target.value)}
-                              placeholder="Ej. Pediatría y Puericultura"
-                              className={inputBaseClass}
-                            />
-                          </div>
-                          <div>
-                            <label
-                              className={`block font-medium mb-1 ${theme.textMuted}`}
-                            >
-                              Código MPPS (Min. Salud)
-                            </label>
-                            <input
-                              type="text"
-                              value={newUserMpps}
-                              onChange={(e) => setNewUserMpps(e.target.value)}
-                              placeholder="Ej. MPPS: 98.412"
-                              className={inputBaseClass}
-                            />
-                          </div>
-                        </div>
-                      )}
-
-                      <div className={`pt-2 border-t ${theme.borderClass}`}>
-                        <span className={`block font-medium mb-1.5 ${theme.textMuted}`}>
-                          Permisos del Usuario ({newUserRole}):
-                        </span>
-                        <div className="flex flex-wrap gap-2">
-                          {PERMISSION_OPTIONS_LIST.map((perm) => {
-                            const activePerm = Boolean(newUserPermissions[perm.key]);
-                            return (
-                              <label
-                                key={perm.key}
-                                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50/80 px-2.5 py-1 text-[11px] font-medium text-slate-700 cursor-pointer"
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={activePerm}
-                                  onChange={(e) =>
-                                    setNewUserPermissions((prev) => ({
-                                      ...prev,
-                                      [perm.key]: e.target.checked,
-                                    }))
-                                  }
-                                  className="rounded border-slate-300"
-                                />
-                                <span>{perm.label}</span>
-                              </label>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      <button
-                        type="submit"
-                        style={{ backgroundColor: theme.accentHex }}
-                        className="w-full rounded-xl py-2 font-semibold text-white hover:opacity-95"
-                      >
-                        + Crear Usuario
-                      </button>
-                    </form>
-
-                    <form
-                      onSubmit={handleChangeUserPassword}
-                      className={`pt-3 border-t ${theme.borderClass} space-y-2.5 text-xs`}
-                    >
-                      <span className="font-semibold block">
-                        Cambiar Clave de Usuario
-                      </span>
-                      <select
-                        value={passwordTargetUserId}
-                        onChange={(e) => setPasswordTargetUserId(e.target.value)}
-                        className={inputBaseClass}
-                      >
-                        {selectedClient.users.map((u) => (
-                          <option key={u.id} value={u.id}>
-                            {u.name} (@{u.username})
-                          </option>
-                        ))}
-                      </select>
-                      <div className="flex gap-2">
-                        <div className="relative flex-1">
-                          <input
-                            type={showNextPassword ? "text" : "password"}
-                            value={nextPasswordValue}
-                            onChange={(e) => setNextPasswordValue(e.target.value)}
-                            placeholder="Nueva clave"
-                            className={`${inputBaseClass} pr-9`}
-                            required
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowNextPassword((v) => !v)}
-                            title={showNextPassword ? "Ocultar clave" : "Ver clave"}
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800"
-                          >
-                            <EyeToggleIcon visible={showNextPassword} />
-                          </button>
-                        </div>
-                        <button
-                          type="submit"
-                          className={`rounded-xl border ${theme.borderClass} px-3.5 py-2 font-semibold hover:opacity-80`}
-                        >
-                          Actualizar
-                        </button>
-                      </div>
-                    </form>
-                  </div>
-
-                  <div
-                    style={{ backgroundColor: theme.surfaceBg }}
-                    className={`lg:col-span-7 rounded-2xl border ${theme.borderClass} overflow-hidden`}
-                  >
-                    <div className={`px-5 py-3.5 border-b ${theme.borderClass}`}>
-                      <h3 className="text-sm font-bold">
-                        Usuarios Registrados del Cliente
-                      </h3>
-                    </div>
-
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left border-collapse text-xs">
-                        <thead>
-                          <tr
-                            style={{ backgroundColor: theme.surfaceSoftBg }}
-                            className={`border-b ${theme.borderClass} ${theme.textMuted}`}
-                          >
-                            <th className="py-2.5 px-4 font-semibold">Nombre</th>
-                            <th className="py-2.5 px-4 font-semibold">
-                              Usuario
-                            </th>
-                            <th className="py-2.5 px-4 font-semibold">
-                              Clave
-                            </th>
-                            <th className="py-2.5 px-4 font-semibold">Rol</th>
-                            <th className="py-2.5 px-4 font-semibold">Estado</th>
-                            <th className="py-2.5 px-4 font-semibold text-right">
-                              Acción
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody className={`divide-y ${theme.borderClass}`}>
-                          {selectedClient.users.map((u) => {
-                            const isPassShown = Boolean(revealedTableUserIds[u.id]);
-                            const uPerms = {
-                              ...getPermissionsForRole(u.roleLabel),
-                              ...(u.permissions || {}),
-                            };
-                            const enabledPermCount = PERMISSION_OPTIONS_LIST.filter((p) => Boolean(uPerms[p.key])).length;
-                            const canManageThisList = isOwner || Boolean(clientSession?.permissions?.canCreateUsers) || String(clientSession?.roleLabel || "").toLowerCase().includes("admin");
-                            return (
-                            <tr
-                              key={u.id}
-                              onClick={() => setInspectingUser(u)}
-                              className="hover:bg-slate-50/70 cursor-pointer transition"
-                            >
-                              <td className="py-3 px-4 font-semibold">
-                                <div>{u.name}</div>
-                                <div className="text-[10px] font-normal text-sky-700">
-                                  Clic para ver permisos ({enabledPermCount}/{PERMISSION_OPTIONS_LIST.length})
-                                </div>
-                              </td>
-                              <td className="py-3 px-4 font-mono text-[11px]">
-                                @{u.username}
-                              </td>
-                              <td className="py-3 px-4 font-mono text-[11px]" onClick={(e) => e.stopPropagation()}>
-                                <div className="inline-flex items-center gap-1.5">
-                                  <span>
-                                    {isPassShown ? u.password || "—" : "••••"}
-                                  </span>
-                                  {u.password && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setRevealedTableUserIds((prev) => ({
-                                          ...prev,
-                                          [u.id]: !prev[u.id],
-                                        }))
-                                      }
-                                      title={isPassShown ? "Ocultar clave" : "Ver clave"}
-                                      className="text-slate-500 hover:text-slate-800"
-                                    >
-                                      <EyeToggleIcon visible={isPassShown} />
-                                    </button>
-                                  )}
-                                </div>
-                              </td>
-                              <td className="py-3 px-4">{u.roleLabel}</td>
-                              <td className="py-3 px-4">
-                                <span
-                                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${badgeStyle(
-                                    u.active ? "Activo" : "Suspendido"
-                                  )}`}
-                                >
-                                  {u.active ? "Activo" : "Inactivo"}
-                                </span>
-                              </td>
-                              <td className="py-3 px-4 text-right space-x-2 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                                <button
-                                  type="button"
-                                  onClick={() => setInspectingUser(u)}
-                                  className="text-[11px] font-semibold text-indigo-600 hover:underline"
-                                >
-                                  Permisos
-                                </button>
-                                {canManageThisList && (
-                                <button
-                                  type="button"
-                                  onClick={async () => {
-                                    const nextActive = !u.active;
-                                    persistClientsState((prev) =>
-                                      prev.map((acc) =>
-                                        acc.id === selectedClient.id
-                                          ? {
-                                              ...acc,
-                                              users: acc.users.map((item) =>
-                                                item.id === u.id
-                                                  ? { ...item, active: nextActive }
-                                                  : item
-                                              ),
-                                            }
-                                          : acc
-                                      )
-                                    );
-                                    try {
-                                      await fetch("/api/saas-crm", {
-                                        method: "POST",
-                                        headers: { "Content-Type": "application/json" },
-                                        body: JSON.stringify({
-                                          accion: "guardar_usuario",
-                                          usuarioId: u.id,
-                                          clienteId: selectedClient.id,
-                                          nombre: u.name,
-                                          usuario: u.username,
-                                          clave: u.password,
-                                          rol: u.roleLabel,
-                                          estado: nextActive ? "Activo" : "Inactivo",
-                                        }),
-                                      });
-                                    } catch {
-                                      // Respaldado en localStorage
-                                    }
-                                  }}
-                                  className="text-[11px] font-semibold text-sky-600 hover:underline"
-                                >
-                                  {u.active ? "Desactivar" : "Activar"}
-                                </button>
-<button
-  type="button"
-  onClick={async () => {
-    persistClientsState((prev) =>
-      prev.map((acc) =>
-                                        acc.id === selectedClient.id
-                                          ? {
-                                              ...acc,
-                                              users: acc.users.filter(
-                                                (item) => item.id !== u.id
-                                              ),
-                                            }
-                                          : acc
-                                      )
-                                    );
-                                    setActionFeedback(
-                                      `Usuario "@${u.username}" eliminado de ${selectedClient.clientName}.`
-                                    );
-                                    try {
-                                      await fetch("/api/saas-crm", {
-                                        method: "POST",
-                                        headers: { "Content-Type": "application/json" },
-                                        body: JSON.stringify({
-                                          accion: "eliminar_usuario",
-                                          usuarioId: u.id,
-                                          clienteId: selectedClient.id,
-                                        }),
-                                      });
-                                    } catch {
-                                      // Respaldado en localStorage
-                                    }
-                                  }}
-                                  className="text-[11px] font-semibold text-rose-600 hover:underline"
-                                >
-                                  Eliminar
-                                </button>
-                                )}
-                              </td>
-                            </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                </div>
-              )}
+              {selectedClient && renderClientUsersManagement()}
             </div>
           )}
+
+          {!isOwner &&
+            effectiveClientPermissions.canCreateUsers &&
+            clinicalTab === "Usuarios" && (
+              <div className="space-y-5">
+                <div
+                  style={{ backgroundColor: theme.surfaceBg }}
+                  className={`rounded-2xl border ${theme.borderClass} p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3`}
+                >
+                  <div>
+                    <span className={`text-xs ${theme.textMuted}`}>
+                      Gestión de equipo y permisos de tu clínica
+                    </span>
+                    <h2 className="text-sm font-bold">
+                      {selectedClient?.clientName || "Clínica"} ·{" "}
+                      {selectedClient?.planName || "Plan Clínico"}
+                    </h2>
+                  </div>
+                  <div className="rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2 text-xs font-semibold text-sky-800">
+                    Registrados: {selectedClient?.users.length || 0} de{" "}
+                    {selectedClient?.userLimit || 0} permitidos
+                  </div>
+                </div>
+
+                {selectedClient && renderClientUsersManagement()}
+              </div>
+            )}
 
           {!isOwner && clinicalTab === "Configuracion" && (
             <div className="max-w-3xl space-y-5">
@@ -8204,7 +8748,9 @@ export default function Page() {
             </div>
           )}
 
-          {!isOwner && clinicalTab === "Presupuestos y Caja" && (
+          {!isOwner &&
+            effectiveClientPermissions.canViewFinancials &&
+            clinicalTab === "Presupuestos y Caja" && (
             <div className="space-y-5">
               <div
                 style={{ backgroundColor: theme.surfaceBg }}
@@ -8597,14 +9143,16 @@ export default function Page() {
                     >
                       Actualizar
                     </button>
-                    <button
-                      type="button"
-                      onClick={openNewInventoryModal}
-                      style={{ backgroundColor: theme.accentHex }}
-                      className="rounded-xl px-4 py-2 text-xs font-semibold text-white hover:opacity-95"
-                    >
-                      + Nuevo Ítem
-                    </button>
+                    {effectiveClientPermissions.canEditClinicalRecords && (
+                      <button
+                        type="button"
+                        onClick={openNewInventoryModal}
+                        style={{ backgroundColor: theme.accentHex }}
+                        className="rounded-xl px-4 py-2 text-xs font-semibold text-white hover:opacity-95"
+                      >
+                        + Nuevo Ítem
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -8749,36 +9297,41 @@ export default function Page() {
                           </td>
                           <td className="py-3 px-4 whitespace-nowrap">
                             <div className="inline-flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleAdjustStock(item.id, 0, 1)
-                                }
-                                className="h-6 w-6 rounded-md border border-slate-300 font-bold hover:bg-slate-100"
-                                title="Registrar salida (-1)"
-                              >
-                                -
-                              </button>
+                              {effectiveClientPermissions.canEditClinicalRecords && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleAdjustStock(item.id, 0, 1)
+                                  }
+                                  className="h-6 w-6 rounded-md border border-slate-300 font-bold hover:bg-slate-100"
+                                  title="Registrar salida (-1)"
+                                >
+                                  -
+                                </button>
+                              )}
                               <span className="font-extrabold text-sm px-1.5">
                                 {item.currentStock}
                               </span>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleAdjustStock(item.id, 1, 0)
-                                }
-                                className="h-6 w-6 rounded-md border border-slate-300 font-bold hover:bg-slate-100"
-                                title="Registrar entrada (+1)"
-                              >
-                                +
-                              </button>
+                              {effectiveClientPermissions.canEditClinicalRecords && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleAdjustStock(item.id, 1, 0)
+                                  }
+                                  className="h-6 w-6 rounded-md border border-slate-300 font-bold hover:bg-slate-100"
+                                  title="Registrar entrada (+1)"
+                                >
+                                  +
+                                </button>
+                              )}
                             </div>
                             <div className={`text-[10px] ${theme.textMuted}`}>
                               Mínimo: {item.minStock}
                             </div>
                           </td>
                           <td className="py-3 px-4 whitespace-nowrap">
-                            {editingCostId === item.id ? (
+                            {editingCostId === item.id &&
+                            effectiveClientPermissions.canEditClinicalRecords ? (
                               <input
                                 type="number"
                                 step="0.5"
@@ -8797,7 +9350,7 @@ export default function Page() {
                                 }}
                                 className="w-20 rounded-lg border border-sky-500 bg-white px-2 py-1 text-xs font-bold text-slate-900"
                               />
-                            ) : (
+                            ) : effectiveClientPermissions.canEditClinicalRecords ? (
                               <button
                                 type="button"
                                 onClick={() => {
@@ -8809,6 +9362,10 @@ export default function Page() {
                               >
                                 ${item.costUsd.toFixed(2)}
                               </button>
+                            ) : (
+                              <span className="font-bold">
+                                ${item.costUsd.toFixed(2)}
+                              </span>
                             )}
                             <div className={`text-[11px] ${theme.textMuted}`}>
                               Bs. {formatBs(item.costUsd)}
@@ -8824,22 +9381,30 @@ export default function Page() {
                             </span>
                           </td>
                           <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
-                            <button
-                              type="button"
-                              onClick={() => openEditInventoryModal(item)}
-                              className={`rounded-lg border ${theme.borderClass} px-2.5 py-1 text-[11px] font-semibold hover:opacity-80`}
-                            >
-                              Editar
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleDeleteInventoryItem(item.id)
-                              }
-                              className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
-                            >
-                              Eliminar
-                            </button>
+                            {effectiveClientPermissions.canEditClinicalRecords ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => openEditInventoryModal(item)}
+                                  className={`rounded-lg border ${theme.borderClass} px-2.5 py-1 text-[11px] font-semibold hover:opacity-80`}
+                                >
+                                  Editar
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleDeleteInventoryItem(item.id)
+                                  }
+                                  className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+                                >
+                                  Eliminar
+                                </button>
+                              </>
+                            ) : (
+                              <span className={`text-[11px] ${theme.textMuted}`}>
+                                Solo lectura
+                              </span>
+                            )}
                           </td>
                         </tr>
                       ))}
@@ -8852,6 +9417,7 @@ export default function Page() {
 
           {!isOwner &&
             clinicalTab !== "Configuracion" &&
+            clinicalTab !== "Usuarios" &&
             clinicalTab !== "Presupuestos y Caja" &&
             clinicalTab !== "Inventario Vacunas e Insumos" && (
               <div
@@ -8862,7 +9428,14 @@ export default function Page() {
                   className={`px-5 py-3.5 border-b ${theme.borderClass} flex flex-col sm:flex-row sm:items-center justify-between gap-3`}
                 >
                   <div>
-                    <h2 className="text-sm font-bold">{clinicalTab}</h2>
+                    <div className="flex items-center gap-2">
+                      <h2 className="text-sm font-bold">{clinicalTab}</h2>
+                      {!canModifyCurrentClinicalTab && (
+                        <span className="rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                          Solo lectura
+                        </span>
+                      )}
+                    </div>
                     <p className={`text-xs ${theme.textMuted}`}>
                       {records.length} registro(s) disponibles
                     </p>
@@ -8969,39 +9542,42 @@ export default function Page() {
                                     Ver
                                   </button>
 
-                                  {clinicalTab === "Consultas" && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        openOrderForConsultationRow(row, idx)
-                                      }
-                                      className="rounded-lg bg-sky-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-sky-700"
-                                    >
-                                      Orden / PDF
-                                    </button>
-                                  )}
+                                  {clinicalTab === "Consultas" &&
+                                    effectiveClientPermissions.canIssueRecipesAndDocs && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          openOrderForConsultationRow(row, idx)
+                                        }
+                                        className="rounded-lg bg-sky-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-sky-700"
+                                      >
+                                        Orden / PDF
+                                      </button>
+                                    )}
 
-                                  {EDITABLE_MODULES.has(clinicalTab) && (
-                                    <button
-                                      type="button"
-                                      onClick={() => openEditModal(row, idx)}
-                                      className={`rounded-lg border ${theme.borderClass} px-2.5 py-1 text-[11px] font-semibold hover:opacity-80`}
-                                    >
-                                      Editar
-                                    </button>
-                                  )}
+                                  {canModifyCurrentClinicalTab &&
+                                    EDITABLE_MODULES.has(clinicalTab) && (
+                                      <button
+                                        type="button"
+                                        onClick={() => openEditModal(row, idx)}
+                                        className={`rounded-lg border ${theme.borderClass} px-2.5 py-1 text-[11px] font-semibold hover:opacity-80`}
+                                      >
+                                        Editar
+                                      </button>
+                                    )}
 
-                                  {DELETABLE_MODULES.has(clinicalTab) && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        void handleDeleteRow(row, idx)
-                                      }
-                                      className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
-                                    >
-                                      Eliminar
-                                    </button>
-                                  )}
+                                  {canModifyCurrentClinicalTab &&
+                                    DELETABLE_MODULES.has(clinicalTab) && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          void handleDeleteRow(row, idx)
+                                        }
+                                        className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+                                      >
+                                        Eliminar
+                                      </button>
+                                    )}
                                 </td>
                               </tr>
                             );
@@ -9832,14 +10408,19 @@ export default function Page() {
         const currentUsr =
           selectedClient.users.find((item) => item.id === inspectingUser.id) ||
           inspectingUser;
-        const currentPerms: UserPermissionsMap = {
-          ...getPermissionsForRole(currentUsr.roleLabel),
-          ...(currentUsr.permissions || {}),
-        };
-        const canEditPerms =
-          isOwner ||
-          Boolean(clientSession?.permissions?.canCreateUsers) ||
-          String(clientSession?.roleLabel || "").toLowerCase().includes("admin");
+        const canEditUser = canManageClientUsers;
+        const knownRoles = [
+          "Médico",
+          "Médico Pediatra",
+          "Recepción",
+          "Enfermería",
+          "Administrador Cliente",
+          "Administrador Clínica",
+          "Dirección Médica",
+        ];
+        const roleOptions = knownRoles.includes(userEditRole)
+          ? knownRoles
+          : [userEditRole, ...knownRoles];
 
         return (
           <div
@@ -9848,17 +10429,17 @@ export default function Page() {
           >
             <div
               style={{ backgroundColor: theme.surfaceBg }}
-              className={`w-full max-w-md rounded-2xl border ${theme.borderClass} p-5 shadow-xl space-y-4`}
+              className={`w-full max-w-lg rounded-2xl border ${theme.borderClass} p-5 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto`}
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-start justify-between gap-2 border-b border-slate-200/70 pb-3">
                 <div>
                   <p className="text-[11px] font-bold uppercase tracking-wider text-sky-600">
-                    Permisos del Usuario
+                    Ver / Editar Usuario y Permisos
                   </p>
                   <h3 className="text-base font-bold">{currentUsr.name}</h3>
                   <p className={`text-xs ${theme.textMuted}`}>
-                    @{currentUsr.username} · {currentUsr.roleLabel}
+                    @{currentUsr.username} · {selectedClient.clientName}
                   </p>
                 </div>
                 <button
@@ -9870,48 +10451,168 @@ export default function Page() {
                 </button>
               </div>
 
-              <div className="space-y-2">
-                {PERMISSION_OPTIONS_LIST.map((perm) => {
-                  const active = Boolean(currentPerms[perm.key]);
-                  return (
-                    <button
-                      key={perm.key}
-                      type="button"
-                      disabled={!canEditPerms}
-                      onClick={() => {
-                        if (!canEditPerms) return;
-                        const nextPerms: UserPermissionsMap = {
-                          ...currentPerms,
-                          [perm.key]: !active,
-                        };
-                        persistClientsState((prev) =>
-                          prev.map((acc) =>
-                            acc.id === selectedClient.id
-                              ? {
-                                  ...acc,
-                                  users: acc.users.map((item) =>
-                                    item.id === currentUsr.id
-                                      ? { ...item, permissions: nextPerms }
-                                      : item
-                                  ),
-                                }
-                              : acc
-                          )
-                        );
-                        setInspectingUser({ ...currentUsr, permissions: nextPerms });
-                      }}
-                      className={`w-full flex items-center justify-between rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
-                        active
-                          ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                          : "border-slate-200 bg-slate-50 text-slate-500"
-                      } ${!canEditPerms ? "cursor-default" : "hover:opacity-90"}`}
+              <form onSubmit={handleSaveEditedUser} className="space-y-3 text-xs">
+                <div>
+                  <label className={`block font-medium mb-1 ${theme.textMuted}`}>
+                    Nombre Completo
+                  </label>
+                  <input
+                    type="text"
+                    value={userEditName}
+                    onChange={(e) => setUserEditName(e.target.value)}
+                    className={inputBaseClass}
+                    disabled={!canEditUser}
+                    required
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label
+                      className={`block font-medium mb-1 ${theme.textMuted}`}
                     >
-                      <span>{perm.label}</span>
-                      <span>{active ? "✓ Activo" : "✕ Inactivo"}</span>
+                      Rol
+                    </label>
+                    <select
+                      value={userEditRole}
+                      onChange={(e) => setUserEditRole(e.target.value)}
+                      className={inputBaseClass}
+                      disabled={!canEditUser}
+                    >
+                      {roleOptions.map((r) => (
+                        <option key={r} value={r}>
+                          {r}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label
+                      className={`block font-medium mb-1 ${theme.textMuted}`}
+                    >
+                      Estado
+                    </label>
+                    <select
+                      value={userEditActive ? "Activo" : "Inactivo"}
+                      onChange={(e) =>
+                        setUserEditActive(e.target.value === "Activo")
+                      }
+                      className={inputBaseClass}
+                      disabled={!canEditUser}
+                    >
+                      <option value="Activo">Activo</option>
+                      <option value="Inactivo">Inactivo</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label
+                      className={`block font-medium mb-1 ${theme.textMuted}`}
+                    >
+                      Especialidad
+                    </label>
+                    <input
+                      type="text"
+                      value={userEditSpecialty}
+                      onChange={(e) => setUserEditSpecialty(e.target.value)}
+                      placeholder="Ej. Pediatría y Puericultura"
+                      className={inputBaseClass}
+                      disabled={!canEditUser}
+                    />
+                  </div>
+                  <div>
+                    <label
+                      className={`block font-medium mb-1 ${theme.textMuted}`}
+                    >
+                      Código MPPS
+                    </label>
+                    <input
+                      type="text"
+                      value={userEditMpps}
+                      onChange={(e) => setUserEditMpps(e.target.value)}
+                      placeholder="Ej. MPPS: 98.412"
+                      className={inputBaseClass}
+                      disabled={!canEditUser}
+                    />
+                  </div>
+                </div>
+
+                <div className={`pt-2 border-t ${theme.borderClass} space-y-2`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={`font-semibold ${theme.textMuted}`}>
+                      Permisos Asignados
+                    </span>
+                    {canEditUser && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setUserEditPermissions(
+                            getPermissionsForRole(userEditRole)
+                          )
+                        }
+                        className="text-[11px] font-semibold text-sky-600 hover:underline"
+                      >
+                        Restablecer según rol
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {PERMISSION_OPTIONS_LIST.map((perm) => {
+                      const active = Boolean(userEditPermissions[perm.key]);
+                      return (
+                        <label
+                          key={perm.key}
+                          className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                            active
+                              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                              : "border-slate-200 bg-slate-50 text-slate-500"
+                          } ${!canEditUser ? "cursor-default" : "cursor-pointer hover:opacity-90"}`}
+                        >
+                          <span className="flex items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={active}
+                              disabled={!canEditUser}
+                              onChange={(e) =>
+                                setUserEditPermissions((prev) => ({
+                                  ...prev,
+                                  [perm.key]: e.target.checked,
+                                }))
+                              }
+                              className="rounded border-slate-300"
+                            />
+                            <span>{perm.label}</span>
+                          </span>
+                          <span>{active ? "✓" : "✕"}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="pt-3 border-t border-slate-200/70 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setInspectingUser(null)}
+                    className={`rounded-xl border ${theme.borderClass} px-3.5 py-2 font-semibold`}
+                  >
+                    Cancelar
+                  </button>
+                  {canEditUser && (
+                    <button
+                      type="submit"
+                      disabled={savingUserEdit}
+                      style={{ backgroundColor: theme.accentHex }}
+                      className="rounded-xl px-4 py-2 font-bold text-white hover:opacity-95 disabled:opacity-60"
+                    >
+                      {savingUserEdit ? "Guardando..." : "Guardar Cambios"}
                     </button>
-                  );
-                })}
-              </div>
+                  )}
+                </div>
+              </form>
             </div>
           </div>
         );
